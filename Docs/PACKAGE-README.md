@@ -1,35 +1,34 @@
 # Screenshots {{VERSION}}
 
-Локальный редактор скриншотов для Windows x64. Интерфейс и OCR: русский, английский, испанский, французский и немецкий.
+An offline screenshot editor for Windows x64. Interface and OCR languages: English, Russian, Spanish, French and German.
 
-## Запуск
+## Start the application
 
-Распакуйте всю папку и запустите **Screenshots.exe**. Если предыдущая версия работает, завершите её через «Выйти» в меню трея. Не переносите EXE отдельно от остальных файлов.
+Extract the entire folder and run **Screenshots.exe**. Exit any earlier instance from its system tray menu first. Keep the executable together with the other files and folders.
 
-В архиве Standalone уже есть .NET и OCR. Интернет, установленный Tesseract и языковые пакеты Windows для распознавания не нужны. Архив Windows без Standalone требует .NET Desktop Runtime 10 x64.
+The **Standalone** package includes .NET and OCR. OCR needs no internet connection, installed Tesseract or Windows OCR language packs. The smaller **Windows** package without Standalone in its name requires .NET Desktop Runtime 10 x64.
 
-## Раздельные настройки инструментов
+Press **F1** for help. Choose your interface language in **Settings**. OCR languages are selected separately.
 
-- Выберите инструмент без выделенного объекта: цвет, заливка, толщина и другие параметры запоминаются для этого инструмента.
-- Выделите объект: изменения относятся к нему. Настройки новых объектов остаются прежними.
-- «Стили» → «Запомнить для инструмента» запоминает оформление выбранного объекта для соответствующего инструмента.
-- «Общие цвета инструментов» в окне цвета объединяет цвет и заливку для дальнейшего рисования. Выключение возвращает индивидуальные цвета. Для переключения режима снимите выделение или повторно нажмите кнопку инструмента.
-- Сохранённый стиль содержит настройки всех инструментов. В карточке можно выбирать инструмент и редактировать его параметры. Выбор набора настраивает дальнейшее рисование; «Применить к выделению» меняет выделенные объекты.
+## Tool settings and styles
 
-Для нумерации отдельно задаются «Цвет номера» и «Цвет круга»; оба сохраняются в стиле.
+- With nothing selected, colour, fill, width and other edits configure the active tool.
+- With an object selected, edits affect that object. The tool settings for subsequent drawing stay unchanged.
+- **Styles → Remember for this tool** copies the selected object's appearance into that tool's settings.
+- **Shared tool colours** in the Colour popup shares colour and fill across tools. Turning it off restores their individual colours. Clear the selection, or press the active tool button again, before switching this mode.
+- A saved preset contains settings for all tools. Choose a tool in the style card to edit its settings. Selecting a preset loads drawing defaults; **Apply to selection** updates existing selected objects.
+- Step numbers have separate **Number colour** and **Circle colour** settings. Both are stored in styles.
 
-Для проверки: задайте стрелке красный цвет, прямоугольнику — синий. Переключайтесь между ними: каждый должен сохранять своё оформление.
+For a quick check, set arrows to red and rectangles to blue. Each tool should retain its own appearance when you switch between them.
 
-## Основные команды
+## Shortcuts
 
-Ctrl+N — чистый холст; Ctrl+O — открыть; Ctrl+V — вставить в текущую вкладку; Ctrl+Shift+V — вставить новой вкладкой. Ctrl+S — сохранить. Ctrl+Z — отменить. Ctrl+колесо — масштаб у указателя. F1 — подробная справка.
+Ctrl+N: blank canvas. Ctrl+O: open. Ctrl+V: paste into the current tab. Ctrl+Shift+V: paste into a new tab. Ctrl+S: save. Ctrl+Z: undo. Ctrl+mouse wheel: zoom around the pointer. F1: help.
 
-Настройки и вкладки хранятся в `data` рядом с EXE, если папка доступна для записи; иначе — в профиле пользователя. Точный путь указан в настройках. При обновлении переносите свою папку данных только при завершённом приложении. Пользовательские данные в этот архив не включены.
+## Your data
 
-## English quick start
+Settings and tabs are stored in `data` beside the executable when that folder is writable, otherwise in your Windows profile. The exact path appears in Settings. Exit the application before transferring an existing data folder when updating. This download contains no personal settings or screenshots.
 
-Extract the entire folder and run **Screenshots.exe**. Exit any previous instance from its tray menu first. The Standalone package includes .NET and offline OCR for RU/EN/ES/FR/DE. Keep all files together.
+## Licenses
 
-Each tool keeps its own settings. With an object selected, edits affect that object. Use Styles → Remember for this tool to remember its appearance. Shared tool colours apply to future drawing; switching them off restores independent colours. Select a saved preset to load drawing defaults; Apply style updates the selection. F1 opens help. Interface language and OCR languages are selected separately in Settings.
-
-MIT License — Copyright (c) 2026 Pavel Shpagin. Third-party components retain their licenses; see LICENSE, THIRD-PARTY-TERMS.txt, THIRD-PARTY-LICENSES.md and ocr/licenses. The Standalone package also includes Microsoft .NET license notices in runtime.
+MIT License — Copyright (c) 2026 Pavel Shpagin. Third-party components retain their own licenses. See `LICENSE`, `THIRD-PARTY-TERMS.txt`, `THIRD-PARTY-LICENSES.md` and `ocr/licenses`. The standalone package also includes Microsoft .NET license notices in `runtime`.

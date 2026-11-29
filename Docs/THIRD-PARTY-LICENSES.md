@@ -1,46 +1,46 @@
-# Screenshots 0.12.2 — лицензии поставляемых компонентов
+# Screenshots 0.12.2 — Third-party components
 
-Собственный код Screenshots распространяется под MIT: Copyright (c) 2026 Pavel Shpagin. Полный текст находится в `LICENSE`. Коммерческое использование, изменение и распространение собственного кода разрешены на условиях MIT. Сторонние компоненты сохраняют отдельные условия.
+The original Screenshots editor code is licensed under MIT: Copyright (c) 2026 Pavel Shpagin. The full text is in `LICENSE`. Third-party components retain their own terms and are not relicensed under MIT.
 
-## OCR в этой версии
+## Bundled OCR
 
-Прежний пакет UB Mannheim с 35 нативными файлами заменён собственной сборкой из четырёх зафиксированных исходных архивов. В `ocr` находится один нативный файл `tesseract.exe` (3 371 520 байт). Единственный прямой PE-импорт — системная Windows `KERNEL32.dll`. Сторонние нативные DLL из прежнего OCR в новый архив не включены.
+The `ocr` folder contains one native executable, `tesseract.exe` (3,371,520 bytes). Tesseract, Leptonica, libpng and zlib are linked statically. The executable's only direct PE import is the Windows system library `KERNEL32.dll`.
 
-| Встроенный компонент | Версия | Условия и включённые уведомления |
+| Component | Version | License and included notices |
 | --- | --- | --- |
-| Tesseract | 5.5.0 | Apache-2.0; `ocr/licenses/Tesseract-Apache-2.0.txt`, AUTHORS и оригинальный README |
+| Tesseract | 5.5.0 | Apache-2.0; `ocr/licenses/Tesseract-Apache-2.0.txt` and AUTHORS |
 | Leptonica | 1.85.0 | BSD-2-Clause; `ocr/licenses/Leptonica-BSD-2-Clause.txt` |
-| libpng | 1.6.44 | PNG Reference Library License; `ocr/licenses/libpng-LICENSE.txt`, AUTHORS |
+| libpng | 1.6.44 | PNG Reference Library License; `ocr/licenses/libpng-LICENSE.txt` and AUTHORS |
 | zlib | 1.3.1 | zlib license; `ocr/licenses/zlib-LICENSE.txt` |
-| Модели rus/eng/spa/fra/deu | Файлы зафиксированы SHA-256 | Apache-2.0, текст включён; источник: tessdata_fast |
-| Microsoft STL, заголовки используемого компилятора | MSVC 14.51.36231 | Apache-2.0 WITH LLVM-exception; `ocr/licenses/Microsoft-STL-Apache-LLVM.txt` |
-| Microsoft C/C++ release runtime, статически включённый код | MSVC 14.51.36231 | Отдельные Microsoft Software License Terms; copyright и официальная ссылка поставщика в `ocr/licenses/Microsoft-C-Runtime-NOTICE.txt` |
+| Language models: rus, eng, spa, fra, deu | Files pinned by SHA-256 | Apache-2.0; license text included; upstream: tessdata_fast |
+| Microsoft STL compiler headers | MSVC 14.51.36231 | Apache-2.0 WITH LLVM-exception; `ocr/licenses/Microsoft-STL-Apache-LLVM.txt` |
+| Microsoft C/C++ release runtime, statically linked | MSVC 14.51.36231 | Separate Microsoft Software License Terms; copyright and vendor license reference in `ocr/licenses/Microsoft-C-Runtime-NOTICE.txt` |
 
-Leptonica, PNG, zlib и Tesseract связаны статически. Статическое связывание не отменяет их лицензий. Отключены TIFF/JBIG, GIF/JPEG/WebP/OpenJPEG, libarchive, curl, OpenMP, обучающие и тестовые утилиты. Поэтому прежние JBIG-KIT, GNU iconv/intl/idn2/unistring и GCC DLL больше не входят в OCR. Не заявляется отсутствие каких-либо упоминаний GPL в оригинальных исходниках/файлах сборки upstream: архивы источников сохранены без изменений, и лицензии соответствующих исходных файлов остаются применимы к ним.
+Static linking does not remove the libraries' license requirements. Optional TIFF/JBIG, GIF/JPEG/WebP/OpenJPEG, libarchive, curl, OpenMP, training and test utilities are disabled in this OCR build. The editor converts its OCR input to PNG.
 
-Оригинальные исходные архивы, сценарий сборки, полные открытые лицензии и параметры компиляции собраны в **Screenshots-0.11.1-OCR-Sources.zip**. Его SHA-256: `12f7f72502b3c6fa6926b64fbe789900baa66c6915afc52bfaa74cbbf4389ce7`. Рядом с этим файлом в релизе следует публиковать указанный архив. Это предоставленный фактический комплект, а не обещание выдать неизвестные исходники позднее. Для данного нового OCR сохранение исходников также обеспечивает возможность проверить состав и пересобрать его; прежний комплект GPL/LGPL DLL сюда не переносится.
+The companion **Screenshots-0.11.1-OCR-Sources.zip** contains the original source archives, builder, open-source licenses and build configuration. Its SHA-256 is `12f7f72502b3c6fa6926b64fbe789900baa66c6915afc52bfaa74cbbf4389ce7`. Include this companion with the release assets. The OCR engine used by Screenshots 0.12.2 is unchanged from that build.
 
-архив исходников OCR фиксирует компилятор, Windows SDK, входные архивы/хеши и выполненные команды. `ocr/components.json` фиксирует каждый распространяемый OCR-файл, его SHA-256 и импорты. Во время сборки проверяется соответствие этих данных. Сценарий сборки не скачивает пакеты. Он предназначен для повторной сборки из указанных источников; побайтовая идентичность между разными компиляторами и датами не обещается.
+`ocr/components.json` records each distributed OCR file, its SHA-256 and native imports. The source companion includes the build record with the compiler, Windows SDK, source hashes and commands. Upstream archives are preserved unchanged; their source and build files retain their respective licenses. The builder performs no downloads. Identical output across different compilers or build dates is not guaranteed.
 
-## Microsoft .NET и условия использования бинарного комплекта
+## Microsoft .NET and runtime terms
 
-В автономную сборку включены Microsoft .NET Runtime/Desktop Runtime/hostfxr x64. Для Windows-бинарников действует сопровождающая их **Microsoft .NET Library License**, а не только MIT исходного проекта. Фактические полные `runtime/LICENSE.txt` и `runtime/ThirdPartyNotices.txt` сохранены без изменений. Для использования и дальнейшего распространения этих компонентов применяются их собственные условия. Они не перелицензируются под MIT.
+The standalone package includes Microsoft .NET Runtime, Desktop Runtime and hostfxr for x64. These Windows binaries are provided under the accompanying **Microsoft .NET Library License**, rather than being covered solely by the MIT license of the editor. The original full `runtime/LICENSE.txt` and `runtime/ThirdPartyNotices.txt` are retained unchanged.
 
-Разрешение распространять Microsoft runtime не является разрешением распространять инструменты компилятора. Компилятор, SDK, Visual Studio, debug runtime и установщик VC Redistributable в пользовательский архив не включены. Microsoft рекомендует обновлять статически включённый C++ runtime посредством пересборки приложения; в такой же пересборке обновляются OCR-библиотеки.
+Microsoft runtime components remain subject to their own use and redistribution terms. The package does not include the compiler, SDK, Visual Studio, debug runtime or VC Redistributable installer. The statically linked C++ runtime is updated by rebuilding the OCR executable.
 
-Общий файл `THIRD-PARTY-TERMS.txt` отделяет MIT-код редактора от условий сторонних компонентов. Шрифты не раздаются: используются установленные в Windows. Сторонние NuGet-пакеты не подключены. Дополнительно добавленные пользователем изображения или ресурсы могут иметь собственных правообладателей.
+`THIRD-PARTY-TERMS.txt` distinguishes the editor's MIT license from third-party terms. Fonts are not distributed; the editor uses fonts installed in Windows. The editor has no third-party NuGet dependencies. Images or other assets supplied by users may have their own copyright holders.
 
-## Источники условий
+## Upstream and license references
 
 - Tesseract: https://github.com/tesseract-ocr/tesseract/tree/5.5.0
-- Языковые модели: https://github.com/tesseract-ocr/tessdata_fast
+- Language models: https://github.com/tesseract-ocr/tessdata_fast
 - Leptonica: https://github.com/DanBloomberg/leptonica/tree/1.85.0
 - libpng: https://github.com/pnggroup/libpng/tree/v1.6.44
 - zlib: https://github.com/madler/zlib/tree/v1.3.1
 - Microsoft STL: https://github.com/microsoft/STL/blob/main/LICENSE.txt
-- Microsoft C++ Runtime: https://aka.ms/VCRedistLicense
-- Условия и список разрешённого к распространению Microsoft C++ кода: https://visualstudio.microsoft.com/license-terms/ и https://learn.microsoft.com/visualstudio/releases/2026/redistribution
-- Статическое связывание Microsoft C++: https://learn.microsoft.com/cpp/windows/deployment-in-visual-cpp#static-linking
-- Условия .NET: https://github.com/dotnet/core/blob/main/license-information.md и https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
+- Microsoft C++ runtime: https://aka.ms/VCRedistLicense
+- Microsoft compiler terms and redistribution guidance: https://visualstudio.microsoft.com/license-terms/ and https://learn.microsoft.com/visualstudio/releases/2026/redistribution
+- Microsoft static deployment guidance: https://learn.microsoft.com/cpp/windows/deployment-in-visual-cpp#static-linking
+- .NET license information: https://github.com/dotnet/core/blob/main/license-information.md and https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
 
-Состояние относится к составу 0.12.2. Старые архивы 0.11.0 и ниже сохраняют свой прежний набор зависимостей; этот документ не меняет их задним числом.
+This inventory describes Screenshots 0.12.2. It does not change the component terms of other releases. Keep the original vendor license texts and notices included with the package.

@@ -1,8 +1,8 @@
-# Сборка Screenshots
+# Building Screenshots
 
-## Редактор
+## Editor
 
-Требуются Windows x64 и .NET SDK 10. В `NuGet.Config` отключены внешние источники; сторонних NuGet-зависимостей у редактора нет. Для сценариев упаковки нужен Python 3.12+.
+Requirements: Windows x64 and .NET SDK 10. `NuGet.Config` disables external package sources; the editor has no third-party NuGet dependencies. Packaging scripts also require Python 3.12+.
 
 ```powershell
 dotnet build Screenshots.csproj -c Release --configfile NuGet.Config
@@ -10,24 +10,23 @@ dotnet build Screenshots.csproj -c Release --configfile NuGet.Config
 .\build-standalone.ps1
 ```
 
-`build.ps1` запускает автоматические проверки и создаёт обычную сборку в `dist`. Ей нужен установленный .NET Desktop Runtime 10 x64.
+`build.ps1` runs the automated checks and creates the regular package in `dist`. That package requires an installed .NET Desktop Runtime 10 x64.
 
-`build-standalone.ps1` включает установленный локальный .NET Runtime/Desktop Runtime/hostfxr x64 в автономный пакет. Подходящая версия runtime должна быть установлена на машине сборки. Сценарий проверяет распакованный EXE с изолированным профилем, встроенные .NET/OCR и четыре дополнительных языка интерфейса. Отчёты создаются в `artifacts` и не входят в пользовательский архив.
+`build-standalone.ps1` bundles a locally installed .NET Runtime, Desktop Runtime and hostfxr for x64. A compatible runtime must be installed on the build machine. The script verifies the extracted executable with an isolated profile, its bundled .NET/OCR and the four additional interface languages. Reports are written to `artifacts` and are excluded from the user download.
 
-Глобальные горячие клавиши, буфер обмена и другие функции рабочего стола зависят от интерактивной Windows-сессии. Проверка, недоступная в среде выполнения, помечается пропущенной, а не успешной.
+Global shortcuts, the clipboard and other desktop features depend on an interactive Windows session. Checks unavailable in the execution environment are reported as skipped.
 
 ## OCR
 
-В `ocr` находятся готовый Tesseract 5.5.0 x64, пять языковых моделей и лицензии. Этого достаточно для обычной сборки редактора. Модуль использует PNG; Leptonica 1.85.0, libpng 1.6.44 и zlib 1.3.1 связаны статически.
+The `ocr` folder contains a prepared Tesseract 5.5.0 x64 engine, five language models and license notices. This is sufficient to build the editor. The engine accepts PNG input; Leptonica 1.85.0, libpng 1.6.44 and zlib 1.3.1 are linked statically.
 
-Для пересборки движка используйте сопроводительный `Screenshots-0.11.1-OCR-Sources.zip` из Releases. Номер этого архива относится к первой сборке используемого OCR; в Screenshots 0.12.2 применяется тот же движок.
+To rebuild the engine, use the companion `Screenshots-0.11.1-OCR-Sources.zip` from Releases. Its version identifies the first release of this OCR build; Screenshots 0.12.2 uses the same engine.
 
-1. Поместите четыре архива из его папки `source-archives` в `artifacts/ocr-source-inputs`.
-2. Установите MSVC C++ Build Tools, Windows SDK, CMake/Ninja и Python 3.12+.
-3. Выполните `python tools/build_minimal_ocr.py`. Другую установку компилятора можно указать через `--visual-studio PATH`.
-4. Для подготовки папки OCR используйте `tools/stage_minimal_ocr.py`; его параметры перечисляет `--help`.
+1. Copy its four `source-archives` files into `artifacts/ocr-source-inputs`.
+2. Install MSVC C++ Build Tools, Windows SDK, CMake/Ninja and Python 3.12+.
+3. Run `python tools/build_minimal_ocr.py`. Use `--visual-studio PATH` for a different compiler installation.
+4. Use `tools/stage_minimal_ocr.py` to prepare the OCR folder. Run it with `--help` to list its options.
 
-Сценарий проверяет закреплённые SHA-256 источников и не скачивает зависимости. Установщики Microsoft и SDK в архив исходников не включены. Воспроизводится состав сборки; побайтовая идентичность при другом компиляторе или дате не гарантируется.
+The builder verifies pinned source SHA-256 hashes and does not download dependencies. Microsoft installers and SDKs are not included in the source archive. The recipe reproduces the component configuration; byte-for-byte identical output across different compilers or build dates is not promised.
 
-Условия компонентов: [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
-
+See [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) for component terms.
