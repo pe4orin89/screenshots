@@ -25,6 +25,25 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def vendored_license(root, name, destination, license_value):
+    """Old expression-only NuGet packages may omit both a license file and a source commit."""
+    folder = root / 'Mac/Packaging/licenses'
+    manifest = folder / 'sources.json'
+    if not manifest.is_file():
+        return None
+    entry = json.loads(manifest.read_text(encoding='utf-8')).get(name.lower())
+    if entry is None:
+        return None
+    if license_value.strip() != entry['license']:
+        raise ValueError('Vendored license does not match NuGet license metadata: ' + name)
+    file = folder / entry['file']
+    if not file.resolve().is_relative_to(folder.resolve()) or sha(file) != entry['sha256']:
+        raise ValueError('Vendored license checksum mismatch: ' + name)
+    output = destination / 'LICENSE-upstream.txt'
+    shutil.copy2(file, output)
+    return {'file': output.name, 'source': entry['source'], 'sha256': entry['sha256']}
+
+
 def collect_licenses(root, target):
     """Retain actual package notices, including native Skia/HarfBuzz notices."""
     assets = json.loads((root / 'Mac/obj/project.assets.json').read_text())
@@ -48,15 +67,32 @@ def collect_licenses(root, target):
                 found.append(str(relative))
         nuspecs = list(package.glob('*.nuspec'))
         license_value = ''
+        license_type = ''
         repository = None
         if nuspecs:
             tree = ET.parse(nuspecs[0])
             for node in tree.getroot().iter():
                 if node.tag.split('}')[-1] == 'license':
                     license_value = node.text or ''
+                    license_type = node.get('type', '')
                 if node.tag.split('}')[-1] == 'repository':
                     repository = node.attrib
             shutil.copy2(nuspecs[0], destination / nuspecs[0].name)
+        if license_type == 'file':
+            file = package / license_value
+            if not file.resolve().is_relative_to(package.resolve()) or not file.is_file():
+                raise ValueError('Invalid NuGet license file: ' + name)
+            relative = file.relative_to(package)
+            out = destination / relative
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(file, out)
+            if str(relative) not in found:
+                found.append(str(relative))
+        license_source = None
+        if not found:
+            license_source = vendored_license(root, name, destination, license_value)
+            if license_source:
+                found.append(license_source['file'])
         if not found:
             identifier = name.split('/')[0].lower()
             if identifier.startswith('avalonia'):
@@ -78,7 +114,9 @@ def collect_licenses(root, target):
                     last_error = error
             if not found:
                 raise RuntimeError('Cannot obtain license text for ' + name) from last_error
-        report.append({'package': name, 'license': license_value, 'notices': found})
+        print('License collected: ' + name, flush=True)
+        report.append({'package': name, 'license': license_value, 'notices': found,
+                       **({'upstreamLicense': license_source} if license_source else {})})
     # Runtime packs are not necessarily listed under libraries in project.assets.json.
     for folder in folders:
         for package in folder.glob('microsoft.netcore.app.runtime.osx-arm64/*'):
@@ -99,6 +137,7 @@ def main():
     parser.add_argument('--ocr', type=Path, default=root / 'artifacts/macos-ocr')
     parser.add_argument('--output', type=Path, default=root / 'artifacts/macos-package')
     parser.add_argument('--verify-inputs', action='store_true')
+    parser.add_argument('--verify-licenses', action='store_true')
     args = parser.parse_args()
     manifest = json.loads((root / 'ocr/components.json').read_text())
     for entry in manifest['files']:
@@ -110,6 +149,12 @@ def main():
         raise ValueError('Unexpected target platform')
     if args.verify_inputs:
         print('Five OCR models and Apple Silicon bundle metadata verified.')
+        return
+    if args.verify_licenses:
+        target = root / 'artifacts/macos-license-check'
+        target.mkdir(parents=True, exist_ok=True)
+        collect_licenses(root, target)
+        print('Restored package licenses verified.')
         return
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise RuntimeError('Package this app on an Apple Silicon macOS runner.')

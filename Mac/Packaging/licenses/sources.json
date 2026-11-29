@@ -1,0 +1,9 @@
+{
+  "microcom.runtime/0.11.0": {
+    "file": "MicroCom.Runtime-0.11.0-MIT.txt",
+    "license": "MIT",
+    "sha256": "6ee769c9ac4dac9abb16b98b1341e9528ff9f4ab685481410d3376d14148f3a9",
+    "source": "https://github.com/kekekeks/MicroCom/blob/master/LICENSE",
+    "package": "https://www.nuget.org/packages/MicroCom.Runtime/0.11.0"
+  }
+}

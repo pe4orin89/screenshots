@@ -18,6 +18,9 @@ jobs:
     # macos-15 is an Apple Silicon standard runner for public repositories.
     runs-on: macos-15
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     env:
       MACOSX_DEPLOYMENT_TARGET: '14.0'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -33,26 +36,31 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify models and bundle metadata
-        run: python Mac/Packaging/package_app.py --verify-inputs
+        run: |
+          python Mac/Packaging/package_app.py --verify-inputs
+          python -m unittest discover -s Mac/Packaging -p 'test_*.py' -v
       - name: Build and run document checks
         run: |
           dotnet restore Mac/CoreChecks/CoreChecks.csproj --configfile Mac/NuGet.Config
           dotnet run --project Mac/CoreChecks/CoreChecks.csproj -c Release --no-restore
       - name: Restore and publish the editor
         run: |
-          dotnet restore Mac/Screenshots.Mac.csproj -r osx-arm64 -p:SelfContained=true --configfile Mac/NuGet.Config
-          dotnet publish Mac/Screenshots.Mac.csproj -c Release -r osx-arm64 --self-contained true --no-restore -p:PublishTrimmed=false -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o artifacts/macos-publish
+          mkdir -p artifacts/macos-logs
+          dotnet restore Mac/Screenshots.Mac.csproj -r osx-arm64 -p:SelfContained=true --configfile Mac/NuGet.Config 2>&1 | tee artifacts/macos-logs/restore.log
+          dotnet publish Mac/Screenshots.Mac.csproj -c Release -r osx-arm64 --self-contained true --no-restore -p:PublishTrimmed=false -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o artifacts/macos-publish 2>&1 | tee artifacts/macos-logs/publish.log
+      - name: Verify package license inventory
+        run: python Mac/Packaging/package_app.py --verify-licenses 2>&1 | tee artifacts/macos-logs/licenses.log
       - name: Compile the AppKit bridge
         run: |
-          xcrun clang -arch arm64 -mmacosx-version-min=14.0 -dynamiclib -fobjc-arc -O2 -framework Cocoa -framework Carbon Mac/Native/bridge.m -o artifacts/macos-publish/libScreenshotsMac.dylib
+          xcrun clang -arch arm64 -mmacosx-version-min=14.0 -dynamiclib -fobjc-arc -O2 -framework Cocoa -framework Carbon Mac/Native/bridge.m -o artifacts/macos-publish/libScreenshotsMac.dylib 2>&1 | tee artifacts/macos-logs/native-bridge.log
       - name: Build the pinned offline OCR engine
         run: |
           command -v cmake >/dev/null || brew install cmake
-          python Mac/Packaging/build_ocr.py
+          python Mac/Packaging/build_ocr.py 2>&1 | tee artifacts/macos-logs/ocr-build.log
       - name: Package, verify signatures and run native checks
-        run: python Mac/Packaging/package_app.py
+        run: python Mac/Packaging/package_app.py 2>&1 | tee artifacts/macos-logs/package.log
       - name: Upload test packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Screenshots-0.13.0-preview.1-macOS-arm64
           path: |
@@ -65,11 +73,13 @@ jobs:
           retention-days: 14
       - name: Upload build diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: macOS-build-diagnostics
           path: |
             Mac/obj/project.assets.json
+            artifacts/macos-logs/
+            artifacts/macos-license-check/packages.json
             artifacts/macos-ocr/native-build.json
             artifacts/macos-ocr/build/**/CMakeConfigureLog.yaml
           if-no-files-found: ignore
