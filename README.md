@@ -4,7 +4,7 @@ An offline screenshot editor for Windows. Capture your screen, add annotations, 
 
 **[Download the latest release](https://github.com/pe4orin89/screenshots/releases/latest)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
-![Screenshots editor in the blue theme](Docs/images/editor-blue.png)
+![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
 ## Features
 
@@ -19,7 +19,7 @@ An offline screenshot editor for Windows. Capture your screen, add annotations, 
 - **Export:** PNG, JPEG and editable `.shot` projects, plus image stitching and local history.
 - **Appearance:** blue, graphite and light-grey themes. The interface supports English, Russian, Spanish, French and German.
 
-[Graphite theme](Docs/images/editor-graphite.png) · [Light-grey theme](Docs/images/editor-light.png)
+[Graphite theme](Docs/images/editor-graphite-en.png) · [Light-grey theme](Docs/images/editor-light-en.png)
 
 ## Get started
 
@@ -31,11 +31,7 @@ The package is for Windows x64 and includes .NET Desktop Runtime and OCR. Keep a
 
 Settings, open tabs and history stay on your computer. The portable package uses a `data` folder beside the executable when that location is writable, otherwise it uses your Windows profile. The actual path is shown in Settings.
 
-<<<<<<< HEAD
 On first launch, the app uses your Windows display language when it is supported: English, Russian, Spanish, French or German. Unsupported or unavailable languages fall back to English. A language you choose in Settings is saved and takes precedence on subsequent launches.
-=======
-The first launch currently uses Russian. Choose English or another supported language in Settings; your choice is saved. The Windows display language is not selected automatically.
->>>>>>> 1e58e264098d64361c76313a5c7e1ca95f9fa655
 
 ## Useful shortcuts
 
