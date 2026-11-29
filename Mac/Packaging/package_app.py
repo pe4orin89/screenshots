@@ -245,8 +245,14 @@ def main():
         binaries.append(path)
     if not (macos / 'Screenshots').is_file() or not (macos / 'libScreenshotsMac.dylib').is_file():
         raise FileNotFoundError('The app host or native bridge is missing')
+    if list(macos.rglob('*.dll')):
+        raise ValueError('Managed assemblies must be bundled into the single-file apphost before macOS signing.')
     for path in binaries:
-        run('codesign', '--force', '--sign', '-', path)
+        if path != macos / 'Screenshots':
+            run('codesign', '--force', '--sign', '-', path)
+    # Signing the bundle signs its main executable. Do this only after all nested
+    # native components are signed; signing the apphost path directly can select
+    # the containing bundle and validate unfinished nested components too early.
     run('codesign', '--force', '--sign', '-', '--entitlements', root / 'Mac/Packaging/entitlements.plist', app)
     run('codesign', '--verify', '--deep', '--strict', '--verbose=2', app)
     run(macos / 'Screenshots', '--smoke-test')

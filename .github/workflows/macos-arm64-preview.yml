@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir -p artifacts/macos-logs
           dotnet restore Mac/Screenshots.Mac.csproj -r osx-arm64 -p:SelfContained=true --configfile Mac/NuGet.Config 2>&1 | tee artifacts/macos-logs/restore.log
-          dotnet publish Mac/Screenshots.Mac.csproj -c Release -r osx-arm64 --self-contained true --no-restore -p:PublishTrimmed=false -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o artifacts/macos-publish 2>&1 | tee artifacts/macos-logs/publish.log
+          dotnet publish Mac/Screenshots.Mac.csproj -c Release -r osx-arm64 --self-contained true --no-restore -p:DebugType=None -p:DebugSymbols=false -o artifacts/macos-publish 2>&1 | tee artifacts/macos-logs/publish.log
       - name: Verify package license inventory
         run: python Mac/Packaging/package_app.py --verify-licenses 2>&1 | tee artifacts/macos-logs/licenses.log
       - name: Compile the AppKit bridge
