@@ -81,7 +81,25 @@ internal static class Words
         ["Layers"] = ["Слои", "Capas", "Calques", "Ebenen"],
         ["Move forward"] = ["Выше", "Traer adelante", "Avancer", "Nach vorne"],
         ["Move backward"] = ["Ниже", "Enviar atrás", "Reculer", "Nach hinten"],
-        ["Image"] = ["Изображение", "Imagen", "Image", "Bild"]
+        ["Image"] = ["Изображение", "Imagen", "Image", "Bild"],
+        ["Capture options"] = ["Режим снимка", "Opciones de captura", "Options de capture", "Aufnahmeoptionen"],
+        ["Paste into new tab"] = ["Вставить в новую вкладку", "Pegar en pestaña nueva", "Coller dans un nouvel onglet", "In neuem Tab einfügen"],
+        ["More"] = ["Ещё", "Más", "Plus", "Mehr"],
+        ["Shape"] = ["Форма", "Forma", "Forme", "Form"],
+        ["Number colour"] = ["Цвет номера", "Color del número", "Couleur du numéro", "Zahlenfarbe"],
+        ["Circle colour"] = ["Цвет круга", "Color del círculo", "Couleur du cercle", "Kreisfarbe"],
+        ["Palette…"] = ["Палитра…", "Paleta…", "Palette…", "Palette…"],
+        ["Magnification"] = ["Увеличение", "Ampliación", "Grossissement", "Vergrößerung"],
+        ["Bend"] = ["Изгиб", "Curvatura", "Courbure", "Biegung"],
+        ["Roundness"] = ["Скругление", "Redondeado", "Arrondi", "Abrundung"],
+        ["Focus mode"] = ["Режим фокуса", "Modo de enfoque", "Mode concentration", "Fokusmodus"],
+        ["Exit focus mode"] = ["Выйти из режима фокуса", "Salir del modo de enfoque", "Quitter le mode concentration", "Fokusmodus beenden"],
+        ["Blue"] = ["Синяя", "Azul", "Bleu", "Blau"],
+        ["Graphite"] = ["Графитовая", "Grafito", "Graphite", "Graphit"],
+        ["Light grey"] = ["Светло-серая", "Gris claro", "Gris clair", "Hellgrau"],
+        ["All five languages"] = ["Все пять языков", "Los cinco idiomas", "Les cinq langues", "Alle fünf Sprachen"],
+        ["A place for your screenshots"] = ["Место для ваших снимков", "Un lugar para tus capturas", "Un espace pour vos captures", "Platz für deine Screenshots"],
+        ["Capture your screen, open a file or paste an image."] = ["Сделайте снимок, откройте файл или вставьте изображение.", "Captura la pantalla, abre un archivo o pega una imagen.", "Capturez l’écran, ouvrez un fichier ou collez une image.", "Bildschirm aufnehmen, Datei öffnen oder Bild einfügen."],
     };
     internal static string T(string key) => Current == "en" || !Text.TryGetValue(key, out var values) ? key : values[Current switch { "ru" => 0, "es" => 1, "fr" => 2, "de" => 3, _ => 0 }];
 }

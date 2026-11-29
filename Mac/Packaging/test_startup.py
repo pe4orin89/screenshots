@@ -31,9 +31,11 @@ class StartupTests(unittest.TestCase):
                 self.assertEqual(kwargs['cwd'], '/')
                 self.assertEqual(kwargs['timeout'], 45)
                 if status:
-                    self.report.write_text(json.dumps({'status': status, 'error': error, 'width': 1320, 'height': 860}))
+                    images = {name: str(self.report) + ('.png' if name == 'blue' else '-' + name + '.png') for name in ['blue', 'graphite', 'light', 'compact']}
+                    self.report.write_text(json.dumps({'status': status, 'error': error, 'width': 1320, 'height': 860, 'images': images}))
                     if image:
-                        Path(str(self.report) + '.png').write_bytes(b'fake-render' * 1000)
+                        for path in images.values():
+                            Path(path).write_bytes(b'fake-render' * 1000)
                 return subprocess.CompletedProcess(command, returncode, '', 'launch failure' if returncode else '')
             return subprocess.CompletedProcess(command, 0)
         with patch.object(verify_startup.subprocess, 'run', side_effect=run):

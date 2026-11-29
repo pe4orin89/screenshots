@@ -13,24 +13,26 @@ using static Screenshots.Mac.Dialogs;
 
 namespace Screenshots.Mac;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private readonly Preferences preferences = Preferences.Load(PlatformServices.SettingsPath);
     private readonly List<Document> documents = new();
     private readonly SceneSurface scene = new();
     private readonly ScrollViewer viewport = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
-    private readonly WrapPanel tools = new() { Orientation = Orientation.Horizontal };
-    private readonly WrapPanel properties = new() { Orientation = Orientation.Horizontal };
+    private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
+    private readonly StackPanel properties = new() { Orientation = Orientation.Horizontal, Spacing = 5 };
     private readonly TextBlock status = new() { FontSize = 11 };
     private readonly Dictionary<Tool, Button> toolButtons = new();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(900) };
     private readonly List<Border> bars = new();
     private Native.Shortcut? nativeShortcut;
     private Document Active => scene.Document;
-    private TextBox thickness = Number(2), fontSize = Number(28), font = new() { Width = 150, MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
-    private ComboBox zoom = new() { Width = 100, MinHeight = 32 }, captureMode = new() { Width = 145, MinHeight = 32 }, delay = new() { Width = 64, MinHeight = 32 };
-    private Button colour = null!, fill = null!, connectorColour = null!;
+    private TextBox fontSize = Number(28, 46), font = new() { Width = 140, Height = 26, MinHeight = 0, VerticalContentAlignment = VerticalAlignment.Center };
+    private ComboBox zoom = new() { Width = 82, Height = 28, MinHeight = 0 };
+    private string captureMode = "region";
+    private int captureDelay;
+    private Button colour = null!;
     private bool updating, busy, restoring;
 
     public MainWindow()
@@ -48,7 +50,7 @@ public sealed class MainWindow : Window
         BuildUi(); ApplyTheme();
         Opened += (_, _) =>
         {
-            RestoreSession(); if (documents.Count == 0) AddDocument(new());
+            RestoreSession(); RefreshControls(); RebuildTabs();
             nativeShortcut = action => Dispatcher.UIThread.Post(() => Run(() => Capture(action switch { 1 => "window", 2 => "monitor", _ => "region" }, true)));
             int registered = StartupCheck.Active ? 0 : Native.ss_hotkeys_start(nativeShortcut);
             SetStatus($"Apple Silicon preview · shortcuts {registered}/3 · ⌃⌥S / W / M");
@@ -58,83 +60,7 @@ public sealed class MainWindow : Window
         KeyDown += OnKey;
     }
 
-    private Button Command(string text, string tip, Action action, bool prominent = false)
-    {
-        var button = Button(text, action); button.Margin = new Thickness(3, 0); button.MinWidth = 32; button.FontSize = 12;
-        ToolTip.SetTip(button, Words.T(tip)); if (prominent) { button.Background = new SolidColorBrush(Color.Parse("#60D6CA")); button.Foreground = Brushes.Black; }
-        return button;
-    }
-    private Border Bar(Control content, Thickness padding)
-    {
-        var border = new Border { Child = content, Padding = padding, BorderThickness = new Thickness(0, 0, 0, 1) }; bars.Add(border); return border;
-    }
-    private void BuildUi()
-    {
-        bars.Clear(); toolButtons.Clear(); tools.Children.Clear(); properties.Children.Clear();
-        var root = new DockPanel(); var header = new DockPanel { LastChildFill = false };
-        var right = Row(Command("Copy", "Copy", () => Run(Copy)), Command("Save", "Save", () => Run(Save)), Command("⚙", "Settings", () => Run(Settings)), Command("?", "Help", () => Run(Help)));
-        DockPanel.SetDock(right, Dock.Right); header.Children.Add(right);
-        var modeItems = new[] { Words.T("Region"), Words.T("Window"), Words.T("Main display") };
-        captureMode.ItemsSource = modeItems; captureMode.SelectedIndex = 0; delay.ItemsSource = new[] { "0 s", "3 s", "5 s", "10 s" }; delay.SelectedIndex = 0;
-        var captureControls = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var item in new Control[] { new TextBlock { Text = "Screenshots", FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, Command("Capture", "Capture", () => Run(() => Capture()), true), captureMode, delay, Command("▱", "Open", () => Run(Open)), Command("▣", "Paste", () => Run(() => Paste(false))) }) captureControls.Children.Add(item);
-        header.Children.Add(captureControls);
-        var top = Bar(header, new Thickness(12, 10)); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-
-        tools.Children.Add(Command("↶", "Undo", () => { Active.Undo(); Rebuild(); })); tools.Children.Add(Command("↷", "Redo", () => { Active.Redo(); Rebuild(); }));
-        foreach (var (tool, glyph, name) in new (Tool, string, string)[] {
-            (Tool.Select,"↖","Select"),(Tool.RegionSelect,"⬚","Selection"),(Tool.Arrow,"↗","Arrow"),(Tool.Line,"╱","Line"),(Tool.Rectangle,"□","Rectangle"),(Tool.Ellipse,"○","Ellipse"),(Tool.Pen,"✎","Pen"),(Tool.Highlight,"▰","Highlight"),(Tool.Text,"T","Text"),(Tool.Pixelate,"▦","Pixelate"),(Tool.Blur,"≋","Blur"),(Tool.Step,"①","Step number"),(Tool.Spotlight,"◉","Spotlight"),(Tool.Magnify,"⊕","Magnify"),(Tool.Crop,"⌗","Crop"),(Tool.Eyedropper,"◒","Eyedropper"),(Tool.ProcessBlock,"▭","Process block"),(Tool.ProcessConnector,"⇥","Connector") })
-        {
-            Tool selected = tool; var button = Command(glyph, name, () => { if (selected == Tool.Eyedropper) { Run(Sample); return; } if (selected != Tool.Select) Active.SelectedId = null; scene.Tool = selected; scene.ClearRegion(); RefreshControls(); }); button.FontSize = 17; button.Padding = new Thickness(8, 2); toolButtons[tool] = button; tools.Children.Add(button);
-        }
-        tools.Children.Add(Command("⌫", "Delete", () => { Active.Delete(); Rebuild(); })); tools.Children.Add(Command("OCR", "Recognise text", () => Run(Ocr)));
-        tools.Children.Add(Command("Layers", "Layers", () => Run(Layers)));
-        zoom.ItemsSource = new[] { Words.T("Fit"), "25%", "50%", "75%", "100%", "150%", "200%", "400%" }; zoom.SelectedIndex = 4;
-        zoom.SelectionChanged += (_, _) => { if (updating) return; if (zoom.SelectedIndex == 0) Fit(); else if (double.TryParse((zoom.SelectedItem as string)?.TrimEnd('%'), out var percent)) ZoomAt(percent / 100 / scene.Zoom, new Point(scene.Width / 2, scene.Height / 2)); };
-        tools.Children.Add(zoom); tools.Children.Add(Command("Canvas", "Canvas", () => Run(CanvasSettings))); tools.Children.Add(Command("×", "Clear tabs", ClearTabs));
-        var toolbar = Bar(tools, new Thickness(9, 5)); DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
-
-        colour = Command("Colour", "Colour", () => Run(() => PickColour(false))); fill = Command("Fill", "Fill", () => Run(() => PickColour(true)));
-        connectorColour = Command("Arrow colour", "Arrow colour", () => Run(PickConnectorColour));
-        properties.Children.Add(colour); properties.Children.Add(fill); properties.Children.Add(connectorColour);
-        properties.Children.Add(Label("Thickness")); properties.Children.Add(thickness); properties.Children.Add(Label("Font")); properties.Children.Add(font); properties.Children.Add(fontSize);
-        thickness.LostFocus += (_, _) => Change(mark => mark.Thickness = Read(thickness, 1, 80));
-        fontSize.LostFocus += (_, _) => Change(mark => mark.FontSize = Read(fontSize, 6, 600));
-        font.LostFocus += (_, _) => { if (!string.IsNullOrWhiteSpace(font.Text)) Change(mark => mark.FontFamily = font.Text.Trim()); };
-        properties.Children.Add(Command("B", "Bold", () => Change(mark => mark.Bold = !mark.Bold))); properties.Children.Add(Command("I", "Italic", () => Change(mark => mark.Italic = !mark.Italic))); properties.Children.Add(Command("O", "Outline", () => Change(mark => mark.TextOutline = !mark.TextOutline)));
-        properties.Children.Add(Command("Strength", "Strength", () => Run(EffectStrength))); properties.Children.Add(Command("Straighten", "Straighten", () => Change(mark => { mark.ArrowCurve = 0; mark.ArrowControl1 = mark.ArrowControl2 = null; })));
-        var propbar = Bar(properties, new Thickness(9, 4)); DockPanel.SetDock(propbar, Dock.Top); root.Children.Add(propbar);
-        var tabrow = new DockPanel(); var plus = Command("+", "New canvas", () => AddDocument(new Document { Title = Words.T("Canvas") + " " + DateTime.Now.ToString("HH:mm:ss") })); DockPanel.SetDock(plus, Dock.Right); tabrow.Children.Add(plus);
-        tabrow.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
-        var tabbar = Bar(tabrow, new Thickness(12, 5)); DockPanel.SetDock(tabbar, Dock.Top); root.Children.Add(tabbar);
-        var footer = Bar(status, new Thickness(12, 5)); DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer); root.Children.Add(viewport); Content = root;
-    }
-    private void ApplyTheme()
-    {
-        bool light = preferences.Theme == "Light";
-        RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
-        Application.Current!.RequestedThemeVariant = RequestedThemeVariant;
-        Background = new SolidColorBrush(Color.Parse(light ? "#F1F2F4" : preferences.Theme == "Graphite" ? "#202124" : "#101D2C"));
-        viewport.Background = new SolidColorBrush(Color.Parse(light ? "#D7DADF" : preferences.Theme == "Graphite" ? "#151618" : "#0A111B"));
-        foreach (var bar in bars) { bar.Background = Background; bar.BorderBrush = new SolidColorBrush(Color.Parse(light ? "#CDD0D5" : "#354254")); }
-        Foreground = light ? Brushes.Black : Brushes.White; RefreshControls();
-    }
     private void SetStatus(string text) => status.Text = text;
-    private void RefreshControls()
-    {
-        if (colour == null) return; updating = true;
-        Mark mark = Active.Selected ?? preferences.For(scene.Tool);
-        bool editable = Active.Selected != null || scene.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop);
-        colour.IsEnabled = fill.IsEnabled = thickness.IsEnabled = editable;
-        connectorColour.IsEnabled = mark.Tool == Tool.ProcessBlock;
-        thickness.Text = mark.Thickness.ToString("0.##", CultureInfo.InvariantCulture);
-        bool isText = mark.Tool is Tool.Text or Tool.ProcessBlock or Tool.Step;
-        font.IsEnabled = fontSize.IsEnabled = isText; font.Text = isText ? mark.FontFamily : ""; fontSize.Text = isText ? mark.FontSize.ToString("0.##", CultureInfo.InvariantCulture) : "";
-        colour.BorderBrush = new SolidColorBrush(Color.Parse(ValidColour(mark.Color) ? mark.Color : "#00000000")); colour.BorderThickness = new Thickness(0, 0, 0, 3);
-        fill.BorderBrush = new SolidColorBrush(Color.Parse(ValidColour(mark.Fill) ? mark.Fill : "#00000000")); fill.BorderThickness = new Thickness(0, 0, 0, 3);
-        foreach (var (tool, button) in toolButtons) button.Background = tool == scene.Tool ? new SolidColorBrush(Color.Parse(preferences.Theme == "Light" ? "#BCEAE5" : "#254C55")) : Brushes.Transparent;
-        updating = false;
-    }
     private void Change(Action<Mark> action)
     {
         if (updating) return;
@@ -149,21 +75,10 @@ public sealed class MainWindow : Window
     }
     private void Changed() { RefreshControls(); SetStatus($"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
     private void Rebuild() { scene.Rebuild(); Changed(); }
-    private void RebuildTabs()
-    {
-        tabs.Children.Clear();
-        foreach (var document in documents)
-        {
-            var selected = Command(document.Title, document.Title, () => Switch(document)); selected.MaxWidth = 230;
-            var close = Command("×", "Close", () => CloseTab(document)); close.Padding = new Thickness(6, 2); close.MinWidth = 26;
-            close.PointerEntered += (_, _) => close.Background = new SolidColorBrush(Color.Parse("#A74455")); close.PointerExited += (_, _) => close.Background = Brushes.Transparent;
-            tabs.Children.Add(new Border { Child = Row(selected, close), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(1), BorderBrush = new SolidColorBrush(Color.Parse(document == Active ? "#57D5C9" : "#536170")) });
-        }
-    }
     private void AddDocument(Document document) { Document.ValidateSize(document.Width, document.Height); documents.Add(document); Switch(document); Dispatcher.UIThread.Post(Fit); }
     private void Switch(Document document) { scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
-    private void CloseTab(Document document) { int index = documents.IndexOf(document); documents.Remove(document); if (documents.Count == 0) AddDocument(new()); else if (document == Active) Switch(documents[Math.Clamp(index, 0, documents.Count - 1)]); else { RebuildTabs(); Changed(); } }
-    private void ClearTabs() { documents.Clear(); AddDocument(new()); }
+    private void CloseTab(Document document) { int index = documents.IndexOf(document); documents.Remove(document); if (documents.Count == 0) { scene.SetDocument(new()); RebuildTabs(); Changed(); } else if (document == Active) Switch(documents[Math.Clamp(index, 0, documents.Count - 1)]); else { RebuildTabs(); Changed(); } }
+    private void ClearTabs() { documents.Clear(); scene.SetDocument(new()); RebuildTabs(); Changed(); }
     private void Fit() { double width = Math.Max(100, viewport.Bounds.Width - 72), height = Math.Max(100, viewport.Bounds.Height - 72); scene.SetZoom(Math.Min(1, Math.Min(width / Active.Width, height / Active.Height))); viewport.Offset = default; Changed(); }
     private void ZoomAt(double factor, Point pointer)
     {
@@ -181,8 +96,8 @@ public sealed class MainWindow : Window
         {
             // A shortcut captures the desktop as seen, including this editor. Button capture hides it.
             if (!shortcut) { Hide(); await Task.Delay(180); }
-            int seconds = new[] { 0, 3, 5, 10 }[Math.Max(0, delay.SelectedIndex)];
-            byte[]? png = await PlatformServices.Capture(mode ?? new[] { "region", "window", "monitor" }[Math.Max(0, captureMode.SelectedIndex)], seconds);
+            int seconds = captureDelay;
+            byte[]? png = await PlatformServices.Capture(mode ?? captureMode, seconds);
             if (png != null) AddImage(png, Words.T("Screenshot") + " " + DateTime.Now.ToString("HH:mm:ss"), true);
         }
         finally { if (wasVisible) { Show(); WindowState = state; Activate(); } busy = false; }
@@ -201,23 +116,25 @@ public sealed class MainWindow : Window
     private void AddImage(byte[] png, string title, bool newTab)
     {
         var size = RenderEngine.ImageSize(png); Document.ValidateSize(size.Width, size.Height);
-        if (newTab) AddDocument(new() { Title = title, Width = size.Width, Height = size.Height, CanvasColor = null, ImagePng = png });
+        if (newTab || documents.Count == 0) AddDocument(new() { Title = title, Width = size.Width, Height = size.Height, CanvasColor = null, ImagePng = png });
         else if (Active.ImagePng == null && Active.Objects.Count == 0) { Active.Remember(); Active.ImagePng = png; Active.CanvasColor = null; Active.Width = size.Width; Active.Height = size.Height; Active.Title = title; Rebuild(); RebuildTabs(); Fit(); }
         else { Active.Remember(); double scale = Math.Min(1, Math.Min(Active.Width / (double)size.Width, Active.Height / (double)size.Height)); var mark = new Mark { Tool = Tool.Image, ImagePng = png, X = 20, Y = 20, EndX = 20 + size.Width * scale, EndY = 20 + size.Height * scale }; Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
     }
     private Task Paste(bool newTab)
     {
-        if (!newTab && Native.Object() is Mark mark && (mark.Tool != Tool.ProcessConnector || Active.Objects.Any(m => m.Id == mark.SourceBlockId) && Active.Objects.Any(m => m.Id == mark.TargetBlockId))) { Active.Remember(); mark.Id = Guid.NewGuid(); mark.Move(20, 20); Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
+        if (!newTab && Native.Object() is Mark mark && (mark.Tool != Tool.ProcessConnector || Active.Objects.Any(m => m.Id == mark.SourceBlockId) && Active.Objects.Any(m => m.Id == mark.TargetBlockId))) { if (documents.Count == 0) AddDocument(new()); Active.Remember(); mark.Id = Guid.NewGuid(); mark.Move(20, 20); Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
         else if (Native.Image() is byte[] png) AddImage(png, Words.T("Image") + " " + DateTime.Now.ToString("HH:mm:ss"), newTab);
         else SetStatus(Words.T("Clipboard has no image")); return Task.CompletedTask;
     }
     private Task Copy()
     {
+        if (documents.Count == 0) return Task.CompletedTask;
         byte[] png = scene.Region is Box region && region.Width > 1 && region.Height > 1 ? RenderEngine.Crop(Active, region) : RenderEngine.Png(Active);
         Native.Copy(png, scene.Region == null ? Active.Selected : null); SetStatus(Words.T("Copied")); return Task.CompletedTask;
     }
     private async Task Save()
     {
+        if (documents.Count == 0) return;
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = Words.T("Save"), SuggestedFileName = Path.GetFileNameWithoutExtension(Active.Title) + ".png", DefaultExtension = "png", ShowOverwritePrompt = true, FileTypeChoices = new[] { new FilePickerFileType("PNG image") { Patterns = new[] { "*.png" } }, new FilePickerFileType("JPEG image") { Patterns = new[] { "*.jpg", "*.jpeg" } }, ProjectType } });
         string? path = file?.TryGetLocalPath(); if (path == null) return;
         if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase)) ShotFile.Save(path, Active, RenderEngine.Background(Active));
@@ -258,7 +175,7 @@ public sealed class MainWindow : Window
     }
     private async Task Ocr()
     {
-        if (busy) return; busy = true; SetStatus(Words.T("Recognising…"));
+        if (busy || documents.Count == 0) return; busy = true; SetStatus(Words.T("Recognising…"));
         try { var png = scene.Region is Box box && box.Width >= 2 && box.Height >= 2 ? RenderEngine.Crop(Active, box) : RenderEngine.Png(Active); string text = await PlatformServices.Ocr(png, preferences.OcrLanguage); await Text(this, "Recognise text", text.Length == 0 ? Words.T("No text found") : text, true); }
         finally { busy = false; Changed(); }
     }
@@ -274,8 +191,8 @@ public sealed class MainWindow : Window
         var window = Dialogs.Window(this, "Settings", 440, 480); var panel = new StackPanel { Margin = new Thickness(20), Spacing = 10 };
         var languages = new[] { Words.T("System"), "English", "Русский", "Español", "Français", "Deutsch" }; var codes = new string?[] { null, "en", "ru", "es", "fr", "de" };
         var language = new ComboBox { ItemsSource = languages, SelectedIndex = Math.Max(0, Array.IndexOf(codes, preferences.InterfaceLanguage)), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var theme = new ComboBox { ItemsSource = new[] { "Blue", "Graphite", "Light grey" }, SelectedIndex = preferences.Theme == "Light" ? 2 : preferences.Theme == "Graphite" ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var ocrCodes = new[] { "eng+rus", "eng", "rus", "spa", "fra", "deu", "eng+rus+spa+fra+deu" }; var ocr = new ComboBox { ItemsSource = new[] { "English + Русский", "English", "Русский", "Español", "Français", "Deutsch", "All five languages" }, SelectedIndex = Math.Max(0, Array.IndexOf(ocrCodes, preferences.OcrLanguage)), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var theme = new ComboBox { ItemsSource = new[] { Words.T("Blue"), Words.T("Graphite"), Words.T("Light grey") }, SelectedIndex = preferences.Theme == "Light" ? 2 : preferences.Theme == "Graphite" ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var ocrCodes = new[] { "eng+rus", "eng", "rus", "spa", "fra", "deu", "eng+rus+spa+fra+deu" }; var ocr = new ComboBox { ItemsSource = new[] { "English + Русский", "English", "Русский", "Español", "Français", "Deutsch", Words.T("All five languages") }, SelectedIndex = Math.Max(0, Array.IndexOf(ocrCodes, preferences.OcrLanguage)), HorizontalAlignment = HorizontalAlignment.Stretch };
         var topmost = new CheckBox { Content = Words.T("Always on top"), IsChecked = preferences.AlwaysOnTop };
         panel.Children.Add(Label("Interface language")); panel.Children.Add(language); panel.Children.Add(Label("Theme")); panel.Children.Add(theme); panel.Children.Add(Label("OCR language")); panel.Children.Add(ocr); panel.Children.Add(topmost);
         panel.Children.Add(Row(Button("Cancel", () => window.Close()), Button("Apply", () => { preferences.InterfaceLanguage = codes[Math.Max(0, language.SelectedIndex)]; preferences.Theme = theme.SelectedIndex == 2 ? "Light" : theme.SelectedIndex == 1 ? "Graphite" : "Blue"; preferences.OcrLanguage = ocrCodes[Math.Max(0, ocr.SelectedIndex)]; preferences.AlwaysOnTop = topmost.IsChecked == true; preferences.Save(PlatformServices.SettingsPath); Topmost = preferences.AlwaysOnTop; ApplyTheme(); window.Close(); if (Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage) != Words.Current) Run(() => Message(this, "Interface language", "Restart Screenshots to apply the interface language.")); }))); window.Content = panel; await window.ShowDialog(this);
@@ -302,7 +219,8 @@ public sealed class MainWindow : Window
             e.Handled = true;
         }
         else if (e.Key is Key.Delete or Key.Back) { Active.Delete(); Rebuild(); e.Handled = true; }
-        else if (e.Key == Key.Escape) { Active.SelectedId = null; scene.ClearRegion(); RefreshControls(); }
+        else if (e.Key == Key.Escape) { if (focusMode) ToggleFocus(); else { Active.SelectedId = null; scene.ClearRegion(); RefreshControls(); } }
+        else if (e.Key == Key.F1) { Run(Help); e.Handled = true; }
     }
     private void SaveSession()
     {

@@ -1,6 +1,12 @@
 # Screenshots for Apple Silicon — development preview
 
-This is the first macOS port of Screenshots, version **0.13.0-preview.1**. The stable Windows application remains **0.12.3**. This preview is for testing on a real Mac; it is not a feature-complete replacement for the Windows version.
+This is the first macOS port of Screenshots, version **0.13.0-preview.2**. The stable Windows application remains **0.12.3**. This preview is for testing on a real Mac; it is not a feature-complete replacement for the Windows version.
+
+## Preview 2 interface
+
+The editor follows the compact Windows layout: the same vector tool icons and blue, graphite and light-grey palettes, a split capture button with delay in its menu, a single tool row, context options and tabs with an adjacent new-canvas button. Colour and shape controls open compact panels. Font controls include installed fonts and a size slider. Focus mode hides the command bars; Escape restores them. macOS keeps its native window controls, file dialogs and keyboard conventions.
+
+The build now opens the installed app and captures all three themes, plus a narrow-window layout, for visual review. Interface alignment does not imply full Windows feature parity; the preview limitations below still apply.
 
 ## Requirements and installation
 
@@ -50,13 +56,13 @@ Preferences and restored tabs are stored in `~/Library/Application Support/Scree
 
 ## Build on GitHub Actions
 
-Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.1-macOS-arm64**. The workflow does **not** create or publish a GitHub release.
+Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.2-macOS-arm64**. The workflow does **not** create or publish a GitHub release.
 
 The build requires network access for NuGet and the pinned OCR source companion already distributed with Windows 0.12.3. That is a build-time requirement. The finished app is intended to work offline.
 
 If GitHub is reachable from your terminal but unavailable to the coding agent, run `python Mac/Packaging/run_ci.py` in the clean preview checkout. This helper pushes only `macos-arm64-preview`, follows the Actions run for that exact commit, downloads the successful artifact and verifies its checksums. Files are saved under `artifacts/macos-ci/<commit>/`. If the build fails, it saves the full GitHub run logs there instead. It uses the existing Git credential helper without writing or printing the credential, and it does not publish releases.
 
-Add `--watch` to keep the helper open after a failed build. When a new fix is committed locally on the same preview branch, it pushes that commit and follows the next build automatically. It stops after downloading a successful DMG; Ctrl+C stops it earlier. The macOS project references the native macOS backend directly; the dependency audit rejects Windows, X11 and D-Bus backends.
+Add `--watch` to keep the helper open after a failed build. When a new fix is committed locally on the same preview branch, it pushes that commit and follows the next build automatically. It stops after downloading a successful DMG; Ctrl+C stops it earlier. Add `--keep-watching` with `--watch` to also stay open after a successful download while the interface screenshots are reviewed. The macOS project references the native macOS backend directly; the dependency audit rejects Windows, X11 and D-Bus backends.
 
 The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. It then mounts the finished DMG, copies the app into a separate installation folder and opens it through Launch Services, as Finder does. The editor must open and render its main window, then exit cleanly. This startup check uses an isolated profile, does not register global shortcuts and saves a report and window image with the build artifacts. A failing check prevents test packages from being uploaded as successful builds.
 

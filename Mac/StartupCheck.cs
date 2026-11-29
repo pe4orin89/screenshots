@@ -39,17 +39,29 @@ internal static class StartupCheck
 
     internal static void Observe(Window window, IClassicDesktopStyleApplicationLifetime desktop)
     {
-        window.Opened += (_, _) => DispatcherTimer.RunOnce(() =>
+        window.Opened += (_, _) => DispatcherTimer.RunOnce(async () =>
         {
             try
             {
                 if (!window.IsVisible || window.ClientSize.Width < 800 || window.ClientSize.Height < 500 || window.Content == null)
                     throw new InvalidOperationException("The main editor window is not ready.");
-                var size = new PixelSize((int)Math.Ceiling(window.ClientSize.Width), (int)Math.Ceiling(window.ClientSize.Height));
-                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
-                bitmap.Render(window);
-                bitmap.Save(report + ".png");
-                Write(new { status = "passed", width = size.Width, height = size.Height, image = report + ".png" });
+                using (var empty = new RenderTargetBitmap(new PixelSize((int)window.ClientSize.Width, (int)window.ClientSize.Height), new Vector(96, 96)))
+                {
+                    empty.Render(window); empty.Save(report + "-empty.png");
+                }
+                var images = new Dictionary<string, string>();
+                foreach (var (theme, width, name) in new[] { ("Blue", 1320d, "blue"), ("Graphite", 1320d, "graphite"), ("Light", 1320d, "light"), ("Blue", 1000d, "compact") })
+                {
+                    if (window is MainWindow editor) editor.PrepareVisualCheck(theme, width);
+                    await Task.Delay(350);
+                    window.UpdateLayout();
+                    var size = new PixelSize((int)Math.Ceiling(window.ClientSize.Width), (int)Math.Ceiling(window.ClientSize.Height));
+                    using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                    bitmap.Render(window);
+                    string path = name == "blue" ? report + ".png" : report + "-" + name + ".png";
+                    bitmap.Save(path); images[name] = path;
+                }
+                Write(new { status = "passed", width = (int)window.ClientSize.Width, height = (int)window.ClientSize.Height, image = report + ".png", images });
                 deadline.Cancel();
                 desktop.Shutdown(0);
             }

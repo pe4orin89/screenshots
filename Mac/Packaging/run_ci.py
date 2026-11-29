@@ -173,14 +173,14 @@ def main():
     raise TimeoutError('The build is still pending. Check GitHub Actions and run this command again later.')
 
 
-def run_builds(watch=False):
+def run_builds(watch=False, keep_watching=False):
     root = Path(__file__).resolve().parents[2]
     while True:
         revision = git(root, 'rev-parse', 'HEAD')
         result = main()
-        if result == 0 or not watch:
+        if not watch or (result == 0 and not keep_watching):
             return result
-        print('Waiting for a new committed fix on macos-arm64-preview. Leave this terminal open; Ctrl+C stops watching.', flush=True)
+        print('Waiting for a new committed fix on macos-arm64-preview. Leave this terminal open for visual review; Ctrl+C stops watching.', flush=True)
         while git(root, 'rev-parse', 'HEAD') == revision:
             if git(root, 'branch', '--show-current') != BRANCH:
                 raise RuntimeError('Preview branch changed; watcher stopped.')
@@ -189,7 +189,7 @@ def run_builds(watch=False):
 
 if __name__ == '__main__':
     try:
-        sys.exit(run_builds('--watch' in sys.argv[1:]))
+        sys.exit(run_builds('--watch' in sys.argv[1:], '--keep-watching' in sys.argv[1:]))
     except KeyboardInterrupt:
         print('Stopped. Downloaded files and logs have been kept.')
         sys.exit(130)

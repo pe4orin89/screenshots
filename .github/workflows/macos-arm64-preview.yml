@@ -62,7 +62,7 @@ jobs:
       - name: Upload test packages
         uses: actions/upload-artifact@v6
         with:
-          name: Screenshots-0.13.0-preview.1-macOS-arm64
+          name: Screenshots-0.13.0-preview.2-macOS-arm64
           path: |
             artifacts/macos-package/*.zip
             artifacts/macos-package/*.dmg
@@ -70,7 +70,7 @@ jobs:
             artifacts/macos-package/BUILD-AUDIT.json
             artifacts/macos-package/README.md
             artifacts/macos-package/startup-check.json
-            artifacts/macos-package/startup-check.json.png
+            artifacts/macos-package/startup-check*.png
           if-no-files-found: error
           retention-days: 14
       - name: Upload build diagnostics on failure

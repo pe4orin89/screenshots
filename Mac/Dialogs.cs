@@ -25,7 +25,7 @@ internal static class Dialogs
     internal static TextBlock Label(string text) => new() { Text = Words.T(text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 0, 4) };
     internal static Window Window(Window owner, string title, double width, double height)
     {
-        return new Window { Title = Words.T(title), Width = width, Height = height, MinWidth = width, MinHeight = height, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = owner.RequestedThemeVariant, Background = owner.Background, ShowInTaskbar = false };
+        return new Window { Title = Words.T(title), Width = width, Height = height, MinWidth = width, MinHeight = height, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = owner.RequestedThemeVariant, Background = EditorStyles.Current["PropertiesSurface"], ShowInTaskbar = false };
     }
     internal static StackPanel Row(params Control[] controls)
     {

@@ -36,6 +36,12 @@ def verify_launch(app, report):
     image = Path(str(report) + '.png')
     if data.get('width', 0) < 800 or data.get('height', 0) < 500 or not image.is_file() or image.stat().st_size < 4096:
         raise RuntimeError('The editor did not render a complete main window.')
+    variants = data.get('images', {})
+    for name in ['blue', 'graphite', 'light', 'compact']:
+        expected = Path(str(report) + ('.png' if name == 'blue' else '-' + name + '.png'))
+        reported = variants.get(name)
+        if not isinstance(reported, str) or Path(reported).resolve() != expected.resolve() or not expected.is_file() or expected.stat().st_size < 4096:
+            raise RuntimeError('Missing rendered theme/layout: ' + name)
     print('PASS installed app opened through Launch Services and rendered its main window.', flush=True)
     return data
 

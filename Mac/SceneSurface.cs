@@ -78,13 +78,18 @@ public sealed class SceneSurface:Control
     public void ClearRegion(){Region=null;InvalidateVisual();}
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){pressed=false;draft=null;base.OnPointerCaptureLost(e);}
     private static ImageBrush? checker;
-    private static ImageBrush Checker()
+    public bool LightCheckerboard { get; set; }
+    private static ImageBrush? lightChecker;
+    private ImageBrush Checker()
     {
-        if(checker!=null)return checker;
+        if(LightCheckerboard && lightChecker!=null)return lightChecker;
+        if(!LightCheckerboard && checker!=null)return checker;
         var tile=new WriteableBitmap(new PixelSize(24,24),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul);
         using(var frame=tile.Lock())using(var s=SKSurface.Create(new SKImageInfo(24,24,SKColorType.Bgra8888,SKAlphaType.Premul),frame.Address,frame.RowBytes)){
-            s.Canvas.Clear(new SKColor(72,85,98));using var p=new SKPaint{Color=new SKColor(54,65,77)};s.Canvas.DrawRect(0,0,12,12,p);s.Canvas.DrawRect(12,12,12,12,p);s.Canvas.Flush();
+            s.Canvas.Clear(LightCheckerboard ? new SKColor(243,244,246) : new SKColor(70,80,94));using var p=new SKPaint{Color=LightCheckerboard ? new SKColor(213,217,223) : new SKColor(52,61,73)};s.Canvas.DrawRect(0,0,12,12,p);s.Canvas.DrawRect(12,12,12,12,p);s.Canvas.Flush();
         }
-        return checker=new ImageBrush(tile){TileMode=TileMode.Tile,DestinationRect=new RelativeRect(0,0,24,24,RelativeUnit.Absolute),Stretch=Stretch.None};
+        var brush=new ImageBrush(tile){TileMode=TileMode.Tile,DestinationRect=new RelativeRect(0,0,24,24,RelativeUnit.Absolute),Stretch=Stretch.None};
+        if(LightCheckerboard)lightChecker=brush;else checker=brush;
+        return brush;
     }
 }

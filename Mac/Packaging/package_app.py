@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from verify_startup import verify_disk_image
 
-VERSION = '0.13.0-preview.1'
+VERSION = '0.13.0-preview.2'
 LICENSE_NAMES = ('LICENSE', 'LICENSE.txt', 'LICENSE.md', 'licence.md', 'license.txt',
                  'license.md', 'COPYING', 'COPYING.txt', 'COPYING.md')
 OTHER_PLATFORM_PACKAGES = {'avalonia.desktop', 'avalonia.win32', 'avalonia.x11',
