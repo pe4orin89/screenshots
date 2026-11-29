@@ -31,7 +31,11 @@ The package is for Windows x64 and includes .NET Desktop Runtime and OCR. Keep a
 
 Settings, open tabs and history stay on your computer. The portable package uses a `data` folder beside the executable when that location is writable, otherwise it uses your Windows profile. The actual path is shown in Settings.
 
+<<<<<<< HEAD
 On first launch, the app uses your Windows display language when it is supported: English, Russian, Spanish, French or German. Unsupported or unavailable languages fall back to English. A language you choose in Settings is saved and takes precedence on subsequent launches.
+=======
+The first launch currently uses Russian. Choose English or another supported language in Settings; your choice is saved. The Windows display language is not selected automatically.
+>>>>>>> 1e58e264098d64361c76313a5c7e1ca95f9fa655
 
 ## Useful shortcuts
 
