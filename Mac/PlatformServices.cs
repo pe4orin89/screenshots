@@ -50,7 +50,7 @@ internal static class Native
 
 internal static class PlatformServices
 {
-    internal static readonly string Profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Screenshots");
+    internal static string Profile => StartupCheck.Profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Screenshots");
     internal static string SettingsPath => Path.Combine(Profile, "settings.json");
     internal static string OcrDirectory
     {

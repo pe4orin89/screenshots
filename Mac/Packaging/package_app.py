@@ -13,6 +13,7 @@ import urllib.request
 import urllib.error
 import xml.etree.ElementTree as ET
 import zipfile
+from verify_startup import verify_disk_image
 
 VERSION = '0.13.0-preview.1'
 LICENSE_NAMES = ('LICENSE', 'LICENSE.txt', 'LICENSE.md', 'licence.md', 'license.txt',
@@ -265,7 +266,6 @@ def main():
     audit = {'version': VERSION, 'platform': 'osx-arm64', 'minimumMacOS': '14.0',
              'signing': 'ad-hoc; not Developer ID signed or notarized', 'nativeDependencies': linkage,
              'files': [{'path': str(p.relative_to(app)), 'sha256': sha(p), 'bytes': p.stat().st_size} for p in app.rglob('*') if p.is_file()]}
-    (output / 'BUILD-AUDIT.json').write_text(json.dumps(audit, indent=2) + '\n')
     shutil.copy2(root / 'Mac/README.md', output / 'README.md')
     archive = output / f'Screenshots-{VERSION}-macOS-arm64.zip'
     run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, archive)
@@ -275,6 +275,8 @@ def main():
     os.symlink('/Applications', dmgroot / 'Applications')
     dmg = output / f'Screenshots-{VERSION}-macOS-arm64.dmg'
     run('hdiutil', 'create', '-volname', 'Screenshots Preview', '-srcfolder', dmgroot, '-ov', '-format', 'UDZO', dmg)
+    audit['guiStartupCheck'] = verify_disk_image(dmg, output)
+    (output / 'BUILD-AUDIT.json').write_text(json.dumps(audit, indent=2) + '\n')
     with (output / 'SHA256SUMS.txt').open('w') as f:
         for file in [archive, dmg]:
             f.write(sha(file) + '  ' + file.name + '\n')

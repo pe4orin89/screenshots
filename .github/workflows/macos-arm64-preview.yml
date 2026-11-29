@@ -69,6 +69,8 @@ jobs:
             artifacts/macos-package/SHA256SUMS.txt
             artifacts/macos-package/BUILD-AUDIT.json
             artifacts/macos-package/README.md
+            artifacts/macos-package/startup-check.json
+            artifacts/macos-package/startup-check.json.png
           if-no-files-found: error
           retention-days: 14
       - name: Upload build diagnostics on failure
@@ -82,5 +84,6 @@ jobs:
             artifacts/macos-license-check/packages.json
             artifacts/macos-ocr/native-build.json
             artifacts/macos-ocr/build/**/CMakeConfigureLog.yaml
+            artifacts/macos-package/startup-check*
           if-no-files-found: ignore
           retention-days: 7

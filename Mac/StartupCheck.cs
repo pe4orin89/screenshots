@@ -1,0 +1,73 @@
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+
+namespace Screenshots.Mac;
+
+// Exercise the normal Avalonia/AppKit startup through Launch Services. Keep CI
+// preferences and restored tabs separate, and never register global shortcuts.
+internal static class StartupCheck
+{
+    private static string? report;
+    private static readonly CancellationTokenSource deadline = new();
+    internal static bool Active => report != null;
+    internal static string? Profile { get; private set; }
+
+    internal static void Configure(string[] args)
+    {
+        int index = Array.IndexOf(args, "--startup-test");
+        if (index < 0) return;
+        if (index + 1 >= args.Length) throw new ArgumentException("--startup-test requires an absolute report path.");
+        if (!Path.IsPathFullyQualified(args[index + 1])) throw new ArgumentException("The startup report path must be absolute.");
+        report = Path.GetFullPath(args[index + 1]);
+        Profile = report + ".profile";
+        Directory.CreateDirectory(Profile);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), deadline.Token);
+                Failed(new TimeoutException("The editor did not finish GUI startup within 30 seconds."));
+                Environment.Exit(2);
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    internal static void Observe(Window window, IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        window.Opened += (_, _) => DispatcherTimer.RunOnce(() =>
+        {
+            try
+            {
+                if (!window.IsVisible || window.ClientSize.Width < 800 || window.ClientSize.Height < 500 || window.Content == null)
+                    throw new InvalidOperationException("The main editor window is not ready.");
+                var size = new PixelSize((int)Math.Ceiling(window.ClientSize.Width), (int)Math.Ceiling(window.ClientSize.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(report + ".png");
+                Write(new { status = "passed", width = size.Width, height = size.Height, image = report + ".png" });
+                deadline.Cancel();
+                desktop.Shutdown(0);
+            }
+            catch (Exception error)
+            {
+                Failed(error);
+                desktop.Shutdown(1);
+            }
+        }, TimeSpan.FromSeconds(1));
+    }
+
+    internal static void Failed(Exception error)
+    {
+        Console.Error.WriteLine(error);
+        try { Write(new { status = "failed", error = error.ToString() }); }
+        catch (Exception writeError) { Console.Error.WriteLine(writeError); }
+        deadline.Cancel();
+    }
+
+    private static void Write(object value) => File.WriteAllText(report!, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
+}

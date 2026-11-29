@@ -58,7 +58,7 @@ If GitHub is reachable from your terminal but unavailable to the coding agent, r
 
 Add `--watch` to keep the helper open after a failed build. When a new fix is committed locally on the same preview branch, it pushes that commit and follows the next build automatically. It stops after downloading a successful DMG; Ctrl+C stops it earlier. The macOS project references the native macOS backend directly; the dependency audit rejects Windows, X11 and D-Bus backends.
 
-The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. A failing check prevents test packages from being uploaded as successful builds.
+The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. It then mounts the finished DMG, copies the app into a separate installation folder and opens it through Launch Services, as Finder does. The editor must open and render its main window, then exit cleanly. This startup check uses an isolated profile, does not register global shortcuts and saves a report and window image with the build artifacts. A failing check prevents test packages from being uploaded as successful builds.
 
 For a local Apple Silicon build, install the .NET 10 SDK, Python 3.12+, CMake and Xcode Command Line Tools. Then run the same commands in `.github/workflows/macos-arm64-preview.yml`. The Windows WPF project is separate from this port.
 
@@ -75,6 +75,17 @@ Automated checks do not replace these interactive tests:
 7. Check all three themes, all five interface languages, Retina scaling, always-on-top, window resizing and modal dialog buttons.
 
 Report the macOS version, the exact action, expected result and a screenshot of any failure. This port has not passed real-Mac acceptance testing until those results are recorded.
+
+## If the app does not open
+
+If Finder only reports that Screenshots cannot be opened, run these commands in Terminal and include the full output in the bug report:
+
+```bash
+sw_vers
+"/Applications/Screenshots.app/Contents/MacOS/Screenshots" 2>&1
+```
+
+Direct launch can expose a native loader or runtime error hidden by Finder. Managed startup errors are also saved to `~/Library/Application Support/Screenshots/startup-error.log`. Include the exact Finder message and say whether you copied the app from the DMG or extracted a ZIP. A successful CI startup does not validate Gatekeeper approval for a quarantined download on another Mac.
 
 ## Licenses
 

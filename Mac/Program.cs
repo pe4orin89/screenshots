@@ -8,9 +8,10 @@ internal static class Program
     [STAThread] public static int Main(string[] args)
     {
         if(args.Contains("--smoke-test"))return Smoke.Run();
-        try { Build().StartWithClassicDesktopLifetime(args);return 0; }
+        try { StartupCheck.Configure(args);return Build().StartWithClassicDesktopLifetime(args); }
         catch(Exception e)
         {
+            if (StartupCheck.Active) { StartupCheck.Failed(e); return 1; }
             string log=Path.Combine(PlatformServices.Profile,"startup-error.log");
             try { Directory.CreateDirectory(PlatformServices.Profile);File.WriteAllText(log,e.ToString()); } catch { }
             Console.Error.WriteLine(e);
@@ -23,5 +24,13 @@ internal static class Program
 public sealed class MacApp:Application
 {
     public override void Initialize(){Styles.Add(new FluentTheme());RequestedThemeVariant=Avalonia.Styling.ThemeVariant.Dark;}
-    public override void OnFrameworkInitializationCompleted(){if(ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)desktop.MainWindow=new MainWindow();base.OnFrameworkInitializationCompleted();}
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if(ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var window = new MainWindow(); desktop.MainWindow = window;
+            if (StartupCheck.Active) StartupCheck.Observe(window, desktop);
+        }
+        base.OnFrameworkInitializationCompleted();
+    }
 }

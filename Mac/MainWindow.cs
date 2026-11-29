@@ -50,11 +50,11 @@ public sealed class MainWindow : Window
         {
             RestoreSession(); if (documents.Count == 0) AddDocument(new());
             nativeShortcut = action => Dispatcher.UIThread.Post(() => Run(() => Capture(action switch { 1 => "window", 2 => "monitor", _ => "region" }, true)));
-            int registered = Native.ss_hotkeys_start(nativeShortcut);
+            int registered = StartupCheck.Active ? 0 : Native.ss_hotkeys_start(nativeShortcut);
             SetStatus($"Apple Silicon preview · shortcuts {registered}/3 · ⌃⌥S / W / M");
             Dispatcher.UIThread.Post(Fit);
         };
-        Closing += (_, _) => { saveTimer.Stop(); SaveSession(); Native.ss_hotkeys_stop(); };
+        Closing += (_, _) => { saveTimer.Stop(); SaveSession(); if (!StartupCheck.Active) Native.ss_hotkeys_stop(); };
         KeyDown += OnKey;
     }
 
