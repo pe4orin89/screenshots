@@ -32,7 +32,7 @@ internal static class EditorStyles
             new Setter(Window.BackgroundProperty, p["Background"]) } });
         var template = new FuncControlTemplate<Button>((button, scope) =>
         {
-            var content = new ContentPresenter { Name = "PART_ContentPresenter", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var content = new ContentPresenter { Name = "PART_ContentPresenter", Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             scope.Register(content.Name, content);
             content.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty), BindingPriority.Template);
             content.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty), BindingPriority.Template);
@@ -105,6 +105,8 @@ internal static class EditorStyles
         foreach (string key in new[] { "ButtonBackgroundPointerOver", "ComboBoxBackgroundPointerOver", "MenuFlyoutItemBackgroundPointerOver" }) app.Resources[key] = p["Hover"];
         foreach (string key in new[] { "ComboBoxDropDownBackground", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground" }) app.Resources[key] = p["Card"];
         foreach (string key in new[] { "ComboBoxBorderBrushPointerOver", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" }) app.Resources[key] = p["SelectedBorder"];
+        foreach (string key in new[] { "TextControlBackgroundDisabled", "ComboBoxBackgroundDisabled" }) app.Resources[key] = p["Input"];
+        foreach (string key in new[] { "TextControlBorderBrushDisabled", "ComboBoxBorderBrushDisabled" }) app.Resources[key] = p["Border"];
         app.Styles.Add(installed);
     }
 }

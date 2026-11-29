@@ -73,13 +73,13 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) { Run(() => Message(this, "Error", e.Message)); }
     }
-    private void Changed() { RefreshControls(); SetStatus($"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
+    private void Changed() { RefreshControls(); SetStatus(documents.Count == 0 ? Words.T("Shots") + ": 0" : $"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
     private void Rebuild() { scene.Rebuild(); Changed(); }
     private void AddDocument(Document document) { Document.ValidateSize(document.Width, document.Height); documents.Add(document); Switch(document); Dispatcher.UIThread.Post(Fit); }
     private void Switch(Document document) { scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
     private void CloseTab(Document document) { int index = documents.IndexOf(document); documents.Remove(document); if (documents.Count == 0) { scene.SetDocument(new()); RebuildTabs(); Changed(); } else if (document == Active) Switch(documents[Math.Clamp(index, 0, documents.Count - 1)]); else { RebuildTabs(); Changed(); } }
     private void ClearTabs() { documents.Clear(); scene.SetDocument(new()); RebuildTabs(); Changed(); }
-    private void Fit() { double width = Math.Max(100, viewport.Bounds.Width - 72), height = Math.Max(100, viewport.Bounds.Height - 72); scene.SetZoom(Math.Min(1, Math.Min(width / Active.Width, height / Active.Height))); viewport.Offset = default; Changed(); }
+    private void Fit() { if (documents.Count == 0) { SetStatus(Words.T("Shots") + ": 0"); return; } double width = Math.Max(100, viewport.Bounds.Width - 72), height = Math.Max(100, viewport.Bounds.Height - 72); scene.SetZoom(Math.Min(1, Math.Min(width / Active.Width, height / Active.Height))); viewport.Offset = default; Changed(); }
     private void ZoomAt(double factor, Point pointer)
     {
         Point? before = scene.TranslatePoint(pointer, viewport); double oldZoom = scene.Zoom;
@@ -164,6 +164,7 @@ public sealed partial class MainWindow : Window
     }
     private async Task CanvasSettings()
     {
+        if (documents.Count == 0) AddDocument(new Document { Title = Words.T("Canvas") + " " + DateTime.Now.ToString("HH:mm:ss") });
         var window = Dialogs.Window(this, "Canvas", 420, 340); var width = Number(Active.Width, 120); var height = Number(Active.Height, 120); string background = Active.CanvasColor ?? "#00000000";
         var panel = new StackPanel { Margin = new Thickness(20), Spacing = 14 }; panel.Children.Add(Row(Label("Width"), width, Label("Height"), height));
         var preview = new Border { Height = 30, Background = new SolidColorBrush(Color.Parse(background)) }; panel.Children.Add(preview);

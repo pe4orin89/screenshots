@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private readonly TextBlock shotCount = new() { FontSize = 9, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Border activeColour = new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 6, 0) };
     private readonly StackPanel emptyState = new() { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), MaxWidth = 420 };
-    private Button copyAction = null!, saveAction = null!;
+    private Button copyAction = null!, saveAction = null!, layersAction = null!;
     private bool focusMode;
     private readonly List<Border> separators = new();
     private EditorPalette Palette => EditorStyles.Current;
@@ -147,8 +147,9 @@ public sealed partial class MainWindow
         bold = IconButton("bold", "Bold", () => Change(mark => mark.Bold = !mark.Bold), height: 26);
         italic = IconButton("italic", "Italic", () => Change(mark => mark.Italic = !mark.Italic), height: 26);
         outline = IconButton("outline", "Outline", () => Change(mark => mark.TextOutline = !mark.TextOutline), height: 26);
+        layersAction = Command("Layers", "Layers", () => Run(Layers));
         foreach (var control in new Control[] { colour, form, font, fontsButton, fontSize, sizes, bold, italic, outline,
-            Command("Layers", "Layers", () => Run(Layers)), Command("Canvas", "Canvas", () => Run(CanvasSettings)) }) properties.Children.Add(control);
+            layersAction, Command("Canvas", "Canvas", () => Run(CanvasSettings)) }) properties.Children.Add(control);
         var propbar = Bar(HorizontalStrip(properties), 34, "ToolSurface"); DockPanel.SetDock(propbar, Dock.Top); root.Children.Add(propbar);
 
         var tabbar = Bar(HorizontalStrip(tabs), 32, "TabBar"); DockPanel.SetDock(tabbar, Dock.Top); root.Children.Add(tabbar);
@@ -219,7 +220,7 @@ public sealed partial class MainWindow
         var mark = Active.Selected ?? preferences.For(scene.Tool);
         bool loaded = documents.Count > 0;
         viewport.IsVisible = loaded; emptyState.IsVisible = !loaded;
-        copyAction.IsEnabled = saveAction.IsEnabled = tools.IsEnabled = zoom.IsEnabled = loaded;
+        copyAction.IsEnabled = saveAction.IsEnabled = tools.IsEnabled = zoom.IsEnabled = layersAction.IsEnabled = loaded;
         bool colourTool = mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.Image or Tool.Blur or Tool.Pixelate or Tool.Magnify);
         colour.IsEnabled = loaded && colourTool;
         activeColour.Background = new SolidColorBrush(Color.Parse(ValidColour(mark.Color) ? mark.Color : "#00000000"));
@@ -231,7 +232,7 @@ public sealed partial class MainWindow
         bold.Classes.Set("selected", text && mark.Bold); italic.Classes.Set("selected", text && mark.Italic); outline.Classes.Set("selected", text && mark.TextOutline);
         foreach (var (tool, button) in toolButtons) button.Classes.Set("selected", tool == scene.Tool);
         shotCount.Text = Words.T("Shots").ToUpperInvariant() + " · " + documents.Count;
-        zoom.PlaceholderText = (scene.Zoom * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
+        zoom.PlaceholderText = loaded ? (scene.Zoom * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
         zoom.SelectedIndex = -1;
         updating = false;
     }
