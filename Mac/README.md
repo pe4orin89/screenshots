@@ -1,0 +1,77 @@
+# Screenshots for Apple Silicon — development preview
+
+This is the first macOS port of Screenshots, version **0.13.0-preview.1**. The stable Windows application remains **0.12.3**. This preview is for testing on a real Mac; it is not a feature-complete replacement for the Windows version.
+
+## Requirements and installation
+
+- An **Apple Silicon Mac** (M1 or later), running **macOS 14 Sonoma or later**. Intel Macs are not supported.
+- Open the `.dmg` and drag **Screenshots.app** to **Applications**, or extract the ZIP and move the app there. No separate .NET, Homebrew, OCR engine, account or server is required at runtime.
+- The preview is **ad-hoc signed**, not Developer ID signed or notarized. macOS may block opening a downloaded copy. The app does not disable Gatekeeper or change your security settings. If macOS blocks it, report the exact message before proceeding.
+- On first capture, macOS may request permission under **System Settings → Privacy & Security → Screen & System Audio Recording** (called Screen Recording on some versions). Allow Screenshots if you want screen capture, then restart the app if macOS requests it. Opening and editing local images does not require capture permission.
+
+## Available in this preview
+
+- Native macOS region, window and main-display capture, with optional delay. Escape cancels interactive capture.
+- Global **Control + Option + S / W / M** capture shortcuts. A shortcut keeps the editor visible so it can be captured. Button capture hides it until capture finishes or is cancelled.
+- Open images, paste from the native clipboard, use separate tabs and create blank canvases. Open tabs are restored after restarting the app. Closing a tab does not ask for confirmation.
+- Editable arrows, lines, shapes, pen strokes, highlights, text, numbered circles, pixelation, blur, magnification, spotlight and simple connected process blocks.
+- Independent defaults for each tool, canvas background colours and transparency, colour palette and native macOS eyedropper.
+- Undo/redo, duplicate, object movement, shape resizing, layer order, crop and zoom around the mouse pointer.
+- PNG and JPEG export, plus editable `.shot` projects using the Windows project schema. Font availability and rendering can differ between systems. Advanced transformed Windows objects are not guaranteed to match pixel-for-pixel in this first port.
+- Blue, graphite and light grey themes. Interface labels in English, Russian, Spanish, French and German. First launch follows the macOS preferred language and falls back to English; a saved language choice takes priority. Help and detailed diagnostic text are currently English.
+- **Offline OCR** with bundled macOS ARM64 Tesseract 5.5.0 and the English, Russian, Spanish, French and German models. Recognise the selected region or the whole image. Models and the engine are packaged with the app, not downloaded at runtime.
+
+Text editing currently uses a text dialog. Windows text replacement/font matching, the style-card editor, detached tabs, tray controls, startup registration, full multi-selection transforms and image stitching are not implemented in this preview. There is no scrolling capture.
+
+## Editing shortcuts
+
+| Shortcut | Action |
+|---|---|
+| Command + N | New blank canvas |
+| Command + O | Open image or `.shot` |
+| Command + V | Paste editable object, or image into the current canvas |
+| Command + Shift + V | Paste image into a new tab |
+| Command + C | Copy full image; also preserve the selected editable object for pasting inside Screenshots |
+| Command + S | Save PNG, JPEG or `.shot` |
+| Command + Z / Command + Shift + Z | Undo / redo |
+| Command + D | Duplicate selected object |
+| Command + W | Close active tab |
+| Delete | Delete selected object |
+| Escape | Clear selection |
+| Command + mouse wheel | Zoom around the pointer |
+| Shift + drag | Draw square or circle |
+| Double-click text or process block | Edit text |
+
+Drag the bottom-right selection handle to resize a shape. Drag an arrow's round handle to change its bend; new arrows start straight. Use the Connector tool to drag from one process block to another.
+
+The checkerboard is an editor-only indication of transparency; it is not exported. JPEG uses a white background because JPEG cannot store transparency. Changing the canvas background does not remove opaque pixels already contained in an imported screenshot.
+
+Preferences and restored tabs are stored in `~/Library/Application Support/Screenshots/`, not inside the application bundle. The app can therefore run from Applications without writing to a protected installation directory.
+
+## Build on GitHub Actions
+
+Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.1-macOS-arm64**. The workflow does **not** create or publish a GitHub release.
+
+The build requires network access for NuGet and the pinned OCR source companion already distributed with Windows 0.12.3. That is a build-time requirement. The finished app is intended to work offline.
+
+The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. A failing check prevents test packages from being uploaded as successful builds.
+
+For a local Apple Silicon build, install the .NET 10 SDK, Python 3.12+, CMake and Xcode Command Line Tools. Then run the same commands in `.github/workflows/macos-arm64-preview.yml`. The Windows WPF project is separate from this port.
+
+## Real-Mac test checklist
+
+Automated checks do not replace these interactive tests:
+
+1. Start the app from Applications without administrator privileges or a separate .NET installation.
+2. Test capture permission denied, allowed, and capture cancelled with Escape. Test all three global shortcuts, including capturing this editor.
+3. Copy an image from Preview or a browser into Screenshots; copy a selection and the full image back out. Check editable internal object paste separately.
+4. Draw, move, resize and delete annotations; edit multiline text twice; zoom near each corner; check transparency under blur and pixelation.
+5. Save PNG, JPEG and `.shot`, reopen the project, restart and verify tab restoration. Exchange a `.shot` with Windows and check font differences.
+6. Disconnect the network and recognise text in each of the five bundled OCR languages.
+7. Check all three themes, all five interface languages, Retina scaling, always-on-top, window resizing and modal dialog buttons.
+
+Report the macOS version, the exact action, expected result and a screenshot of any failure. This port has not passed real-Mac acceptance testing until those results are recorded.
+
+## Licenses
+
+Screenshots is MIT licensed, copyright Pavel Shpagin. The app includes third-party license texts and package metadata under `Screenshots.app/Contents/Resources/licenses/`, with its own MIT license alongside them. OCR uses Tesseract (Apache-2.0), Leptonica (BSD-2-Clause), libpng and zlib; the bundled traineddata models use Apache-2.0. Avalonia, SkiaSharp and the .NET runtime add their own license notices. Windows-specific Microsoft C runtime notices are not copied into the macOS OCR package. See the generated license folder for the actual shipped components.

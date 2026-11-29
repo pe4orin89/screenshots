@@ -1,0 +1,76 @@
+name: macOS Apple Silicon preview
+
+on:
+  push:
+    branches: [macos-arm64-preview]
+    paths: ['Mac/**', 'Assets/AppIcon.png', 'ocr/**', '.github/workflows/macos-arm64-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # macos-15 is an Apple Silicon standard runner for public repositories.
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require native Apple Silicon
+        run: test "$(uname -m)" = arm64
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify models and bundle metadata
+        run: python Mac/Packaging/package_app.py --verify-inputs
+      - name: Build and run document checks
+        run: |
+          dotnet restore Mac/CoreChecks/CoreChecks.csproj --configfile Mac/NuGet.Config
+          dotnet run --project Mac/CoreChecks/CoreChecks.csproj -c Release --no-restore
+      - name: Restore and publish the editor
+        run: |
+          dotnet restore Mac/Screenshots.Mac.csproj -r osx-arm64 -p:SelfContained=true --configfile Mac/NuGet.Config
+          dotnet publish Mac/Screenshots.Mac.csproj -c Release -r osx-arm64 --self-contained true --no-restore -p:PublishTrimmed=false -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o artifacts/macos-publish
+      - name: Compile the AppKit bridge
+        run: |
+          xcrun clang -arch arm64 -mmacosx-version-min=14.0 -dynamiclib -fobjc-arc -O2 -framework Cocoa -framework Carbon Mac/Native/bridge.m -o artifacts/macos-publish/libScreenshotsMac.dylib
+      - name: Build the pinned offline OCR engine
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          python Mac/Packaging/build_ocr.py
+      - name: Package, verify signatures and run native checks
+        run: python Mac/Packaging/package_app.py
+      - name: Upload test packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screenshots-0.13.0-preview.1-macOS-arm64
+          path: |
+            artifacts/macos-package/*.zip
+            artifacts/macos-package/*.dmg
+            artifacts/macos-package/SHA256SUMS.txt
+            artifacts/macos-package/BUILD-AUDIT.json
+            artifacts/macos-package/README.md
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macOS-build-diagnostics
+          path: |
+            Mac/obj/project.assets.json
+            artifacts/macos-ocr/native-build.json
+            artifacts/macos-ocr/build/**/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
+          retention-days: 7

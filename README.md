@@ -61,6 +61,10 @@ dotnet build Screenshots.csproj -c Release --configfile NuGet.Config
 
 The first script runs the checks and builds the regular package. The second adds a local .NET runtime and verifies the extracted standalone package. See [build and OCR instructions](Docs/BUILD.md).
 
+## macOS development preview
+
+An Apple Silicon port is being developed separately from the stable Windows release. See [the macOS preview notes](Mac/README.md) for requirements, available features, limitations and the GitHub Actions build. No Intel Mac package is produced.
+
 ## License
 
 The original editor code is licensed under **[MIT](LICENSE)**. Copyright (c) 2026 **Pavel Shpagin**.

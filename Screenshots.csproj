@@ -15,7 +15,7 @@
     <Copyright>Copyright (c) 2026 Pavel Shpagin</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>Локальный редактор снимков экрана</Description>
-    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;artifacts/**;data/**;tools/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;artifacts/**;data/**;tools/**;Mac/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\AppIcon.png" />
