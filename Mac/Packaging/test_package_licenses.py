@@ -113,5 +113,21 @@ class LicenseCollectionTests(unittest.TestCase):
             self.collect()
 
 
+class NativeLinkageTests(unittest.TestCase):
+    def test_inspected_file_header_is_not_an_external_dependency(self):
+        output = ('/Users/runner/work/screenshots/Screenshots.app/Contents/MacOS/libScreenshotsMac.dylib:\n'
+                  '\t@rpath/libScreenshotsMac.dylib (compatibility version 0.0.0, current version 0.0.0)\n'
+                  '\t/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0)\n'
+                  '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n')
+        dependencies = package_app.verify_native_linkage(output)
+        self.assertEqual(len(dependencies), 3)
+        self.assertFalse(any('/Users/runner/' in p for p in dependencies))
+
+    def test_build_machine_library_still_rejected(self):
+        for path in ['/Users/runner/custom/lib.dylib', '/opt/homebrew/lib/libpng.dylib', '/usr/local/lib/libz.dylib']:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'Machine-local native dependency'):
+                package_app.verify_native_linkage('/bundle/file:\n\t' + path + ' (compatibility version 1.0.0)\n')
+
+
 if __name__ == '__main__':
     unittest.main()

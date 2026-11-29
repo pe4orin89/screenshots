@@ -52,7 +52,7 @@ jobs:
         run: python Mac/Packaging/package_app.py --verify-licenses 2>&1 | tee artifacts/macos-logs/licenses.log
       - name: Compile the AppKit bridge
         run: |
-          xcrun clang -arch arm64 -mmacosx-version-min=14.0 -dynamiclib -fobjc-arc -O2 -framework Cocoa -framework Carbon Mac/Native/bridge.m -o artifacts/macos-publish/libScreenshotsMac.dylib 2>&1 | tee artifacts/macos-logs/native-bridge.log
+          xcrun clang -arch arm64 -mmacosx-version-min=14.0 -dynamiclib -fobjc-arc -O2 -Wl,-install_name,@rpath/libScreenshotsMac.dylib -framework Cocoa -framework Carbon Mac/Native/bridge.m -o artifacts/macos-publish/libScreenshotsMac.dylib 2>&1 | tee artifacts/macos-logs/native-bridge.log
       - name: Build the pinned offline OCR engine
         run: |
           command -v cmake >/dev/null || brew install cmake

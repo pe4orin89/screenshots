@@ -54,6 +54,16 @@ def verify_macos_dependency_graph(assets):
         raise ValueError('Unexpected Windows/Linux backend in the macOS dependency graph: ' + ', '.join(extra))
 
 
+def verify_native_linkage(output):
+    # otool -L starts with the inspected file's path. That header is not a dependency.
+    dependencies = [line.strip().split(' (', 1)[0] for line in output.splitlines()[1:]
+                    if line.strip() and not line.rstrip().endswith(':')]
+    for dependency in dependencies:
+        if dependency.startswith('/') and not dependency.startswith(('/usr/lib/', '/System/Library/')):
+            raise ValueError('Machine-local native dependency: ' + dependency)
+    return dependencies
+
+
 def repository_license_urls(repository):
     if not repository or not repository.get('url', '').startswith('https://github.com/') or not repository.get('commit'):
         return []
@@ -223,8 +233,7 @@ def main():
             thin.replace(path)
         path.chmod(0o755)
         links = subprocess.check_output(['otool', '-L', path], text=True)
-        if '/opt/homebrew/' in links or '/usr/local/' in links or '/Users/runner/' in links:
-            raise ValueError('Machine-local dependency: ' + str(path))
+        verify_native_linkage(links)
         linkage[str(path.relative_to(app))] = links
         binaries.append(path)
     if not (macos / 'Screenshots').is_file() or not (macos / 'libScreenshotsMac.dylib').is_file():
