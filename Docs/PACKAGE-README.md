@@ -8,7 +8,7 @@ Extract the entire folder and run **Screenshots.exe**. Exit any earlier instance
 
 The **Standalone** package includes .NET and OCR. OCR needs no internet connection, installed Tesseract or Windows OCR language packs. The smaller **Windows** package without Standalone in its name requires .NET Desktop Runtime 10 x64.
 
-Press **F1** for help. Choose your interface language in **Settings**. OCR languages are selected separately.
+Press **F1** for help. On first launch, the interface follows your Windows display language when supported; otherwise it uses English. Choose a language in **Settings** to override the automatic choice. Saved choices are kept on later launches. OCR languages are selected separately.
 
 ## Tool settings and styles
 

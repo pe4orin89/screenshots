@@ -14,7 +14,7 @@ namespace Screenshots.Services;
 public sealed class AppSettings
 {
     public string Theme { get; set; } = "blue";
-    public string Language { get; set; } = "ru";
+    public string Language { get; set; } = Localization.DetectSystemLanguage();
     public List<string> OcrLanguages { get; set; } = new(OcrService.SupportedLanguages);
     public bool InspectorPinned { get; set; }
     public bool AlwaysOnTop { get; set; }

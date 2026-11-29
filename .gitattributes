@@ -1,0 +1,3 @@
+# OCR files are verified byte-for-byte by ocr/components.json.
+# Preserve upstream line endings so a Windows checkout keeps their SHA-256 values.
+/ocr/** -text

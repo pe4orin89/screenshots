@@ -159,6 +159,7 @@ public static class SelfTest
         ToolDefaultChecks.Run(root, Check);
         DrawingSettingsChecks.Run(root, Check);
         StepColourChecks.Run(root, Check);
+        StartupLanguageChecks.Run(root, Check);
         ClipboardContextChecks.Run(root, Check);
         File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new
         {

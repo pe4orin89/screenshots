@@ -23,7 +23,7 @@ An offline screenshot editor for Windows. Capture your screen, add annotations, 
 
 ## Get started
 
-1. Open [Releases](https://github.com/pe4orin89/screenshots/releases/latest) and download `Screenshots-0.12.2-Standalone-win-x64.zip` from **Assets**.
+1. Open [Releases](https://github.com/pe4orin89/screenshots/releases/latest) and download `Screenshots-0.12.3-Standalone-win-x64.zip` from **Assets**.
 2. Extract the entire folder and run `Screenshots.exe`.
 3. If an earlier version is running, choose **Exit** from its system tray menu first.
 
@@ -31,7 +31,7 @@ The package is for Windows x64 and includes .NET Desktop Runtime and OCR. Keep a
 
 Settings, open tabs and history stay on your computer. The portable package uses a `data` folder beside the executable when that location is writable, otherwise it uses your Windows profile. The actual path is shown in Settings.
 
-The first launch currently uses Russian. Choose English or another supported language in Settings; your choice is saved. The Windows display language is not selected automatically.
+On first launch, the app uses your Windows display language when it is supported: English, Russian, Spanish, French or German. Unsupported or unavailable languages fall back to English. A language you choose in Settings is saved and takes precedence on subsequent launches.
 
 ## Useful shortcuts
 

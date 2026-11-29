@@ -21,9 +21,16 @@ public static class Localization
     private static readonly Dictionary<string, string> German = Read("Strings.de.json");
     private static readonly Dictionary<string, string> XamlKeys = Read("XamlKeys.json");
     public static readonly LanguageChoice[] Choices = { new("ru", "Русский"), new("en", "English"), new("es", "Español"), new("fr", "Français"), new("de", "Deutsch") };
-    public static string CurrentId { get; private set; } = "ru";
+    public static string CurrentId { get; private set; } = "en";
     public static CultureInfo Culture => CultureInfo.GetCultureInfo(CurrentId switch { "en" => "en-US", "es" => "es-ES", "fr" => "fr-FR", "de" => "de-DE", _ => "ru-RU" });
-    public static string NormalizeId(string? id) => id is "en" or "es" or "fr" or "de" ? id : "ru";
+    public static string NormalizeId(string? id) => id is "ru" or "en" or "es" or "fr" or "de" ? id : "en";
+    public static string DetectSystemLanguage() => DetectSystemLanguage(GetUserDefaultUILanguage);
+    internal static string DetectSystemLanguage(Func<ushort> getLanguage)
+    {
+        try { return NormalizeId(CultureInfo.GetCultureInfo(getLanguage()).TwoLetterISOLanguageName); }
+        catch { return "en"; }
+    }
+    [DllImport("kernel32.dll")] private static extern ushort GetUserDefaultUILanguage();
     public static void Apply(string? id)
     {
         CurrentId = NormalizeId(id);
