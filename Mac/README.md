@@ -87,6 +87,18 @@ sw_vers
 
 Direct launch can expose a native loader or runtime error hidden by Finder. Managed startup errors are also saved to `~/Library/Application Support/Screenshots/startup-error.log`. Include the exact Finder message and say whether you copied the app from the DMG or extracted a ZIP. A successful CI startup does not validate Gatekeeper approval for a quarantined download on another Mac.
 
+If `spctl --assess --type execute --verbose=4 /Applications/Screenshots.app` reports `File created by an AppSandbox, exec/open not allowed`, the downloaded copy has a hard-quarantine restriction. Apple documents this as [errSecCSFileHardQuarantined](https://developer.apple.com/documentation/security/errseccsfilehardquarantined). The application has not started at that point.
+
+For a trusted development preview built from this repository, you can first verify its code signature and then remove the quarantine attribute from this installed app only:
+
+```bash
+/usr/bin/codesign --verify --deep --strict "/Applications/Screenshots.app" &&
+/usr/bin/xattr -dr com.apple.quarantine "/Applications/Screenshots.app" &&
+/usr/bin/open "/Applications/Screenshots.app"
+```
+
+This is a manual step for testing a trusted preview. A release intended to pass standard Gatekeeper checks should use a Developer ID signature and Apple notarization. A download tool can also apply an execution-blocking quarantine flag to a properly signed app; downloading the original DMG directly through Safari is a useful way to distinguish that transfer problem. Report the download method and the exact command output if opening still fails.
+
 ## Licenses
 
 Screenshots is MIT licensed, copyright Pavel Shpagin. The app includes third-party license texts and package metadata under `Screenshots.app/Contents/Resources/licenses/`, with its own MIT license alongside them. OCR uses Tesseract (Apache-2.0), Leptonica (BSD-2-Clause), libpng and zlib; the bundled traineddata models use Apache-2.0. Avalonia, SkiaSharp and the .NET runtime add their own license notices. Windows-specific Microsoft C runtime notices are not copied into the macOS OCR package. See the generated license folder for the actual shipped components.
