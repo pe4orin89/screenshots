@@ -18,7 +18,7 @@ internal static class Program
             return 1;
         }
     }
-    public static AppBuilder Build()=>AppBuilder.Configure<MacApp>().UsePlatformDetect().LogToTrace();
+    public static AppBuilder Build()=>AppBuilder.Configure<MacApp>().UseAvaloniaNative().UseSkia().LogToTrace();
 }
 public sealed class MacApp:Application
 {

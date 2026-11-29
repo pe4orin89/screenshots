@@ -15,6 +15,10 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 VERSION = '0.13.0-preview.1'
+LICENSE_NAMES = ('LICENSE', 'LICENSE.txt', 'LICENSE.md', 'licence.md', 'license.txt',
+                 'license.md', 'COPYING', 'COPYING.txt', 'COPYING.md')
+OTHER_PLATFORM_PACKAGES = {'avalonia.desktop', 'avalonia.win32', 'avalonia.x11',
+                           'avalonia.freedesktop', 'tmds.dbus', 'tmds.dbus.protocol'}
 
 
 def run(*args):
@@ -44,9 +48,23 @@ def vendored_license(root, name, destination, license_value):
     return {'file': output.name, 'source': entry['source'], 'sha256': entry['sha256']}
 
 
+def verify_macos_dependency_graph(assets):
+    extra = [name for name in assets['libraries'] if name.split('/')[0].lower() in OTHER_PLATFORM_PACKAGES]
+    if extra:
+        raise ValueError('Unexpected Windows/Linux backend in the macOS dependency graph: ' + ', '.join(extra))
+
+
+def repository_license_urls(repository):
+    if not repository or not repository.get('url', '').startswith('https://github.com/') or not repository.get('commit'):
+        return []
+    repo = repository['url'].rstrip('/').removesuffix('.git').removeprefix('https://github.com/')
+    return [f'https://raw.githubusercontent.com/{repo}/{repository["commit"]}/{filename}' for filename in LICENSE_NAMES]
+
+
 def collect_licenses(root, target):
     """Retain actual package notices, including native Skia/HarfBuzz notices."""
     assets = json.loads((root / 'Mac/obj/project.assets.json').read_text())
+    verify_macos_dependency_graph(assets)
     folders = [Path(p) for p in assets['packageFolders']]
     report = []
     for name, entry in assets['libraries'].items():
@@ -96,16 +114,15 @@ def collect_licenses(root, target):
         if not found:
             identifier = name.split('/')[0].lower()
             if identifier.startswith('avalonia'):
-                url = 'https://raw.githubusercontent.com/AvaloniaUI/Avalonia/11.3.10/licence.md'
-            elif repository and repository.get('url', '').startswith('https://github.com/') and repository.get('commit'):
-                repo = repository['url'].removesuffix('.git').rstrip('/').removeprefix('https://github.com/')
-                url = f'https://raw.githubusercontent.com/{repo}/{repository["commit"]}/LICENSE'
+                urls = ['https://raw.githubusercontent.com/AvaloniaUI/Avalonia/11.3.10/licence.md']
             else:
+                urls = repository_license_urls(repository)
+            if not urls:
                 raise ValueError('No distributable license text found for ' + name)
             last_error = None
-            for suffix in ['', '.txt', '.md']:
+            for url in urls:
                 try:
-                    with urllib.request.urlopen(url + suffix, timeout=30) as response:
+                    with urllib.request.urlopen(url, timeout=30) as response:
                         data = response.read()
                     (destination / 'LICENSE-upstream.txt').write_bytes(data)
                     found.append('LICENSE-upstream.txt')

@@ -173,9 +173,26 @@ def main():
     raise TimeoutError('The build is still pending. Check GitHub Actions and run this command again later.')
 
 
+def run_builds(watch=False):
+    root = Path(__file__).resolve().parents[2]
+    while True:
+        revision = git(root, 'rev-parse', 'HEAD')
+        result = main()
+        if result == 0 or not watch:
+            return result
+        print('Waiting for a new committed fix on macos-arm64-preview. Leave this terminal open; Ctrl+C stops watching.', flush=True)
+        while git(root, 'rev-parse', 'HEAD') == revision:
+            if git(root, 'branch', '--show-current') != BRANCH:
+                raise RuntimeError('Preview branch changed; watcher stopped.')
+            time.sleep(5)
+
+
 if __name__ == '__main__':
     try:
-        sys.exit(main())
+        sys.exit(run_builds('--watch' in sys.argv[1:]))
+    except KeyboardInterrupt:
+        print('Stopped. Downloaded files and logs have been kept.')
+        sys.exit(130)
     except urllib.error.HTTPError as error:
         # Do not print redirected URLs or request headers: they may carry download credentials.
         print(f'GitHub download/API request failed (HTTP {error.code}).', file=sys.stderr)

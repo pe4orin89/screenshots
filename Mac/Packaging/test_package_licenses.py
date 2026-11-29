@@ -1,9 +1,11 @@
 """Packaging regression checks use a temporary NuGet layout and make no network calls."""
 import json
+import io
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 import package_app
@@ -27,20 +29,20 @@ class LicenseCollectionTests(unittest.TestCase):
         (native / 'LICENSE.txt').write_text('Native package license', encoding='utf-8')
         (native / 'THIRD-PARTY-NOTICES.txt').write_text('Native dependency notices', encoding='utf-8')
 
-    def package(self, name, license_xml='<license type="expression">MIT</license>'):
+    def package(self, name, license_xml='<license type="expression">MIT</license>', repository_xml=None):
         path = self.packages / name.lower()
         path.mkdir(parents=True)
         (path / 'package.nuspec').write_text(
             '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">'
             '<metadata>' + license_xml +
-            '<repository type="git" url="https://github.com/kekekeks/MicroCom"/>'
+            (repository_xml or '<repository type="git" url="https://github.com/kekekeks/MicroCom"/>') +
             '</metadata></package>', encoding='utf-8')
         self.libraries[name] = {'type': 'package', 'path': name.lower()}
         return path
 
-    def collect(self):
+    def collect(self, fetch=None):
         self.assets.write_text(json.dumps({'packageFolders': {str(self.packages): {}}, 'libraries': self.libraries}), encoding='utf-8')
-        with patch.object(package_app.urllib.request, 'urlopen', side_effect=AssertionError('Unexpected network access')):
+        with patch.object(package_app.urllib.request, 'urlopen', side_effect=fetch or AssertionError('Unexpected network access')):
             package_app.collect_licenses(self.root, self.target)
         return json.loads((self.target / 'packages.json').read_text(encoding='utf-8'))
 
@@ -90,6 +92,24 @@ class LicenseCollectionTests(unittest.TestCase):
     def test_native_notices_are_still_required(self):
         (self.packages / 'skiasharp.nativeassets.macos/2.88.9/THIRD-PARTY-NOTICES.txt').unlink()
         with self.assertRaisesRegex(ValueError, 'Skia native third-party notices'):
+            self.collect()
+
+    def test_copying_filename_at_pinned_repository_commit(self):
+        self.package('Example.Package/1.0.0', repository_xml='<repository type="git" url="https://github.com/tmds/Tmds.DBus.git/" commit="1234abcd"/>')
+        requested = []
+        def fetch(url, timeout):
+            requested.append(url)
+            if url == 'https://raw.githubusercontent.com/tmds/Tmds.DBus/1234abcd/COPYING':
+                return io.BytesIO(b'Actual upstream COPYING license')
+            raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+        self.collect(fetch)
+        self.assertEqual((self.target / 'Example.Package-1.0.0/LICENSE-upstream.txt').read_text(), 'Actual upstream COPYING license')
+        self.assertTrue(requested)
+        self.assertTrue(all('/1234abcd/' in url and '.git/' not in url for url in requested))
+
+    def test_linux_backend_dependency_rejected_for_mac(self):
+        self.package('Tmds.DBus.Protocol/0.21.2')
+        with self.assertRaisesRegex(ValueError, 'Unexpected Windows/Linux backend'):
             self.collect()
 
 

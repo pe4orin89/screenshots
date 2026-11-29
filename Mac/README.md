@@ -56,6 +56,8 @@ The build requires network access for NuGet and the pinned OCR source companion 
 
 If GitHub is reachable from your terminal but unavailable to the coding agent, run `python Mac/Packaging/run_ci.py` in the clean preview checkout. This helper pushes only `macos-arm64-preview`, follows the Actions run for that exact commit, downloads the successful artifact and verifies its checksums. Files are saved under `artifacts/macos-ci/<commit>/`. If the build fails, it saves the full GitHub run logs there instead. It uses the existing Git credential helper without writing or printing the credential, and it does not publish releases.
 
+Add `--watch` to keep the helper open after a failed build. When a new fix is committed locally on the same preview branch, it pushes that commit and follows the next build automatically. It stops after downloading a successful DMG; Ctrl+C stops it earlier. The macOS project references the native macOS backend directly; the dependency audit rejects Windows, X11 and D-Bus backends.
+
 The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. A failing check prevents test packages from being uploaded as successful builds.
 
 For a local Apple Silicon build, install the .NET 10 SDK, Python 3.12+, CMake and Xcode Command Line Tools. Then run the same commands in `.github/workflows/macos-arm64-preview.yml`. The Windows WPF project is separate from this port.
