@@ -8,22 +8,22 @@ using SkiaSharp;
 using Screenshots.Mac.Core;
 namespace Screenshots.Mac;
 
-public sealed class SceneSurface:Control
+public sealed partial class SceneSurface:Decorator
 {
     public Document Document {get;private set;}=new();
     public Tool Tool {get;set;}=Tool.Select;
     public Func<Tool,Mark> Defaults {get;set;}=t=>new Mark{Tool=t};
-    public Action? Changed; public Action<Mark>? EditText; public Action<double,Point>? ZoomRequested;
+    public Action? Changed; public Action<double,Point>? ZoomRequested;
     public double Zoom {get;private set;}=1;
     public Box? Region {get;private set;}
     private WriteableBitmap? bitmap;private Pt down,last;private bool pressed,dragging,moving,resizing,bending;private Mark? draft;private Guid? linkSource;
     public SceneSurface(){Focusable=true;ClipToBounds=true;}
-    public void SetDocument(Document document){Document=document;Region=null;Rebuild();}
-    public void SetZoom(double zoom){Zoom=Math.Clamp(zoom,.05,8);Width=Document.Width*Zoom;Height=Document.Height*Zoom;InvalidateMeasure();InvalidateVisual();}
+    public void SetDocument(Document document){FinishText(true);Document=document;Region=null;Rebuild();}
+    public void SetZoom(double zoom){Zoom=Math.Clamp(zoom,.05,8);Width=Document.Width*Zoom;Height=Document.Height*Zoom;UpdateInlineAppearance();InvalidateMeasure();InvalidateArrange();InvalidateVisual();}
     public void Rebuild()
     {
         if(bitmap==null||bitmap.PixelSize.Width!=Document.Width||bitmap.PixelSize.Height!=Document.Height){bitmap?.Dispose();bitmap=new WriteableBitmap(new PixelSize(Document.Width,Document.Height),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul);}
-        using(var pixels=bitmap.Lock())using(var surface=SKSurface.Create(new SKImageInfo(Document.Width,Document.Height,SKColorType.Bgra8888,SKAlphaType.Premul),pixels.Address,pixels.RowBytes))RenderEngine.Draw(surface,Document);
+        using(var pixels=bitmap.Lock())using(var surface=SKSurface.Create(new SKImageInfo(Document.Width,Document.Height,SKColorType.Bgra8888,SKAlphaType.Premul),pixels.Address,pixels.RowBytes))RenderEngine.Draw(surface,Document,editing?.Mark.Id);
         SetZoom(Zoom);InvalidateVisual();
     }
     public override void Render(DrawingContext context)
@@ -40,10 +40,10 @@ public sealed class SceneSurface:Control
     private Mark? Hit(Pt p)=>Document.Objects.LastOrDefault(m=>m.Tool!=Tool.ProcessConnector&&m.Bounds().Contains(p,5/Zoom));
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;Focus();down=last=World(e.GetPosition(this));var hit=Hit(down);
-        if(e.ClickCount>=2&&hit?.Tool is Tool.Text or Tool.ProcessBlock){Document.SelectedId=hit.Id;EditText?.Invoke(hit);InvalidateVisual();Changed?.Invoke();return;}
+        base.OnPointerPressed(e);if(IsInlineSource(e.Source))return;if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;FinishText(true);Focus();down=last=World(e.GetPosition(this));var hit=Hit(down);
+        if(e.ClickCount>=2&&hit?.Tool is Tool.Text or Tool.ProcessBlock){Document.SelectedId=hit.Id;BeginText(hit,false);InvalidateVisual();Changed?.Invoke();return;}
         if(Tool==Tool.Eyedropper)return;
-        if(Tool==Tool.Text){if(hit?.Tool is Tool.Text or Tool.ProcessBlock){Document.SelectedId=hit.Id;EditText?.Invoke(hit);}else{Document.Remember();var m=Defaults(Tool.Text);m.X=down.X;m.Y=down.Y;m.Text="";Document.Objects.Add(m);Document.SelectedId=m.Id;EditText?.Invoke(m);}Changed?.Invoke();return;}
+        if(Tool==Tool.Text){if(hit?.Tool is Tool.Text or Tool.ProcessBlock){Document.SelectedId=hit.Id;BeginText(hit,false);}else{var m=Defaults(Tool.Text);m.X=down.X;m.Y=down.Y;m.Text="";Document.Objects.Add(m);Document.SelectedId=m.Id;BeginText(m,true);}Changed?.Invoke();return;}
         if(Tool==Tool.Step){Document.Remember();var m=Defaults(Tool.Step);m.X=down.X;m.Y=down.Y;m.Number=Document.Objects.Where(a=>a.Tool==Tool.Step).Select(a=>a.Number).DefaultIfEmpty(0).Max()+1;Document.Objects.Add(m);Document.SelectedId=m.Id;Rebuild();Changed?.Invoke();return;}
         pressed=true;dragging=false;draft=null;linkSource=Tool==Tool.ProcessConnector&&hit?.Tool==Tool.ProcessBlock?hit.Id:null;
         bool selectingArea=Tool is Tool.RegionSelect or Tool.Crop or Tool.ProcessConnector;
@@ -56,7 +56,7 @@ public sealed class SceneSurface:Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);if(!pressed)return;Pt point=World(e.GetPosition(this));if(!dragging&&(point-down).Length*Zoom<5)return;
-        if(!dragging){dragging=true;if(Tool is not (Tool.RegionSelect or Tool.Crop)&&linkSource==null)Document.Remember();
+        if(!dragging){dragging=true;if(Tool is not (Tool.RegionSelect or Tool.Crop)&&linkSource==null&&(Tool!=Tool.ProcessBlock||moving||resizing||bending))Document.Remember();
             if(!moving&&!resizing&&!bending&&Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.ProcessConnector)){draft=Defaults(Tool);draft.X=down.X;draft.Y=down.Y;draft.EndX=down.X;draft.EndY=down.Y;if(Tool==Tool.Pen)draft.Points.Add(down);Document.Objects.Add(draft);Document.SelectedId=draft.Id;}
         }
         if(resizing&&Document.Selected is Mark sized){sized.EndX=point.X;sized.EndY=point.Y;}
@@ -68,10 +68,11 @@ public sealed class SceneSurface:Control
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        base.OnPointerReleased(e);if(!pressed)return;Pt point=World(e.GetPosition(this));pressed=false;e.Pointer.Capture(null);
+        base.OnPointerReleased(e);if(!pressed)return;Pt point=World(e.GetPosition(this));var created=draft;pressed=false;e.Pointer.Capture(null);
         if(linkSource is Guid source&&Hit(point) is Mark target&&target.Tool==Tool.ProcessBlock&&target.Id!=source){Document.Remember();var m=Defaults(Tool.ProcessConnector);m.SourceBlockId=source;m.TargetBlockId=target.Id;m.Color=Document.Objects.First(a=>a.Id==source).ConnectorColor??m.Color;Document.Objects.Insert(0,m);Document.SelectedId=m.Id;}
         else if(!dragging){Document.SelectedId=Hit(point)?.Id;Region=null;}
         if(Tool==Tool.Crop&&Region is Box crop&&crop.Width>=2&&crop.Height>=2){byte[] png=RenderEngine.Crop(Document,crop);Document.Remember();Document.ImagePng=png;Document.Width=(int)crop.Width;Document.Height=(int)crop.Height;Document.Objects.Clear();Document.CanvasColor=null;Region=null;}
+        if(created?.Tool==Tool.ProcessBlock)BeginText(created,true);
         Rebuild();Changed?.Invoke();
     }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e){if((e.KeyModifiers&(KeyModifiers.Meta|KeyModifiers.Control))!=0){ZoomRequested?.Invoke(e.Delta.Y>0?1.15:1/1.15,e.GetPosition(this));e.Handled=true;}else base.OnPointerWheelChanged(e);}

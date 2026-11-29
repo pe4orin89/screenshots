@@ -25,8 +25,15 @@ internal static class Dialogs
     internal static TextBlock Label(string text) => new() { Text = Words.T(text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 0, 4) };
     internal static Window Window(Window owner, string title, double width, double height)
     {
-        return new Window { Title = Words.T(title), Width = width, Height = height, MinWidth = width, MinHeight = height, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = owner.RequestedThemeVariant, Background = EditorStyles.Current["PropertiesSurface"], ShowInTaskbar = false };
+        var screen = owner.Screens.ScreenFromWindow(owner);
+        double maxHeight = screen == null ? 720 : screen.WorkingArea.Height / screen.Scaling - 64;
+        double maxWidth = screen == null ? 1000 : screen.WorkingArea.Width / screen.Scaling - 48;
+        return new Window { Title = Words.T(title), Width = Math.Min(width, maxWidth), SizeToContent = SizeToContent.Height,
+            MinWidth = Math.Min(width, maxWidth), MinHeight = 0, MaxWidth = maxWidth, MaxHeight = Math.Max(240, maxHeight),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = owner.RequestedThemeVariant,
+            Background = EditorStyles.Current["PropertiesSurface"], ShowInTaskbar = false };
     }
+    internal static double BodyHeight(Window window, double reserve = 100) => Math.Max(100, window.MaxHeight - reserve);
     internal static StackPanel Row(params Control[] controls)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
@@ -39,12 +46,12 @@ internal static class Dialogs
         var window = Window(owner, title, 540, 260);
         var panel = new DockPanel { Margin = new Thickness(20) };
         var close = Button("Close", () => window.Close()); close.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(close, Dock.Bottom); panel.Children.Add(close);
-        panel.Children.Add(new ScrollViewer { Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap } }); window.Content = panel;
+        panel.Children.Add(new ScrollViewer { MaxHeight = BodyHeight(window), Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap } }); window.Content = panel;
         await window.ShowDialog(owner);
     }
     internal static async Task<string?> Text(Window owner, string title, string initial, bool readOnly = false)
     {
-        var window = Window(owner, title, 560, 380); var input = new TextBox { Text = initial, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsReadOnly = readOnly, VerticalContentAlignment = VerticalAlignment.Top };
+        var window = Window(owner, title, 560, 380); var input = new TextBox { Text = initial, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsReadOnly = readOnly, MinHeight = 140, MaxHeight = BodyHeight(window), VerticalContentAlignment = VerticalAlignment.Top };
         var panel = new DockPanel { Margin = new Thickness(16) }; var buttons = Row(Button("Cancel", () => window.Close((string?)null)), Button(readOnly ? "Copy" : "Apply", () => { if (readOnly) Native.ss_clipboard_text(input.Text ?? ""); window.Close(input.Text ?? ""); }));
         buttons.HorizontalAlignment = HorizontalAlignment.Right; buttons.Margin = new Thickness(0, 14, 0, 0); DockPanel.SetDock(buttons, Dock.Bottom); panel.Children.Add(buttons); panel.Children.Add(input); window.Content = panel;
         window.Opened += (_, _) => input.Focus();
@@ -77,7 +84,7 @@ internal static class Dialogs
         }
         panel.Children.Add(swatches); panel.Children.Add(hex); panel.Children.Add(Label("Transparent")); panel.Children.Add(alpha); panel.Children.Add(preview);
         var sample = Button("Eyedropper", async () => { window.Opacity = 0; try { string? value = await Native.SampleColor(); if (value != null) Set(value); } finally { window.Opacity = 1; window.Activate(); } }); panel.Children.Add(sample);
-        var actions = Row(Button("Cancel", () => window.Close((string?)null)), Button("Apply", () => { if (ValidColour(hex.Text)) window.Close(Normalize(hex.Text!)); })); actions.HorizontalAlignment = HorizontalAlignment.Right; actions.Margin = new Thickness(0, 16, 0, 0); DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions); layout.Children.Add(new ScrollViewer { Content = panel }); window.Content = layout; Set(initial);
+        var actions = Row(Button("Cancel", () => window.Close((string?)null)), Button("Apply", () => { if (ValidColour(hex.Text)) window.Close(Normalize(hex.Text!)); })); actions.HorizontalAlignment = HorizontalAlignment.Right; actions.Margin = new Thickness(0, 16, 0, 0); DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions); layout.Children.Add(new ScrollViewer { Content = panel, MaxHeight = BodyHeight(window, 110) }); window.Content = layout; Set(initial);
         return await window.ShowDialog<string?>(owner);
     }
     internal static bool ValidColour(string? s) => s != null && (s.Length == 7 || s.Length == 9) && s[0] == '#' && s.Skip(1).All(Uri.IsHexDigit);

@@ -61,6 +61,7 @@ internal static class StartupCheck
                     string path = name == "blue" ? report + ".png" : report + "-" + name + ".png";
                     bitmap.Save(path); images[name] = path;
                 }
+                if (window is MainWindow editorChecks) await editorChecks.CheckInteractions(report!);
                 Write(new { status = "passed", width = (int)window.ClientSize.Width, height = (int)window.ClientSize.Height, image = report + ".png", images });
                 deadline.Cancel();
                 desktop.Shutdown(0);

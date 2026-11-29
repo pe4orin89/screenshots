@@ -99,6 +99,7 @@ public sealed partial class MainWindow
         Button more = null!;
         more = IconButton("more", "More", () => ShowMenu(more,
             Menu("Settings", () => Run(Settings), "settings"), Menu("Always on top", ToggleTopmost, Topmost ? "fit" : null),
+            Menu("Hide window", HideEditor), Menu("Quit", Quit),
             new Separator(), Menu("Recognise text", () => Run(Ocr), "ocr"), Menu("Help", () => Run(Help), "info")));
         var right = CompactRow(copy, save, theme, more); Grid.SetColumn(right, 1); header.Children.Add(right);
         var commands = Bar(header, 46, "Surface"); DockPanel.SetDock(commands, Dock.Top); root.Children.Add(commands);
@@ -148,8 +149,9 @@ public sealed partial class MainWindow
         italic = IconButton("italic", "Italic", () => Change(mark => mark.Italic = !mark.Italic), height: 26);
         outline = IconButton("outline", "Outline", () => Change(mark => mark.TextOutline = !mark.TextOutline), height: 26);
         layersAction = Command("Layers", "Layers", () => Run(Layers));
+        stylesAction = Command("Styles", "Styles", () => ShowStyles(stylesAction));
         foreach (var control in new Control[] { colour, form, font, fontsButton, fontSize, sizes, bold, italic, outline,
-            layersAction, Command("Canvas", "Canvas", () => Run(CanvasSettings)) }) properties.Children.Add(control);
+            stylesAction, layersAction, Command("Canvas", "Canvas", () => Run(CanvasSettings)) }) properties.Children.Add(control);
         var propbar = Bar(HorizontalStrip(properties), 34, "ToolSurface"); DockPanel.SetDock(propbar, Dock.Top); root.Children.Add(propbar);
 
         var tabbar = Bar(HorizontalStrip(tabs), 32, "TabBar"); DockPanel.SetDock(tabbar, Dock.Top); root.Children.Add(tabbar);
@@ -234,7 +236,7 @@ public sealed partial class MainWindow
         shotCount.Text = Words.T("Shots").ToUpperInvariant() + " · " + documents.Count;
         zoom.PlaceholderText = loaded ? (scene.Zoom * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
         zoom.SelectedIndex = -1;
-        updating = false;
+        StyleCaption(); updating = false;
     }
     private void RebuildTabs()
     {

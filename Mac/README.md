@@ -1,8 +1,16 @@
 # Screenshots for Apple Silicon — development preview
 
-This is the first macOS port of Screenshots, version **0.13.0-preview.2**. The stable Windows application remains **0.12.3**. This preview is for testing on a real Mac; it is not a feature-complete replacement for the Windows version.
+This is the first macOS port of Screenshots, version **0.13.0-preview.3**. The stable Windows application remains **0.12.3**. This preview is for testing on a real Mac; it is not a feature-complete replacement for the Windows version.
 
-## Preview 2 interface
+## Preview 3 editing and window behaviour
+
+- Edit text and process-block labels directly on the canvas. Enter adds a line, Command+Enter commits and Escape cancels. Reopening existing text puts the caret at the end.
+- Save complete named styles with separate colours, fills, stroke widths, font settings and effects for every tool. Apply, update, rename or delete a style, or edit its per-tool card. Blank or duplicate names are rejected. The selected style and current tool defaults persist.
+- Layers uses a selectable object list with separate controls for ordering and deletion.
+- Dialog height follows its content and is capped to the screen working area; long forms scroll.
+- The native menu-bar icon restores the editor and starts captures. Closing the window hides it; minimising keeps the app running in the Dock. Choose Quit from the icon or press Command+Q to exit completely. Clicking the Dock icon restores the hidden editor.
+
+## Compact interface
 
 The editor follows the compact Windows layout: the same vector tool icons and blue, graphite and light-grey palettes, a split capture button with delay in its menu, a single tool row, context options and tabs with an adjacent new-canvas button. Colour and shape controls open compact panels. Font controls include installed fonts and a size slider. Focus mode hides the command bars; Escape restores them. macOS keeps its native window controls, file dialogs and keyboard conventions.
 
@@ -27,7 +35,7 @@ The build now opens the installed app and captures all three themes, plus a narr
 - Blue, graphite and light grey themes. Interface labels in English, Russian, Spanish, French and German. First launch follows the macOS preferred language and falls back to English; a saved language choice takes priority. Help and detailed diagnostic text are currently English.
 - **Offline OCR** with bundled macOS ARM64 Tesseract 5.5.0 and the English, Russian, Spanish, French and German models. Recognise the selected region or the whole image. Models and the engine are packaged with the app, not downloaded at runtime.
 
-Text editing currently uses a text dialog. Windows text replacement/font matching, the style-card editor, detached tabs, tray controls, startup registration, full multi-selection transforms and image stitching are not implemented in this preview. There is no scrolling capture.
+Text is edited directly on the canvas. Windows text replacement/font matching, detached tabs, startup registration, full multi-selection transforms and image stitching are not implemented in this preview. There is no scrolling capture.
 
 ## Editing shortcuts
 
@@ -46,7 +54,10 @@ Text editing currently uses a text dialog. Windows text replacement/font matchin
 | Escape | Clear selection |
 | Command + mouse wheel | Zoom around the pointer |
 | Shift + drag | Draw square or circle |
-| Double-click text or process block | Edit text |
+| Double-click text or process block | Edit on canvas |
+| Command + Enter while editing | Finish text editing |
+| Escape while editing | Cancel text editing |
+| Command + Q | Quit completely |
 
 Drag the bottom-right selection handle to resize a shape. Drag an arrow's round handle to change its bend; new arrows start straight. Use the Connector tool to drag from one process block to another.
 
@@ -56,7 +67,7 @@ Preferences and restored tabs are stored in `~/Library/Application Support/Scree
 
 ## Build on GitHub Actions
 
-Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.2-macOS-arm64**. The workflow does **not** create or publish a GitHub release.
+Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.3-macOS-arm64**. The workflow does **not** create or publish a GitHub release.
 
 The build requires network access for NuGet and the pinned OCR source companion already distributed with Windows 0.12.3. That is a build-time requirement. The finished app is intended to work offline.
 
@@ -76,9 +87,9 @@ Automated checks do not replace these interactive tests:
 2. Test capture permission denied, allowed, and capture cancelled with Escape. Test all three global shortcuts, including capturing this editor.
 3. Copy an image from Preview or a browser into Screenshots; copy a selection and the full image back out. Check editable internal object paste separately.
 4. Draw, move, resize and delete annotations; edit multiline text twice; zoom near each corner; check transparency under blur and pixelation.
-5. Save PNG, JPEG and `.shot`, reopen the project, restart and verify tab restoration. Exchange a `.shot` with Windows and check font differences.
+5. Save PNG, JPEG and `.shot`, reopen the project, restart and verify tab restoration. Save a style, edit its per-tool card, update it and delete it; verify duplicate-name validation and restored selection. Exchange a `.shot` with Windows and check font differences.
 6. Disconnect the network and recognise text in each of the five bundled OCR languages.
-7. Check all three themes, all five interface languages, Retina scaling, always-on-top, window resizing and modal dialog buttons.
+7. Check all three themes, all five interface languages, Retina scaling, always-on-top, window resizing and modal dialog buttons. Test close-to-menu-bar, minimise, Dock/menu-bar restore and explicit Quit.
 
 Report the macOS version, the exact action, expected result and a screenshot of any failure. This port has not passed real-Mac acceptance testing until those results are recorded.
 

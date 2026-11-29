@@ -20,7 +20,7 @@ public static class RenderEngine
     public static byte[] Png(Document d){using var s=Create(d);Draw(s,d);using var i=s.Snapshot();using var data=i.Encode(SKEncodedImageFormat.Png,100);return data.ToArray();}
     public static byte[] Jpeg(Document d){using var s=Create(d);Draw(s,d);using var f=Create(d);f.Canvas.Clear(SKColors.White);using var i=s.Snapshot();f.Canvas.DrawImage(i,0,0);using var o=f.Snapshot();using var data=o.Encode(SKEncodedImageFormat.Jpeg,92);return data.ToArray();}
     private static void DrawBase(SKCanvas c,Document d){c.Clear(Color(d.CanvasColor));if(d.ImagePng is byte[] png){using var b=SKBitmap.Decode(png);if(b!=null)c.DrawBitmap(b,0,0);}}
-    public static void Draw(SKSurface surface,Document d)
+    public static void Draw(SKSurface surface,Document d,Guid? exclude=null)
     {
         var c=surface.Canvas;DrawBase(c,d);
         foreach(var m in d.Objects){
@@ -28,23 +28,23 @@ public static class RenderEngine
             c.Save();
             if(m.Transform is Affine t)c.SetMatrix(new SKMatrix{ScaleX=(float)t.M11,SkewX=(float)t.M21,TransX=(float)t.OffsetX,SkewY=(float)t.M12,ScaleY=(float)t.M22,TransY=(float)t.OffsetY,Persp2=1});
             var b=m.Bounds();if(m.Angle!=0)c.RotateDegrees((float)m.Angle,(float)(b.X+b.Width/2),(float)(b.Y+b.Height/2));
-            DrawMark(c,d,m);c.Restore();
+            DrawMark(c,d,m,m.Id==exclude);c.Restore();
         }
         c.Flush();
     }
-    private static void DrawMark(SKCanvas c,Document d,Mark m)
+    private static void DrawMark(SKCanvas c,Document d,Mark m,bool hideText=false)
     {
         using var line=new SKPaint{Color=Color(m.Color),IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeWidth=(float)Math.Clamp(m.Thickness,1,80),StrokeCap=SKStrokeCap.Round,StrokeJoin=SKStrokeJoin.Round};
         using var fill=new SKPaint{Color=Color(m.Fill),IsAntialias=true};var box=R(m.Bounds());
         switch(m.Tool){
             case Tool.Rectangle:if(fill.Color.Alpha>0)c.DrawRect(box,fill);c.DrawRect(box,line);break;
             case Tool.Ellipse:if(fill.Color.Alpha>0)c.DrawOval(box,fill);c.DrawOval(box,line);break;
-            case Tool.ProcessBlock:c.DrawRoundRect(box,14,14,fill);c.DrawRoundRect(box,14,14,line);DrawText(c,m,box,true);break;
+            case Tool.ProcessBlock:c.DrawRoundRect(box,14,14,fill);c.DrawRoundRect(box,14,14,line);if(!hideText)DrawText(c,m,box,true);break;
             case Tool.Line:c.DrawLine((float)m.X,(float)m.Y,(float)m.EndX,(float)m.EndY,line);break;
             case Tool.Arrow:using(var path=Arrow(m)){using var a=new SKPaint{Color=line.Color,IsAntialias=true};if(m.ArrowRoundness>0)a.PathEffect=SKPathEffect.CreateCorner((float)Math.Min(8,m.Thickness*.45));c.DrawPath(path,a);}break;
             case Tool.Pen:using(var path=new SKPath()){if(m.Points.Count>0){path.MoveTo(P(m.Points[0]));foreach(var p in m.Points.Skip(1))path.LineTo(P(p));c.DrawPath(path,line);}}break;
             case Tool.Highlight:fill.Color=line.Color.WithAlpha(90);c.DrawRect(box,fill);break;
-            case Tool.Text:if(fill.Color.Alpha>0)c.DrawRect(box,fill);DrawText(c,m,box,false);break;
+            case Tool.Text:if(fill.Color.Alpha>0)c.DrawRect(box,fill);if(!hideText)DrawText(c,m,box,false);break;
             case Tool.Step:{float r=(float)Math.Max(14,m.FontSize*.7);fill.Color=Color(m.StepColorsSeparated?m.Fill:m.Color);c.DrawCircle((float)m.X,(float)m.Y,r,fill);using var type=SKTypeface.FromFamilyName(m.FontFamily,SKFontStyle.Bold);using var text=new SKPaint{Typeface=type,TextSize=r*1.1f,Color=m.StepColorsSeparated?line.Color:SKColors.White,IsAntialias=true};var bounds=new SKRect();string value=m.Number.ToString();text.MeasureText(value,ref bounds);float scale=Math.Min(1,Math.Min(r*1.55f/bounds.Width,r*1.45f/bounds.Height));text.TextSize*=scale;text.MeasureText(value,ref bounds);c.DrawText(value,(float)m.X-bounds.MidX,(float)m.Y-bounds.MidY,text);break;}
             case Tool.Image:if(m.ImagePng is byte[] png){using var bitmap=SKBitmap.Decode(png);using var paint=new SKPaint{IsAntialias=true,FilterQuality=SKFilterQuality.High,BlendMode=m.ReplacesUnderlay?SKBlendMode.Src:SKBlendMode.SrcOver};if(bitmap!=null)c.DrawBitmap(bitmap,box,paint);}break;
             case Tool.Spotlight:using(var shade=new SKPaint{Color=new SKColor(0,0,0,165)}){c.Save();c.ClipRect(box,SKClipOperation.Difference);c.DrawRect(new SKRect(0,0,d.Width,d.Height),shade);c.Restore();}c.DrawRect(box,line);break;

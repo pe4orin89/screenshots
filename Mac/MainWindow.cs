@@ -33,16 +33,15 @@ public sealed partial class MainWindow : Window
     private string captureMode = "region";
     private int captureDelay;
     private Button colour = null!;
-    private bool updating, busy, restoring;
+    private bool updating, busy, restoring, initialized;
 
     public MainWindow()
     {
         Words.Current = Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage);
-        Title = "Screenshots 0.13.0 Preview — Apple Silicon";
+        Title = "Screenshots 0.13.0 Preview 3 — Apple Silicon";
         Width = 1320; Height = 860; MinWidth = 850; MinHeight = 560; Topmost = preferences.AlwaysOnTop;
         scene.Defaults = tool => { var mark = preferences.For(tool); if (tool == Tool.ProcessBlock) mark.Text = Words.T("Process step"); return mark; };
         scene.Changed = Changed;
-        scene.EditText = mark => Run(() => EditText(mark));
         scene.ZoomRequested = ZoomAt;
         scene.Margin = new Thickness(32);
         viewport.Content = scene;
@@ -50,13 +49,14 @@ public sealed partial class MainWindow : Window
         BuildUi(); ApplyTheme();
         Opened += (_, _) =>
         {
-            RestoreSession(); RefreshControls(); RebuildTabs();
+            if (initialized) return; initialized = true;
+            RestoreSession(); RefreshControls(); RebuildTabs(); InitializeTray();
             nativeShortcut = action => Dispatcher.UIThread.Post(() => Run(() => Capture(action switch { 1 => "window", 2 => "monitor", _ => "region" }, true)));
             int registered = StartupCheck.Active ? 0 : Native.ss_hotkeys_start(nativeShortcut);
             SetStatus($"Apple Silicon preview · shortcuts {registered}/3 · ⌃⌥S / W / M");
             Dispatcher.UIThread.Post(Fit);
         };
-        Closing += (_, _) => { saveTimer.Stop(); SaveSession(); if (!StartupCheck.Active) Native.ss_hotkeys_stop(); };
+        Closing += (_, e) => { if (!exiting && (!StartupCheck.Active || checkingLifetime)) { e.Cancel = true; HideEditor(); } else PrepareToQuit(); };
         KeyDown += OnKey;
     }
 
@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
     private void Change(Action<Mark> action)
     {
         if (updating) return;
+        scene.FinishText(true);
         try
         {
             var mark = Active.Selected; var next = (mark ?? preferences.For(scene.Tool)).Clone(); action(next);
@@ -76,7 +77,7 @@ public sealed partial class MainWindow : Window
     private void Changed() { RefreshControls(); SetStatus(documents.Count == 0 ? Words.T("Shots") + ": 0" : $"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
     private void Rebuild() { scene.Rebuild(); Changed(); }
     private void AddDocument(Document document) { Document.ValidateSize(document.Width, document.Height); documents.Add(document); Switch(document); Dispatcher.UIThread.Post(Fit); }
-    private void Switch(Document document) { scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
+    private void Switch(Document document) { scene.FinishText(true); scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
     private void CloseTab(Document document) { int index = documents.IndexOf(document); documents.Remove(document); if (documents.Count == 0) { scene.SetDocument(new()); RebuildTabs(); Changed(); } else if (document == Active) Switch(documents[Math.Clamp(index, 0, documents.Count - 1)]); else { RebuildTabs(); Changed(); } }
     private void ClearTabs() { documents.Clear(); scene.SetDocument(new()); RebuildTabs(); Changed(); }
     private void Fit() { if (documents.Count == 0) { SetStatus(Words.T("Shots") + ": 0"); return; } double width = Math.Max(100, viewport.Bounds.Width - 72), height = Math.Max(100, viewport.Bounds.Height - 72); scene.SetZoom(Math.Min(1, Math.Min(width / Active.Width, height / Active.Height))); viewport.Offset = default; Changed(); }
@@ -87,24 +88,25 @@ public sealed partial class MainWindow : Window
         Dispatcher.UIThread.Post(() => { if (before is Point anchor && scene.TranslatePoint(afterPoint, viewport) is Point after) viewport.Offset += new Vector(after.X - anchor.X, after.Y - anchor.Y); Changed(); }, DispatcherPriority.Loaded);
     }
     private void Run(Func<Task> action) { _ = Guard(action); }
-    private async Task Guard(Func<Task> action) { try { await action(); } catch (Exception e) { await Message(this, "Error", e.Message); } }
+    private async Task Guard(Func<Task> action) { try { await action(); } catch (Exception e) { if (!IsVisible) RestoreEditor(); await Message(this, "Error", e.Message); } }
 
     private async Task Capture(string? mode = null, bool shortcut = false)
     {
-        if (busy) return; busy = true; bool wasVisible = IsVisible; var state = WindowState;
+        if (busy) return; scene.FinishText(true); busy = true; bool wasVisible = IsVisible, captured = false; var state = WindowState;
         try
         {
             // A shortcut captures the desktop as seen, including this editor. Button capture hides it.
             if (!shortcut) { Hide(); await Task.Delay(180); }
             int seconds = captureDelay;
             byte[]? png = await PlatformServices.Capture(mode ?? captureMode, seconds);
-            if (png != null) AddImage(png, Words.T("Screenshot") + " " + DateTime.Now.ToString("HH:mm:ss"), true);
+            if (png != null) { AddImage(png, Words.T("Screenshot") + " " + DateTime.Now.ToString("HH:mm:ss"), true); captured = true; }
         }
-        finally { if (wasVisible) { Show(); WindowState = state; Activate(); } busy = false; }
+        finally { if (wasVisible || captured) { Show(); WindowState = state == WindowState.Minimized ? WindowState.Normal : state; Activate(); } busy = false; }
     }
     private static readonly FilePickerFileType ProjectType = new("Screenshots project") { Patterns = new[] { "*.shot" } };
     private async Task Open()
     {
+        scene.FinishText(true);
         var result = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = Words.T("Open"), AllowMultiple = true, FileTypeFilter = new[] { new FilePickerFileType("Images and Screenshots projects") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.shot" } } } });
         foreach (var item in result) { string? path = item.TryGetLocalPath(); if (path != null) OpenPath(path); }
     }
@@ -128,12 +130,14 @@ public sealed partial class MainWindow : Window
     }
     private Task Copy()
     {
+        scene.FinishText(true);
         if (documents.Count == 0) return Task.CompletedTask;
         byte[] png = scene.Region is Box region && region.Width > 1 && region.Height > 1 ? RenderEngine.Crop(Active, region) : RenderEngine.Png(Active);
         Native.Copy(png, scene.Region == null ? Active.Selected : null); SetStatus(Words.T("Copied")); return Task.CompletedTask;
     }
     private async Task Save()
     {
+        scene.FinishText(true);
         if (documents.Count == 0) return;
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = Words.T("Save"), SuggestedFileName = Path.GetFileNameWithoutExtension(Active.Title) + ".png", DefaultExtension = "png", ShowOverwritePrompt = true, FileTypeChoices = new[] { new FilePickerFileType("PNG image") { Patterns = new[] { "*.png" } }, new FilePickerFileType("JPEG image") { Patterns = new[] { "*.jpg", "*.jpeg" } }, ProjectType } });
         string? path = file?.TryGetLocalPath(); if (path == null) return;
@@ -141,27 +145,7 @@ public sealed partial class MainWindow : Window
         else await File.WriteAllBytesAsync(path, Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" ? RenderEngine.Jpeg(Active) : RenderEngine.Png(Active));
         Active.SavedPath = path; SetStatus(Words.T("Saved") + ": " + path);
     }
-    private async Task EditText(Mark mark)
-    {
-        string? value = await Text(this, "Edit text", mark.Text);
-        if (value != null) { Active.Remember(); mark.Text = value; }
-        if (string.IsNullOrEmpty(mark.Text) && mark.Tool == Tool.Text) Active.Objects.Remove(mark);
-        Rebuild();
-    }
-    private async Task PickColour(bool background)
-    {
-        var mark = Active.Selected ?? preferences.For(scene.Tool); string? value = await Colour(this, background ? mark.Fill : mark.Color);
-        if (value != null) Change(m => { if (background) m.Fill = value; else m.Color = value; });
-    }
-    private async Task PickConnectorColour() { var m = Active.Selected ?? preferences.For(Tool.ProcessBlock); string? value = await Colour(this, m.ConnectorColor ?? m.Color); if (value != null) Change(m => m.ConnectorColor = value); }
     private async Task Sample() { string? value = await Native.SampleColor(); if (value != null) Change(m => m.Color = value); }
-    private async Task EffectStrength()
-    {
-        var m = Active.Selected ?? preferences.For(scene.Tool); var window = Dialogs.Window(this, "Strength", 380, 280); var input = Number(m.Tool == Tool.Pixelate ? m.PixelSize : m.Tool == Tool.Magnify ? m.Magnification : m.BlurRadius);
-        var panel = new StackPanel { Margin = new Thickness(20), Spacing = 16 }; var slider = new Slider { Minimum = 1, Maximum = m.Tool == Tool.Magnify ? 8 : 100, Value = Read(input, 1, 100) };
-        slider.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) input.Text = slider.Value.ToString("0.##", CultureInfo.InvariantCulture); };
-        panel.Children.Add(input); panel.Children.Add(slider); panel.Children.Add(Row(Button("Cancel", () => window.Close()), Button("Apply", () => { double value = Read(input, 1, 100); Change(mark => { if (mark.Tool == Tool.Pixelate) mark.PixelSize = value; else if (mark.Tool == Tool.Magnify) mark.Magnification = Math.Min(8, value); else mark.BlurRadius = value; }); window.Close(); }))); window.Content = panel; await window.ShowDialog(this);
-    }
     private async Task CanvasSettings()
     {
         if (documents.Count == 0) AddDocument(new Document { Title = Words.T("Canvas") + " " + DateTime.Now.ToString("HH:mm:ss") });
@@ -176,16 +160,11 @@ public sealed partial class MainWindow : Window
     }
     private async Task Ocr()
     {
-        if (busy || documents.Count == 0) return; busy = true; SetStatus(Words.T("Recognising…"));
+        if (busy || documents.Count == 0) return; scene.FinishText(true); busy = true; SetStatus(Words.T("Recognising…"));
         try { var png = scene.Region is Box box && box.Width >= 2 && box.Height >= 2 ? RenderEngine.Crop(Active, box) : RenderEngine.Png(Active); string text = await PlatformServices.Ocr(png, preferences.OcrLanguage); await Text(this, "Recognise text", text.Length == 0 ? Words.T("No text found") : text, true); }
         finally { busy = false; Changed(); }
     }
-    private async Task Layers()
-    {
-        var window = Dialogs.Window(this, "Layers", 400, 440); var panel = new StackPanel { Margin = new Thickness(16), Spacing = 6 };
-        foreach (var mark in Active.Objects.AsEnumerable().Reverse()) { var captured = mark; panel.Children.Add(Button($"{mark.Tool}  {mark.Text[..Math.Min(24, mark.Text.Length)]}", () => { Active.SelectedId = captured.Id; RefreshControls(); scene.InvalidateVisual(); window.Close(); })); }
-        panel.Children.Add(Row(Button("Move backward", () => { Reorder(-1); window.Close(); }), Button("Move forward", () => { Reorder(1); window.Close(); }), Button("Delete", () => { Active.Delete(); Rebuild(); window.Close(); }))); panel.Children.Add(Button("Close", () => window.Close())); window.Content = new ScrollViewer { Content = panel }; await window.ShowDialog(this);
-    }
+    private Task Layers() { ShowLayers(layersAction); return Task.CompletedTask; }
     private void Reorder(int direction) { if (Active.Selected is not Mark m) return; int index = Active.Objects.IndexOf(m), next = Math.Clamp(index + direction, 0, Active.Objects.Count - 1); Active.Remember(); Active.Objects.RemoveAt(index); Active.Objects.Insert(next, m); Rebuild(); }
     private async Task Settings()
     {
@@ -196,17 +175,49 @@ public sealed partial class MainWindow : Window
         var ocrCodes = new[] { "eng+rus", "eng", "rus", "spa", "fra", "deu", "eng+rus+spa+fra+deu" }; var ocr = new ComboBox { ItemsSource = new[] { "English + Русский", "English", "Русский", "Español", "Français", "Deutsch", Words.T("All five languages") }, SelectedIndex = Math.Max(0, Array.IndexOf(ocrCodes, preferences.OcrLanguage)), HorizontalAlignment = HorizontalAlignment.Stretch };
         var topmost = new CheckBox { Content = Words.T("Always on top"), IsChecked = preferences.AlwaysOnTop };
         panel.Children.Add(Label("Interface language")); panel.Children.Add(language); panel.Children.Add(Label("Theme")); panel.Children.Add(theme); panel.Children.Add(Label("OCR language")); panel.Children.Add(ocr); panel.Children.Add(topmost);
-        panel.Children.Add(Row(Button("Cancel", () => window.Close()), Button("Apply", () => { preferences.InterfaceLanguage = codes[Math.Max(0, language.SelectedIndex)]; preferences.Theme = theme.SelectedIndex == 2 ? "Light" : theme.SelectedIndex == 1 ? "Graphite" : "Blue"; preferences.OcrLanguage = ocrCodes[Math.Max(0, ocr.SelectedIndex)]; preferences.AlwaysOnTop = topmost.IsChecked == true; preferences.Save(PlatformServices.SettingsPath); Topmost = preferences.AlwaysOnTop; ApplyTheme(); window.Close(); if (Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage) != Words.Current) Run(() => Message(this, "Interface language", "Restart Screenshots to apply the interface language.")); }))); window.Content = panel; await window.ShowDialog(this);
+        panel.Children.Add(Row(Button("Cancel", () => window.Close()), Button("Apply", () => { preferences.InterfaceLanguage = codes[Math.Max(0, language.SelectedIndex)]; preferences.Theme = theme.SelectedIndex == 2 ? "Light" : theme.SelectedIndex == 1 ? "Graphite" : "Blue"; preferences.OcrLanguage = ocrCodes[Math.Max(0, ocr.SelectedIndex)]; preferences.AlwaysOnTop = topmost.IsChecked == true; preferences.Save(PlatformServices.SettingsPath); Topmost = preferences.AlwaysOnTop; ApplyTheme(); window.Close(); if (Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage) != Words.Current) Run(() => Message(this, "Interface language", "Restart Screenshots to apply the interface language.")); }))); window.Content = new ScrollViewer { Content = panel, MaxHeight = BodyHeight(window, 30) }; await window.ShowDialog(this);
     }
-    private Task Help() => Message(this, "Help", "Screenshots · Apple Silicon preview\n\n⌘N  New canvas\n⌘O  Open image or .shot project\n⌘V  Paste an editable object or image\n⌘⇧V  Paste image into a new tab\n⌘C  Copy the full image (editable selected object inside Screenshots)\n⌘S  Save PNG, JPEG or editable .shot\n⌘Z / ⌘⇧Z  Undo / redo\n⌘D  Duplicate selected object\nDelete  Delete selected object\nEscape  Clear selection\n⌘ + wheel  Zoom at the pointer\nShift + drag  Square / circle\nDouble-click text or a block  Edit its text\nDrag the bottom-right handle  Resize a shape\nDrag the arrow’s round handle  Change its bend\nConnector tool: drag from one process block to another\n\nGlobal capture: ⌃⌥S region, ⌃⌥W window, ⌃⌥M main display. Escape cancels macOS capture. Button capture hides the editor; global shortcuts keep it visible.\n\nA checkerboard shows transparency. Colour settings apply to the selected object and future objects of the same tool. Background colours of an imported image are pixels; changing the canvas colour does not erase them.\n\nPreview limitations: no Windows text replacement/font matching, style-card editor, detached tabs, tray menu or startup registration yet. See Mac/README.md for the test checklist.");
+    private Task Help() => Message(this, "Help", """
+Screenshots · Apple Silicon preview
+
+⌘N  New canvas
+⌘O  Open an image or project
+⌘V / ⌘⇧V  Paste / paste into a new tab
+⌘C / ⌘S  Copy / save
+⌘Z / ⌘⇧Z  Undo / redo
+⌘D  Duplicate the selected object
+⌘Q  Quit completely
+
+Click with Text or double-click text or a process block to edit it on the canvas.
+Enter starts a new line; ⌘Enter finishes editing; Esc cancels the edit.
+Existing text reopens with the caret at the end.
+
+Styles stores separate colours, fills, widths, effects and font settings for every tool.
+Select a style and Apply; Edit opens its card; Update from tools replaces its saved settings.
+
+Layers lists objects from front to back. Select a row to select the object.
+Use the separate controls below the list to reorder or delete the selection.
+
+Global capture: ⌃⌥S region, ⌃⌥W window, ⌃⌥M display. Escape cancels capture.
+Closing the editor hides it. Use the menu-bar icon to return or choose Quit.
+Minimising keeps the app running in the Dock. ⌘Q exits completely.
+
+⌘ + mouse wheel zooms around the pointer. Shift + drag draws a square or circle.
+The checkerboard marks transparency and is not exported.
+""");
     private void OnKey(object? sender, KeyEventArgs e)
     {
-        if (e.Source is TextBox || e.Handled) return;
+        if (e.Handled) return;
+        bool inlineSource = scene.IsInlineSource(e.Source);
+        bool fileCommand = (e.KeyModifiers & KeyModifiers.Meta) != 0 && e.Key is Key.S or Key.O or Key.N or Key.W or Key.Q;
+        if (inlineSource && fileCommand) scene.FinishText(true);
+        else if (e.Source is TextBox || inlineSource) return;
         bool command = (e.KeyModifiers & KeyModifiers.Meta) != 0, shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         if (command)
         {
             switch (e.Key)
             {
+                case Key.Q: Quit(); break;
                 case Key.N: AddDocument(new()); break;
                 case Key.O: Run(Open); break;
                 case Key.V: Run(() => Paste(shift)); break;

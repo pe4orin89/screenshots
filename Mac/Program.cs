@@ -19,7 +19,7 @@ internal static class Program
             return 1;
         }
     }
-    public static AppBuilder Build()=>AppBuilder.Configure<MacApp>().UseAvaloniaNative().UseSkia().LogToTrace();
+    public static AppBuilder Build()=>AppBuilder.Configure<MacApp>().UseAvaloniaNative().UseSkia().With(new MacOSPlatformOptions { ShowInDock = true }).LogToTrace();
 }
 public sealed class MacApp:Application
 {
@@ -28,7 +28,9 @@ public sealed class MacApp:Application
     {
         if(ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var window = new MainWindow(); desktop.MainWindow = window;
+            desktop.ShutdownRequested += (_, _) => window.PrepareToQuit();
             if (StartupCheck.Active) StartupCheck.Observe(window, desktop);
         }
         base.OnFrameworkInitializationCompleted();

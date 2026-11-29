@@ -9,6 +9,8 @@ public sealed class Preferences
     public string OcrLanguage { get; set; } = "eng+rus";
     public bool AlwaysOnTop { get; set; }
     public Dictionary<Tool, Mark> Tools { get; set; } = new();
+    public List<DrawingStyle> Styles { get; set; } = new();
+    public Guid? SelectedStyleId { get; set; }
 
     public Mark For(Tool tool)
     {
@@ -29,12 +31,44 @@ public sealed class Preferences
         var style = mark.Clone(); ResetGeometry(style); Tools[mark.Tool] = style;
     }
 
-    private static void ResetGeometry(Mark mark)
+    internal static void ResetGeometry(Mark mark)
     {
         mark.X = mark.Y = mark.EndX = mark.EndY = mark.Angle = mark.ArrowCurve = 0;
         mark.Points.Clear(); mark.Transform = null; mark.ArrowControl1 = mark.ArrowControl2 = null;
         mark.ImagePng = null; mark.ImageAsset = null; mark.SourceBlockId = mark.TargetBlockId = null;
         mark.ReplacesUnderlay = false; mark.Number = 1;
+    }
+
+    public DrawingStyle CaptureStyle(string name, Mark? selected = null)
+    {
+        var style = new DrawingStyle { Name = DrawingStyle.NormalizeName(name), Tools = Appearance.Tools.ToDictionary(tool => tool, tool => Appearance.Copy(For(tool))) };
+        if (selected != null && style.Tools.ContainsKey(selected.Tool)) style.Tools[selected.Tool] = Appearance.Copy(selected);
+        return style;
+    }
+    public string? ValidateStyleName(string? name, Guid? except = null)
+    {
+        string value = DrawingStyle.NormalizeName(name);
+        if (value.Length == 0) return "Enter a style name.";
+        if (value.Length > 80) return "The style name is too long.";
+        return Styles.Any(s => s.Id != except && StringComparer.OrdinalIgnoreCase.Equals(DrawingStyle.NormalizeName(s.Name), value)) ? "A style with this name already exists." : null;
+    }
+    public DrawingStyle SaveStyle(Guid? id, DrawingStyle draft)
+    {
+        string? error = ValidateStyleName(draft.Name, id); if (error != null) throw new ArgumentException(error);
+        int index = id.HasValue ? Styles.FindIndex(s => s.Id == id) : -1;
+        if (id.HasValue && index < 0) throw new InvalidOperationException("The style no longer exists.");
+        var saved = draft.Clone(); saved.Id = id ?? Guid.NewGuid(); saved.Name = DrawingStyle.NormalizeName(saved.Name);
+        if (index < 0) Styles.Add(saved); else Styles[index] = saved;
+        SelectedStyleId = saved.Id; return saved;
+    }
+    public void UseStyle(DrawingStyle style)
+    {
+        foreach (var (tool, mark) in style.Tools) if (Appearance.Tools.Contains(tool)) Tools[tool] = Appearance.Copy(mark);
+        SelectedStyleId = style.Id;
+    }
+    public void DeleteStyle(Guid id)
+    {
+        Styles.RemoveAll(s => s.Id == id); if (SelectedStyleId == id) SelectedStyleId = null;
     }
 
     public static Preferences Load(string path)
