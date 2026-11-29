@@ -1,55 +1,55 @@
 # Screenshots
 
-Локальный редактор скриншотов для Windows. Снимайте экран, добавляйте пояснения, собирайте простые схемы и сохраняйте результат — без сервера и регистрации.
+An offline screenshot editor for Windows. Capture your screen, add annotations, sketch simple diagrams and save the result. No server or account is required.
 
-**[Скачать последнюю версию](https://github.com/pe4orin89/screenshots/releases/latest)** · **[Сообщить о проблеме](https://github.com/pe4orin89/screenshots/issues)**
+**[Download the latest release](https://github.com/pe4orin89/screenshots/releases/latest)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
-![Редактор Screenshots в синей теме](Docs/images/editor-blue.png)
+![Screenshots editor in the blue theme](Docs/images/editor-blue.png)
 
-## Возможности
+## Features
 
-- **Захват экрана:** область, окно, монитор, задержка, повтор последней области и настраиваемые горячие клавиши.
-- **Разметка:** стрелки с редактируемыми изгибами, фигуры, перо, маркер, текст, номера шагов, пикселизация, размытие и лупа.
-- **Редактируемые объекты:** перемещение, размер, поворот, дублирование, слои, отмена и повтор. Копирование выбранного объекта внутри редактора и целого изображения в другие приложения.
-- **Вкладки и холсты:** несколько снимков, восстановление незакрытых вкладок, отдельные окна, чистый холст, прозрачность и расширение границ.
-- **Простые схемы:** блоки со скруглёнными углами и текстом, связи между блоками и изменение их привязок.
-- **Работа с текстом:** шрифты, размер, обводка, сохранённые стили и замена надписей на снимке с подбором похожего установленного шрифта.
-- **Независимые настройки инструментов:** собственные цвет, заливка и толщина; сохранённые наборы для всех инструментов. У нумерации отдельно задаются цвет номера и цвет круга.
-- **Локальное OCR:** русский, английский, испанский, французский и немецкий. Интернет и отдельная установка Tesseract для готовой автономной сборки не нужны.
-- **Сохранение:** PNG, JPEG и редактируемый проект `.shot`; склейка изображений и локальная история.
-- **Интерфейс:** синяя, графитовая и светло-серая темы; русский, английский, испанский, французский и немецкий языки.
+- **Screen capture:** region, window, monitor, delay, repeat last region and configurable global shortcuts.
+- **Annotations:** editable curved arrows, shapes, freehand drawing, highlights, text, step numbers, pixelation, blur and magnification.
+- **Editable objects:** move, resize, rotate, duplicate, reorder, undo and redo. Copy editable selections within the editor and the complete image into other applications.
+- **Tabs and canvases:** multiple screenshots, session recovery, separate windows, blank canvases, transparency and expandable canvas boundaries.
+- **Simple diagrams:** rounded blocks with text and attached connectors that can be moved to different blocks.
+- **Text tools:** fonts, sizes, outlines, saved styles and replacement text with suggestions for similar installed fonts.
+- **Independent tool settings:** separate colours, fills and widths, with saved presets for every tool. Step numbers have separate numeral and circle colours.
+- **Offline OCR:** English, Russian, Spanish, French and German. The standalone package needs no internet connection or separate Tesseract installation for OCR.
+- **Export:** PNG, JPEG and editable `.shot` projects, plus image stitching and local history.
+- **Appearance:** blue, graphite and light-grey themes. The interface supports English, Russian, Spanish, French and German.
 
-[Графитовая тема](Docs/images/editor-graphite.png) · [Светло-серая тема](Docs/images/editor-light.png)
+[Graphite theme](Docs/images/editor-graphite.png) · [Light-grey theme](Docs/images/editor-light.png)
 
-## Запуск
+## Get started
 
-1. Откройте [Releases](https://github.com/pe4orin89/screenshots/releases/latest) и скачайте файл `Screenshots-0.12.2-Standalone-win-x64.zip` из списка Assets.
-2. Полностью распакуйте архив и запустите `Screenshots.exe`.
-3. Если предыдущая версия уже работает, завершите её через пункт «Выйти» в меню трея.
+1. Open [Releases](https://github.com/pe4orin89/screenshots/releases/latest) and download `Screenshots-0.12.2-Standalone-win-x64.zip` from **Assets**.
+2. Extract the entire folder and run `Screenshots.exe`.
+3. If an earlier version is running, choose **Exit** from its system tray menu first.
 
-Пакет предназначен для Windows x64 и включает свой .NET Desktop Runtime и OCR. Все файлы папки должны оставаться вместе. Встроенная справка открывается по **F1**.
+The package is for Windows x64 and includes .NET Desktop Runtime and OCR. Keep all files together. Press **F1** for help. Choose the interface language in **Settings**; OCR languages are configured separately.
 
-Настройки, вкладки и локальная история хранятся на компьютере. В переносной сборке используется папка `data` рядом с EXE, если она доступна для записи; иначе — профиль пользователя. Точный путь виден в настройках.
+Settings, open tabs and history stay on your computer. The portable package uses a `data` folder beside the executable when that location is writable, otherwise it uses your Windows profile. The actual path is shown in Settings.
 
-## Основные команды
+## Useful shortcuts
 
-| Действие | Клавиши |
+| Action | Shortcut |
 | --- | --- |
-| Создать чистый холст | Ctrl+N |
-| Открыть изображение или проект | Ctrl+O |
-| Вставить в текущую вкладку | Ctrl+V |
-| Вставить в новую вкладку | Ctrl+Shift+V |
-| Сохранить | Ctrl+S |
-| Отменить | Ctrl+Z |
-| Дублировать выделение | Ctrl+D |
-| Масштаб у указателя | Ctrl+колесо мыши |
-| Справка | F1 |
+| Create a blank canvas | Ctrl+N |
+| Open an image or project | Ctrl+O |
+| Paste into the current tab | Ctrl+V |
+| Paste into a new tab | Ctrl+Shift+V |
+| Save | Ctrl+S |
+| Undo | Ctrl+Z |
+| Duplicate the selection | Ctrl+D |
+| Zoom around the pointer | Ctrl+mouse wheel |
+| Help | F1 |
 
-Горячие клавиши захвата настраиваются отдельно в параметрах приложения. OCR предлагает текст и похожие установленные шрифты; результат и точность совпадения нужно проверять.
+Global capture shortcuts are configurable in Settings. OCR and font suggestions are approximate; review the result before saving.
 
-## Сборка из исходников
+## Build from source
 
-Нужны Windows x64, .NET SDK 10 и Python 3.12+ для упаковки. Исходники редактора, OCR-движок и пять языковых моделей включены в репозиторий.
+You need Windows x64, .NET SDK 10 and Python 3.12+ for packaging. The repository includes the editor source, the prepared OCR engine and five language models.
 
 ```powershell
 dotnet build Screenshots.csproj -c Release --configfile NuGet.Config
@@ -57,17 +57,10 @@ dotnet build Screenshots.csproj -c Release --configfile NuGet.Config
 .\build-standalone.ps1
 ```
 
-Первый сценарий проверяет приложение и создаёт обычный пакет, второй добавляет локальный .NET и проверяет распакованную автономную сборку. Подробнее: [сборка и компоненты OCR](Docs/BUILD.md).
+The first script runs the checks and builds the regular package. The second adds a local .NET runtime and verifies the extracted standalone package. See [build and OCR instructions](Docs/BUILD.md).
 
-## Лицензии
+## License
 
-Код редактора распространяется под **[MIT](LICENSE)**. Copyright (c) 2026 **Pavel Shpagin**.
+The original editor code is licensed under **[MIT](LICENSE)**. Copyright (c) 2026 **Pavel Shpagin**.
 
-OCR, языковые модели и Microsoft runtime сохраняют собственные лицензии: [условия сторонних компонентов](THIRD-PARTY-TERMS.txt), [подробный состав](Docs/THIRD-PARTY-LICENSES.md), файлы в `ocr/licenses` и `runtime` готовой автономной сборки.
-
-## English
-
-Screenshots is an offline Windows screenshot editor with editable annotations, tabs, blank canvases, simple process diagrams and local OCR. The standalone x64 download includes .NET and OCR for Russian, English, Spanish, French and German. The interface supports the same five languages and three themes.
-
-Download the **Standalone** ZIP from [Releases](https://github.com/pe4orin89/screenshots/releases/latest), extract the entire folder and run `Screenshots.exe`. Press **F1** for help. The editor code is MIT-licensed; third-party components retain their own terms.
-
+OCR, language models and Microsoft runtime components retain their own licenses. See [third-party terms](THIRD-PARTY-TERMS.txt), the [component inventory](Docs/THIRD-PARTY-LICENSES.md), `ocr/licenses`, and the runtime notices included in the standalone download.
