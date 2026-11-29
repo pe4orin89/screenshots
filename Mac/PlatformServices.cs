@@ -52,7 +52,14 @@ internal static class PlatformServices
 {
     internal static readonly string Profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Screenshots");
     internal static string SettingsPath => Path.Combine(Profile, "settings.json");
-    internal static string OcrDirectory => Path.Combine(AppContext.BaseDirectory, "ocr");
+    internal static string OcrDirectory
+    {
+        get
+        {
+            string resources = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "ocr"));
+            return Directory.Exists(resources) ? resources : Path.Combine(AppContext.BaseDirectory, "ocr");
+        }
+    }
     internal static async Task<byte[]?> Capture(string mode, int delay)
     {
         string path = Path.Combine(Path.GetTempPath(), "screenshots-" + Guid.NewGuid().ToString("N") + ".png");
@@ -74,7 +81,8 @@ internal static class PlatformServices
     }
     internal static async Task<string> Ocr(byte[] png, string language)
     {
-        string engine = Path.Combine(OcrDirectory, "tesseract");
+        string engine = Path.Combine(AppContext.BaseDirectory, "tesseract");
+        if (!File.Exists(engine)) engine = Path.Combine(OcrDirectory, "tesseract");
         if (!File.Exists(engine)) throw new FileNotFoundException("The bundled macOS OCR engine is missing.", engine);
         if (language.Split('+').Any(s => s is not ("eng" or "rus" or "spa" or "fra" or "deu"))) throw new ArgumentException("Unsupported OCR language.");
         string path = Path.Combine(Path.GetTempPath(), "screenshots-ocr-" + Guid.NewGuid().ToString("N") + ".png");

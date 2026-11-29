@@ -74,6 +74,16 @@ def repository_license_urls(repository):
     return [f'https://raw.githubusercontent.com/{repo}/{repository["commit"]}/{filename}' for filename in LICENSE_NAMES]
 
 
+def stage_ocr(root, ocr_build, macos, resources):
+    # Contents/MacOS is reserved for code. Putting traineddata there makes
+    # codesign treat the model files as unsigned nested code.
+    data = resources / 'ocr'
+    data.mkdir()
+    shutil.copy2(ocr_build / 'native/tesseract', macos / 'tesseract')
+    shutil.copy2(ocr_build / 'native-build.json', data / 'native-build.json')
+    shutil.copytree(root / 'ocr/tessdata', data / 'tessdata')
+
+
 def collect_licenses(root, target):
     """Retain actual package notices, including native Skia/HarfBuzz notices."""
     assets = json.loads((root / 'Mac/obj/project.assets.json').read_text())
@@ -204,11 +214,7 @@ def main():
     png = icon.read_bytes()
     (resources / 'AppIcon.icns').write_bytes(b'icns' + struct.pack('>I', 16 + len(png)) + b'ic08' + struct.pack('>I', 8 + len(png)) + png)
     icon.unlink()
-    ocr = macos / 'ocr'
-    ocr.mkdir()
-    shutil.copy2(args.ocr / 'native/tesseract', ocr / 'tesseract')
-    shutil.copy2(args.ocr / 'native-build.json', ocr / 'native-build.json')
-    shutil.copytree(root / 'ocr/tessdata', ocr / 'tessdata')
+    stage_ocr(root, args.ocr, macos, resources)
     notices = resources / 'licenses'
     notices.mkdir()
     for file in (root / 'ocr/licenses').iterdir():

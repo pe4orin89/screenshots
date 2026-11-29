@@ -138,5 +138,27 @@ class NativeLinkageTests(unittest.TestCase):
                 package_app.verify_native_linkage('/bundle/file:\n\t' + path + ' (compatibility version 1.0.0)\n')
 
 
+class BundleLayoutTests(unittest.TestCase):
+    def test_ocr_models_are_resources_and_engine_is_code(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data = root / 'ocr/tessdata'
+            data.mkdir(parents=True)
+            (data / 'eng.traineddata').write_bytes(b'unit-test-model')
+            build = root / 'build'
+            (build / 'native').mkdir(parents=True)
+            (build / 'native/tesseract').write_bytes(b'unit-test-engine')
+            (build / 'native-build.json').write_text('{}')
+            macos, resources = root / 'app/Contents/MacOS', root / 'app/Contents/Resources'
+            macos.mkdir(parents=True)
+            resources.mkdir()
+            package_app.stage_ocr(root, build, macos, resources)
+            self.assertEqual((macos / 'tesseract').read_bytes(), b'unit-test-engine')
+            self.assertEqual((resources / 'ocr/tessdata/eng.traineddata').read_bytes(), b'unit-test-model')
+            self.assertTrue((resources / 'ocr/native-build.json').is_file())
+            self.assertFalse(list(macos.rglob('*.traineddata')))
+            self.assertFalse(list(macos.rglob('*.json')))
+
+
 if __name__ == '__main__':
     unittest.main()
