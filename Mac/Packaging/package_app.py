@@ -54,10 +54,13 @@ def verify_macos_dependency_graph(assets):
         raise ValueError('Unexpected Windows/Linux backend in the macOS dependency graph: ' + ', '.join(extra))
 
 
-def verify_native_linkage(output):
+def verify_native_linkage(output, install_name=None):
     # otool -L starts with the inspected file's path. That header is not a dependency.
     dependencies = [line.strip().split(' (', 1)[0] for line in output.splitlines()[1:]
                     if line.strip() and not line.rstrip().endswith(':')]
+    # For dylibs, -L also displays LC_ID_DYLIB (the image's own identifier).
+    # It is not an LC_LOAD_DYLIB dependency. Read its value separately with -D.
+    dependencies = [dependency for dependency in dependencies if dependency != install_name]
     for dependency in dependencies:
         if dependency.startswith('/') and not dependency.startswith(('/usr/lib/', '/System/Library/')):
             raise ValueError('Machine-local native dependency: ' + dependency)
@@ -233,7 +236,11 @@ def main():
             thin.replace(path)
         path.chmod(0o755)
         links = subprocess.check_output(['otool', '-L', path], text=True)
-        verify_native_linkage(links)
+        install_name = None
+        if path.suffix == '.dylib':
+            identity = subprocess.check_output(['otool', '-D', path], text=True).splitlines()[1:]
+            install_name = next((line.strip() for line in identity if line.strip()), None)
+        verify_native_linkage(links, install_name)
         linkage[str(path.relative_to(app))] = links
         binaries.append(path)
     if not (macos / 'Screenshots').is_file() or not (macos / 'libScreenshotsMac.dylib').is_file():

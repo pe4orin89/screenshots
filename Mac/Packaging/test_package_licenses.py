@@ -114,6 +114,15 @@ class LicenseCollectionTests(unittest.TestCase):
 
 
 class NativeLinkageTests(unittest.TestCase):
+    def test_library_own_install_name_is_not_a_dependency(self):
+        output = ('/Users/runner/work/screenshots/libAvaloniaNative.dylib:\n'
+                  '\t/usr/local/lib/libAvalonia.Native.OSX.dylib (compatibility version 0.0.0)\n'
+                  '\t/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0)\n')
+        dependencies = package_app.verify_native_linkage(output, '/usr/local/lib/libAvalonia.Native.OSX.dylib')
+        self.assertEqual(len(dependencies), 1)
+        with self.assertRaisesRegex(ValueError, 'Machine-local native dependency'):
+            package_app.verify_native_linkage(output, '@rpath/a-different-library.dylib')
+
     def test_inspected_file_header_is_not_an_external_dependency(self):
         output = ('/Users/runner/work/screenshots/Screenshots.app/Contents/MacOS/libScreenshotsMac.dylib:\n'
                   '\t@rpath/libScreenshotsMac.dylib (compatibility version 0.0.0, current version 0.0.0)\n'
