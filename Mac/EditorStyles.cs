@@ -34,15 +34,15 @@ internal static class EditorStyles
         {
             var content = new ContentPresenter { Name = "PART_ContentPresenter", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             scope.Register(content.Name, content);
-            content.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty));
-            content.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty));
-            content.Bind(TextElement.ForegroundProperty, new TemplateBinding(TemplatedControl.ForegroundProperty));
+            content.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty), BindingPriority.Template);
+            content.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty), BindingPriority.Template);
+            content.Bind(TextElement.ForegroundProperty, new TemplateBinding(TemplatedControl.ForegroundProperty), BindingPriority.Template);
             var border = new Border { Child = content };
-            border.Bind(Border.BackgroundProperty, new TemplateBinding(TemplatedControl.BackgroundProperty));
-            border.Bind(Border.BorderBrushProperty, new TemplateBinding(TemplatedControl.BorderBrushProperty));
-            border.Bind(Border.BorderThicknessProperty, new TemplateBinding(TemplatedControl.BorderThicknessProperty));
-            border.Bind(Border.CornerRadiusProperty, new TemplateBinding(TemplatedControl.CornerRadiusProperty));
-            border.Bind(Border.PaddingProperty, new TemplateBinding(TemplatedControl.PaddingProperty));
+            border.Bind(Border.BackgroundProperty, new TemplateBinding(TemplatedControl.BackgroundProperty), BindingPriority.Template);
+            border.Bind(Border.BorderBrushProperty, new TemplateBinding(TemplatedControl.BorderBrushProperty), BindingPriority.Template);
+            border.Bind(Border.BorderThicknessProperty, new TemplateBinding(TemplatedControl.BorderThicknessProperty), BindingPriority.Template);
+            border.Bind(Border.CornerRadiusProperty, new TemplateBinding(TemplatedControl.CornerRadiusProperty), BindingPriority.Template);
+            border.Bind(Border.PaddingProperty, new TemplateBinding(TemplatedControl.PaddingProperty), BindingPriority.Template);
             return border;
         });
         Add(new Style(x => x.OfType<Button>()) { Setters = {
