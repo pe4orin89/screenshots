@@ -1,0 +1,438 @@
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:editor="clr-namespace:Screenshots.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Screenshots.MainWindow" Title="{editor:Localize X001}" Width="1420" Height="920" MinWidth="1000" MinHeight="560" FontSize="12" WindowStartupLocation="CenterScreen" AllowDrop="True" Drop="FilesDropped" PreviewKeyDown="WindowKeyDown">
+ <Grid x:Name="EditorRoot">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="Auto" />
+   <RowDefinition Height="*" />
+   <RowDefinition Height="Auto" />
+  </Grid.RowDefinitions>
+  <Border x:Name="CommandsBar" Height="46" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+   <Grid Margin="12,0">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="*" />
+     <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="CaptureActionButton" Content="{editor:Localize X003}" Style="{StaticResource CaptureButton}" Click="CaptureClick" Padding="11,6" Height="32" ToolTip="{editor:Localize X004}" />
+     <Button x:Name="CaptureMenuButton" AutomationProperties.Name="{editor:Localize X005}" FocusVisualStyle="{x:Null}" Width="28" Style="{StaticResource CaptureButton}" Click="CaptureMenuClick" Padding="0" Height="32" Margin="3,0,7,0" ToolTip="{editor:Localize X006}">
+      <editor:Chevron HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <Button.ContextMenu>
+       <ContextMenu>
+        <MenuItem Header="{editor:Localize X007}" Tag="region" Click="CaptureMenuItemClick" />
+        <MenuItem Header="{editor:Localize X008}" Tag="window" Click="CaptureMenuItemClick" />
+        <MenuItem Header="{editor:Localize X009}" Tag="monitor" Click="CaptureMenuItemClick" />
+        <MenuItem Header="{editor:Localize X010}" Tag="all" Click="CaptureMenuItemClick" />
+        <MenuItem x:Name="RepeatRegionMenuItem" Header="{editor:Localize X011}" Tag="last" Click="CaptureMenuItemClick" />
+        <Separator Style="{StaticResource MenuSeparator}" />
+        <MenuItem StaysOpenOnClick="True" Padding="12,5">
+         <MenuItem.Header>
+          <Grid x:Name="DelayMenuRow" Height="36">
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition />
+            <ColumnDefinition Width="76" />
+           </Grid.ColumnDefinitions>
+           <TextBlock x:Name="DelayMenuLabel" Text="{editor:Localize X012}" VerticalAlignment="Center" Margin="0,0,20,0" />
+           <ComboBox Grid.Column="1" x:Name="DelayCombo" Width="76" Height="32" Margin="0" VerticalAlignment="Center" SelectedIndex="0" SelectionChanged="DelayChanged">
+            <ComboBoxItem Content="{editor:Localize X013}" Tag="0" />
+            <ComboBoxItem Content="{editor:Localize X014}" Tag="3" />
+            <ComboBoxItem Content="{editor:Localize X015}" Tag="5" />
+            <ComboBoxItem Content="{editor:Localize X016}" Tag="10" />
+           </ComboBox>
+          </Grid>
+         </MenuItem.Header>
+        </MenuItem>
+       </ContextMenu>
+      </Button.ContextMenu>
+     </Button>
+     <Button Style="{StaticResource OpenButton}" Click="OpenClick" Width="32" Height="32" Padding="5" Margin="0,0,4,0" ToolTip="{editor:Localize X017}" AutomationProperties.Name="{editor:Localize X018}">
+      <editor:ActionIcon Kind="open" />
+     </Button>
+     <Button Style="{StaticResource PasteButton}" Click="PasteClick" Width="32" Height="32" Padding="5" Margin="0,0,4,0" ToolTip="{editor:Localize X019}" AutomationProperties.Name="{editor:Localize X020}">
+      <editor:ActionIcon Kind="paste" />
+     </Button>
+     <Button x:Name="ImageMenuButton" FocusVisualStyle="{x:Null}" Click="ImageMenuClick" Style="{StaticResource IconButton}" Width="46" ToolTip="{editor:Localize X021}" AutomationProperties.Name="{editor:Localize X022}">
+      <StackPanel Orientation="Horizontal">
+       <editor:ActionIcon Kind="image" VerticalAlignment="Center" />
+       <editor:Chevron Margin="6,0,0,0" VerticalAlignment="Center" />
+      </StackPanel>
+      <Button.ContextMenu>
+       <ContextMenu>
+        <MenuItem Header="{editor:Localize X023}" Click="ResizeClick" />
+        <MenuItem Header="{editor:Localize X024}" Click="RotateClick" />
+        <Separator Style="{StaticResource MenuSeparator}" />
+        <MenuItem Header="{editor:Localize X025}" Click="OcrClick" />
+        <MenuItem Header="{editor:Localize X027}" Click="StitchClick" />
+        <Separator Style="{StaticResource MenuSeparator}" />
+        <MenuItem Header="{editor:Localize N129}" Click="EraseBackgroundClick" />
+        <MenuItem Header="{editor:Localize N130}" Click="ReplaceTextClick" />
+        <Separator Style="{StaticResource MenuSeparator}" />
+        <MenuItem Header="{editor:Localize X028}" Click="SaveAsClick" />
+       </ContextMenu>
+      </Button.ContextMenu>
+     </Button>
+    </StackPanel>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Content="{editor:Localize X029}" Style="{StaticResource CopyButton}" Click="CopyClick" Padding="10,6" Height="32" Margin="8,0,6,0" ToolTip="{editor:Localize X030}" />
+     <Button Content="{editor:Localize X031}" Style="{StaticResource SaveButton}" Click="SaveClick" Padding="11,6" Height="32" ToolTip="{editor:Localize X032}" Margin="0,0,7,0" />
+     <Button x:Name="ThemeButton" Click="ThemeButtonClick" Style="{StaticResource IconButton}" AutomationProperties.Name="{editor:Localize X033}">
+      <editor:ActionIcon Kind="theme" />
+     </Button>
+     <Button x:Name="MoreMenuButton" Click="MoreMenuClick" Style="{StaticResource IconButton}" ToolTip="{editor:Localize X034}" AutomationProperties.Name="{editor:Localize X035}">
+      <editor:ActionIcon Kind="more" />
+      <Button.ContextMenu>
+       <ContextMenu>
+        <MenuItem Header="{editor:Localize X036}" Click="HistoryClick" />
+        <MenuItem Header="{editor:Localize X037}" Click="PasteNewTabClick" />
+        <MenuItem Header="{editor:Localize X038}" Click="SettingsClick" />
+        <MenuItem x:Name="EditorHelpMenuItem" Header="{editor:Localize N131}" InputGestureText="F1" Click="HelpClick" />
+        <MenuItem x:Name="DetachTabMenuItem" Header="{editor:Localize N127}" Click="DetachClick" />
+        <MenuItem x:Name="ReturnWindowMenuItem" Header="{editor:Localize N128}" Click="ReturnWindowClick" Visibility="Collapsed" />
+        <MenuItem x:Name="EditorOnTopMenuItem" Header="{editor:Localize X026}" IsCheckable="True" Click="PinClick" />
+        <Separator Style="{StaticResource MenuSeparator}" />
+        <MenuItem Header="{editor:Localize X039}" Click="FocusClick" />
+        <Separator Style="{StaticResource MenuSeparator}" />
+        <MenuItem x:Name="TrayMenuItem" Header="{editor:Localize X040}" Click="TrayClick" />
+       </ContextMenu>
+      </Button.ContextMenu>
+     </Button>
+    </StackPanel>
+   </Grid>
+  </Border>
+  <Border Grid.Row="1" x:Name="AnnotationBar" Height="36" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+   <DockPanel Margin="9,0">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="RestoreClosedTabsButton" Click="RestoreClosedTabsClick" Style="{StaticResource IconButton}" Visibility="Collapsed" ToolTip="{editor:Localize X041}" AutomationProperties.Name="{editor:Localize X042}">
+      <editor:ActionIcon Kind="restore" />
+     </Button>
+     <Button x:Name="ClearTabsButton" Click="ClearTabsClick" Style="{StaticResource IconButton}" ToolTip="{editor:Localize X043}" AutomationProperties.Name="{editor:Localize X044}" Foreground="{DynamicResource DangerBrush}">
+      <editor:ActionIcon Kind="trash" />
+     </Button>
+     <Border Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="6,0" />
+     <ComboBox x:Name="ZoomCombo" Width="82" Height="32" Margin="0" IsEditable="True" SelectionChanged="ZoomChanged" LostKeyboardFocus="ZoomLostFocus" KeyDown="ZoomKeyDown" ToolTip="{editor:Localize X045}">
+      <ComboBoxItem Content="{editor:Localize X046}" />
+      <ComboBoxItem Content="25%" />
+      <ComboBoxItem Content="50%" />
+      <ComboBoxItem Content="75%" />
+      <ComboBoxItem Content="100%" />
+      <ComboBoxItem Content="150%" />
+      <ComboBoxItem Content="200%" />
+     </ComboBox>
+     <Button Click="FitClick" Style="{StaticResource IconButton}" ToolTip="{editor:Localize X047}" AutomationProperties.Name="{editor:Localize X048}">
+      <editor:ActionIcon Kind="fit" />
+     </Button>
+     <Button x:Name="FocusButton" Click="FocusClick" Style="{StaticResource IconButton}" ToolTip="{editor:Localize X051}" AutomationProperties.Name="{editor:Localize X052}">
+      <editor:ActionIcon Kind="focus" />
+     </Button>
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Left" x:Name="TabsCount" Text="{editor:Localize X053}" FontSize="9" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="UndoButton" Click="UndoClick" Style="{StaticResource IconButton}" ToolTip="{editor:Localize X054}" AutomationProperties.Name="{editor:Localize X055}">
+      <editor:ActionIcon Kind="undo" />
+     </Button>
+     <Button x:Name="RedoButton" Click="RedoClick" Style="{StaticResource IconButton}" ToolTip="{editor:Localize X056}" AutomationProperties.Name="{editor:Localize X057}">
+      <editor:ActionIcon Kind="redo" />
+     </Button>
+     <Border Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="6,0" />
+    </StackPanel>
+    <ScrollViewer x:Name="ToolsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="ToolsMouseWheel" VerticalAlignment="Center">
+     <StackPanel x:Name="ToolsPanel" Orientation="Horizontal" />
+    </ScrollViewer>
+   </DockPanel>
+  </Border>
+  <Border Grid.Row="2" Height="34" Background="{DynamicResource ToolSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" x:Name="OptionsBar">
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+    <Button Click="OptionPopupClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,0,5,0" FontSize="11" Tag="Color" x:Name="PaletteButton">
+     <StackPanel Orientation="Horizontal">
+      <Border Width="15" Height="15" CornerRadius="4" Background="#FFEA6474" Margin="0,0,6,0" x:Name="ActiveColour" />
+      <TextBlock Text="{editor:Localize X072}" VerticalAlignment="Center" />
+     </StackPanel>
+    </Button>
+    <Button Content="{editor:Localize N106}" Click="OptionPopupClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,0,5,0" FontSize="11" Tag="Shape" x:Name="ShapeButton" />
+    <ComboBox x:Name="FontInput" IsEditable="True" MaxDropDownHeight="280" SelectionChanged="FontChanged" LostKeyboardFocus="FontCommit" Width="150" Height="28" MinHeight="28" Margin="2,0,5,0" ToolTip="{editor:Localize N107}" />
+    <TextBox x:Name="FontSizeInput" Text="28" LostKeyboardFocus="FontSizeCommit" KeyDown="FontSizeKeyDown" Width="48" Height="28" Padding="6,3" Margin="0,0,2,0" ToolTip="{editor:Localize X087}" />
+    <Button x:Name="FontSizeMenuButton" Click="OptionPopupClick" Tag="FontSize" Width="20" Height="28" Padding="0" Margin="0,0,6,0" ToolTip="{editor:Localize X087}"><editor:Chevron HorizontalAlignment="Center" VerticalAlignment="Center"/></Button>
+    <CheckBox x:Name="BoldInput" Content="B" Checked="TextOptionsChanged" Unchecked="TextOptionsChanged" Margin="0,0,8,0" ToolTip="{editor:Localize X083}" VerticalAlignment="Center" />
+    <CheckBox x:Name="ItalicInput" Margin="0,0,8,0" Content="I" Checked="TextOptionsChanged" Unchecked="TextOptionsChanged" ToolTip="{editor:Localize X084}" VerticalAlignment="Center" />
+    <CheckBox x:Name="OutlineInput" Content="O" Checked="TextOptionsChanged" Unchecked="TextOptionsChanged" ToolTip="{editor:Localize X085}" Margin="0,0,8,0" VerticalAlignment="Center" />
+    <Button Content="{editor:Localize N108}" Click="OptionPopupClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,0,5,0" FontSize="11" Tag="Styles" x:Name="StylesButton" />
+    <Button Content="{editor:Localize N109}" Click="OptionPopupClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,0,5,0" FontSize="11" Tag="Transform" x:Name="SelectionSizeButton" />
+    <ToggleButton x:Name="PropertiesButton" Click="PropertiesClick" Width="62" Height="28" Padding="5,3" ToolTip="{editor:Localize N110}" AutomationProperties.Name="{editor:Localize X050}" Content="{editor:Localize N110}" Margin="0,0,5,0" />
+    <Button Content="{editor:Localize N111}" Click="OptionPopupClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,0,5,0" FontSize="11" Tag="Canvas" x:Name="CanvasSizeButton" />
+   </StackPanel>
+  </Border>
+  <Border Grid.Row="3" x:Name="TabsStrip" Height="32" Background="{DynamicResource TabBarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,2">
+   <ScrollViewer x:Name="TabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="TabsMouseWheel" ToolTip="{editor:Localize X058}">
+    <StackPanel x:Name="TabsPanel" Orientation="Horizontal">
+     <Button x:Name="AddTabButton" Click="AddTabClick" Style="{StaticResource IconButton}" Width="28" Height="24" MinHeight="0" Padding="4" VerticalAlignment="Center" Margin="1,0,3,0" ToolTip="{editor:Localize X059}" AutomationProperties.Name="{editor:Localize X060}">
+      <editor:ActionIcon Kind="plus" Width="16" Height="16" />
+     </Button>
+    </StackPanel>
+   </ScrollViewer>
+  </Border>
+  <Grid Grid.Row="4" x:Name="EditorBody">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="*" />
+    <ColumnDefinition x:Name="PropertiesColumn" Width="0" />
+   </Grid.ColumnDefinitions>
+   <Grid>
+    <Grid.RowDefinitions>
+     <RowDefinition Height="Auto" />
+     <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Border Grid.Row="0" x:Name="RecoveryBanner" Visibility="Collapsed" Background="{DynamicResource InfoBrush}" Padding="12,9">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <Button Content="{editor:Localize X061}" Click="RestoreDraftClick" Padding="9,5" Margin="8,0,5,0" />
+       <Button Content="×" Click="DismissRecoveryClick" Padding="8,5" />
+      </StackPanel>
+      <TextBlock Text="{editor:Localize X062}" VerticalAlignment="Center" TextWrapping="Wrap" />
+     </DockPanel>
+    </Border>
+    <Border Grid.Row="1" x:Name="WorkspaceBorder" Background="{DynamicResource WorkspaceBrush}">
+     <Grid x:Name="Workspace" SizeChanged="WorkspaceSizeChanged">
+      <AdornerDecorator ClipToBounds="True">
+       <ScrollViewer x:Name="CanvasScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" CanContentScroll="False" PreviewMouseWheel="CanvasMouseWheel" ScrollChanged="CanvasScrollChanged">
+        <Canvas x:Name="CanvasStage" Width="1" Height="1" Background="Transparent">
+         <Border x:Name="CanvasFrame" Background="{DynamicResource TransparencyGridBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Visibility="Collapsed">
+          <Border.Effect>
+           <DropShadowEffect BlurRadius="20" Opacity="0.22" ShadowDepth="3" />
+          </Border.Effect>
+          <editor:DrawingSurface x:Name="Surface" />
+         </Border>
+        </Canvas>
+       </ScrollViewer>
+      </AdornerDecorator>
+      <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
+       <Image Source="/Assets/AppIcon.png" Width="62" Height="62" HorizontalAlignment="Center" Margin="0,0,0,17" />
+       <TextBlock x:Name="EmptyTitle" Text="{editor:Localize X063}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+       <TextBlock Text="{editor:Localize X064}" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="390" Margin="0,10,0,20" />
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <Button x:Name="EmptyPasteButton" Click="PasteClick" Style="{StaticResource PasteButton}" Padding="14,9" Margin="0,0,7,0">
+         <StackPanel Orientation="Horizontal">
+          <editor:ActionIcon Kind="paste" Width="16" Height="16" Margin="0,0,8,0" />
+          <TextBlock Text="{editor:Localize X065}" />
+         </StackPanel>
+        </Button>
+        <Button Content="{editor:Localize X066}" Click="OpenClick" Style="{StaticResource OpenButton}" Padding="14,9" />
+       </StackPanel>
+       <Button Content="{editor:Localize X067}" Click="CaptureClick" Style="{StaticResource CaptureButton}" HorizontalAlignment="Center" Padding="19,9" Margin="0,10,0,0" />
+       <TextBlock x:Name="EmptyHotkey" Text="Ctrl+Alt+S" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,14,0,0" />
+      </StackPanel>
+     </Grid>
+    </Border>
+   </Grid>
+   <Border Grid.Column="1" x:Name="PropertiesPane" Visibility="Collapsed" Background="{DynamicResource PropertiesSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+    <StackPanel Visibility="Collapsed">
+     <TextBlock x:Name="ObjectSummary" />
+     <TextBlock x:Name="ToolGuidanceText" />
+     <TextBox x:Name="AnnotationTextInput" TextChanged="TextChanged" />
+     <Border x:Name="TextOptionsCard" />
+     <Border x:Name="FontOptionsCard" />
+    </StackPanel>
+   </Border>
+  </Grid>
+  <Button Grid.Row="4" x:Name="FocusExit" Content="{editor:Localize X103}" Click="FocusClick" Style="{StaticResource CompactButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14" Visibility="Collapsed" />
+  <Border Grid.Row="5" x:Name="StatusBar" Height="20" Background="{DynamicResource ToolbarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
+   <DockPanel Margin="11,0">
+    <TextBlock DockPanel.Dock="Right" x:Name="DimensionsStatus" Text="{editor:Localize X104}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" FontSize="10" />
+    <TextBlock DockPanel.Dock="Right" x:Name="HotkeyStatusText" Foreground="{DynamicResource AccentBrush}" Margin="0,0,18,0" VerticalAlignment="Center" FontSize="10" MouseLeftButtonDown="HotkeyStatusClick" Cursor="Hand" />
+    <TextBlock x:Name="StatusText" Text="{editor:Localize X105}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" FontSize="10" TextTrimming="CharacterEllipsis" />
+   </DockPanel>
+  </Border>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=FontSizeMenuButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="FontSizePopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="278">
+    <StackPanel>
+     <DockPanel Margin="0,0,0,8">
+      <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+      <TextBlock Text="{editor:Localize X087}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
+     <TextBlock x:Name="FontSizeValue" Text="28 px" HorizontalAlignment="Center" FontSize="20" FontWeight="SemiBold"/>
+     <Slider x:Name="FontSizeSlider" Minimum="0" Maximum="1" SmallChange="0.004" LargeChange="0.05" ValueChanged="FontSizeSliderChanged" Margin="0,8,0,4"/>
+     <DockPanel><TextBlock Text="6 px" Foreground="{DynamicResource MutedBrush}"/><TextBlock Text="600 px" HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/></DockPanel>
+    </StackPanel>
+   </Border>
+  </Popup>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=PaletteButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="ColorPopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="278">
+    <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+       <TextBlock Text="{editor:Localize X072}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock x:Name="EditingScopeText" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="2,0,2,8" />
+      <CheckBox x:Name="SharedColorsInput" Checked="SharedColorsChanged" Unchecked="SharedColorsChanged" Margin="2,0,2,10" />
+      <Border x:Name="ColorCard" Style="{StaticResource InspectorCard}" Visibility="Collapsed">
+       <StackPanel>
+        <editor:ColorChoice x:Name="ColorInput" Caption="{editor:Localize X072}" ColorHex="#FFEA6474" ColorSelected="PrimaryColorSelected" />
+        <StackPanel x:Name="FillOptions" Margin="0,12,0,0">
+         <editor:ColorChoice x:Name="FillInput" Caption="{editor:Localize X075}" ColorHex="#00000000" ColorSelected="FillColorSelected" />
+        </StackPanel>
+        <StackPanel x:Name="ConnectorColorOptions" Margin="0,12,0,0" Visibility="Collapsed">
+         <editor:ColorChoice x:Name="ConnectorColorInput" ColorSelected="ConnectorColorSelected" />
+        </StackPanel>
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Popup>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=ShapeButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="ShapePopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="278">
+    <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+       <TextBlock x:Name="ShapePopupTitle" Text="{editor:Localize N112}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <StackPanel x:Name="ThicknessOptions">
+       <TextBlock Text="{editor:Localize X074}" Style="{StaticResource SectionLabel}" />
+       <Slider x:Name="ThicknessInput" Minimum="1" Maximum="80" Value="2" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="ThicknessChanged" />
+      </StackPanel>
+      <StackPanel x:Name="RedactionOptions" Visibility="Collapsed">
+       <TextBlock x:Name="RedactionCaption" FontWeight="SemiBold" Margin="0,0,0,8" />
+       <DockPanel Margin="0,0,0,8">
+        <TextBox x:Name="RedactionStrengthInput" DockPanel.Dock="Left" Width="62" MinHeight="30" Padding="8,5" Margin="0,0,7,0" LostKeyboardFocus="RedactionStrengthCommit" KeyDown="RedactionStrengthKeyDown" />
+        <TextBlock Text="px" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+       </DockPanel>
+       <Slider x:Name="RedactionStrengthSlider" Minimum="2" Maximum="200" Value="14" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="RedactionStrengthChanged" />
+       <TextBlock x:Name="RedactionHint" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,8,0,0" />
+      </StackPanel>
+      <Border x:Name="ArrowOptions" Style="{StaticResource InspectorCard}" Visibility="Collapsed">
+       <StackPanel>
+        <TextBlock Text="{editor:Localize X077}" FontWeight="SemiBold" />
+        <TextBlock Text="{editor:Localize X078}" Style="{StaticResource SectionLabel}" />
+        <Slider x:Name="ArrowCurveInput" Minimum="-1" Maximum="1" Value="0" TickFrequency="0.02" IsSnapToTickEnabled="True" ValueChanged="ArrowCurveChanged" />
+        <TextBlock Text="{editor:Localize X079}" Style="{StaticResource SectionLabel}" />
+        <Slider x:Name="ArrowRoundnessInput" Minimum="0" Maximum="1" Value="1" TickFrequency="0.05" IsSnapToTickEnabled="True" ValueChanged="ArrowRoundnessChanged" />
+        <Button Content="{editor:Localize X080}" Click="StraightenArrowClick" Padding="8,6" />
+       </StackPanel>
+      </Border>
+      <Border x:Name="MagnificationOptions" Style="{StaticResource InspectorCard}" Visibility="Collapsed">
+       <StackPanel>
+        <DockPanel>
+         <TextBlock DockPanel.Dock="Right" x:Name="MagnificationValue" Text="×2.0" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+         <TextBlock Text="{editor:Localize X090}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </DockPanel>
+        <Slider x:Name="MagnificationInput" Minimum="1.2" Maximum="5" Value="2" TickFrequency="0.1" IsSnapToTickEnabled="True" ValueChanged="MagnificationChanged" />
+        <TextBlock Text="{editor:Localize X091}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" LineHeight="17" />
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Popup>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=StylesButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="StylesPopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="278">
+    <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+       <TextBlock Text="{editor:Localize X088}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <Border x:Name="StylesOptionsCard" Style="{StaticResource InspectorCard}">
+       <StackPanel>
+        <ComboBox x:Name="StylesInput" SelectionChanged="StyleSelected" />
+        <Button x:Name="ApplyTextStyleButton" Content="{editor:Localize N135}" Click="ApplyTextStyleClick" Padding="8,6" Margin="0,0,0,7" IsEnabled="False" />
+        <Button x:Name="EditTextStyleButton" Content="{editor:Localize N134}" Click="EditTextStyleClick" Padding="8,6" Margin="0,0,0,7" IsEnabled="False" />
+        <Button x:Name="UpdateTextStyleButton" Content="{editor:Localize N132}" Click="UpdateTextStyleClick" Padding="8,6" Margin="0,0,0,7" IsEnabled="False" />
+        <Button x:Name="RememberToolStyleButton" Click="RememberToolStyleClick" Padding="8,6" Margin="0,0,0,7" IsEnabled="False" />
+        <Button x:Name="NewTextStyleButton" Content="{editor:Localize N133}" Click="SaveStyleClick" Padding="8,6" />
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Popup>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=SelectionSizeButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="TransformPopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="278">
+    <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+       <TextBlock Text="{editor:Localize N113}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <StackPanel x:Name="ObjectTransformOptions" Visibility="Collapsed">
+       <TextBlock Text="{editor:Localize X093}" Style="{StaticResource SectionLabel}" />
+       <Grid>
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition />
+         <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="ObjectWidthInput" KeyDown="ObjectTransformKeyDown" ToolTip="{editor:Localize X094}" Margin="0,3,4,3" />
+        <TextBox Grid.Column="1" x:Name="ObjectHeightInput" KeyDown="ObjectTransformKeyDown" ToolTip="{editor:Localize X095}" Margin="4,3,0,3" />
+       </Grid>
+       <Grid Margin="0,5,0,3">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition />
+         <ColumnDefinition Width="80" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{editor:Localize X096}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+        <TextBox Grid.Column="1" x:Name="ObjectAngleInput" Text="0" KeyDown="ObjectTransformKeyDown" ToolTip="{editor:Localize X097}" />
+       </Grid>
+       <UniformGrid Columns="2" Margin="0,4,0,8">
+        <Button Content="{editor:Localize X098}" Click="ResizeObjectClick" Padding="5,5" Margin="0,0,4,0" />
+        <Button Content="↻ 90°" Click="RotateObjectClick" Padding="5,5" />
+       </UniformGrid>
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Popup>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=PropertiesButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="LayersPopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="278">
+    <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+       <TextBlock Text="{editor:Localize N110}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <Border x:Name="ObjectsCard" Style="{StaticResource InspectorCard}" Visibility="Collapsed">
+       <StackPanel>
+        <TextBlock Text="{editor:Localize X092}" FontWeight="SemiBold" Margin="0,0,0,9" />
+        <ListBox SelectionMode="Extended" x:Name="ObjectsList" MinHeight="72" MaxHeight="180" SelectionChanged="ObjectSelected" />
+        <UniformGrid Columns="2" Margin="0,8,0,0">
+         <Button Content="{editor:Localize X099}" Click="DuplicateClick" Padding="6,6" Margin="0,0,5,0" />
+         <Button Content="{editor:Localize X100}" Click="DeleteClick" Style="{StaticResource DangerButton}" Padding="6,6" />
+        </UniformGrid>
+        <UniformGrid Columns="2" Margin="0,6,0,0">
+         <Button Content="{editor:Localize X101}" Click="LayerUpClick" Padding="6,6" Margin="0,0,5,0" />
+         <Button Content="{editor:Localize X102}" Click="LayerDownClick" Padding="6,6" />
+        </UniformGrid>
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Popup>
+  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=CanvasSizeButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="CanvasPopup">
+   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,4,0,0" Width="300">
+    <ScrollViewer MaxHeight="570" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
+       <TextBlock Text="{editor:Localize N114}" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Text="{editor:Localize N115}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8" />
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <StackPanel Margin="0,0,4,0"><TextBlock Text="{editor:Localize N116}" Margin="0,6,0,3" /><TextBox Text="1280" Padding="8,5" x:Name="CanvasWidthInput" /></StackPanel>
+       <StackPanel Grid.Column="1" Margin="4,0,0,0"><TextBlock Text="{editor:Localize N117}" Margin="0,6,0,3" /><TextBox Text="720" Padding="8,5" x:Name="CanvasHeightInput" /></StackPanel>
+      </Grid>
+      <TextBlock Text="{editor:Localize N118}" Margin="0,8,0,3" />
+      <ComboBox SelectedIndex="0" Margin="0,0,0,6" x:Name="CanvasAnchorInput">
+       <ComboBoxItem Content="{editor:Localize N119}" />
+       <ComboBoxItem Content="{editor:Localize N120}" />
+      </ComboBox>
+      <editor:ColorChoice x:Name="CanvasColourInput" Caption="{editor:Localize N121}" ColorHex="#FFFFFFFF" Margin="0,8,0,6" />
+      <Button Content="{editor:Localize N123}" Click="CanvasBackgroundClick" Padding="8,4" MinHeight="28" Margin="0,0,0,8" FontSize="11" Tag="#00000000" />
+      <Button Content="{editor:Localize X098}" Click="CanvasApplyClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,0,5,0" FontSize="11" />
+      <Button Content="{editor:Localize N124}" Click="CanvasBoundsClick" Padding="8,4" Height="28" MinHeight="0" Margin="0,12,5,0" FontSize="11" />
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Popup>
+ </Grid>
+</Window>

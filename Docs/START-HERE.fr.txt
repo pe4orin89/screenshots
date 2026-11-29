@@ -1,0 +1,40 @@
+Screenshots {{VERSION}} — Windows x64
+
+1. Décompressez l’intégralité de l’archive.
+2. Si une ancienne version est ouverte, quittez-la depuis la zone de notification.
+3. Lancez Screenshots.exe. Conservez les dossiers runtime et ocr à côté.
+
+L’archive Standalone inclut .NET, Tesseract et les modèles russe, anglais,
+espagnol, français et allemand. Aucune installation supplémentaire ni connexion
+Internet n’est nécessaire. La petite archive sans Standalone nécessite
+.NET Desktop Runtime 10 x64.
+
+Langue : Paramètres / Settings / Настройки -> Langue de l’interface -> Français.
+Enregistrez, quittez depuis la zone de notification puis relancez l’application.
+Paramètres -> Langues OCR permet de choisir les langues indépendamment de
+l’interface. Les cinq modèles sont activés par défaut.
+
+Le + à côté des onglets ou Ctrl+N crée un canevas vide. Ctrl+O ouvre un fichier.
+Ctrl+V colle dans l’onglet actuel ; Ctrl+Maj+V ouvre un nouvel onglet depuis
+le presse-papiers. Ctrl+S enregistre ; Ctrl+Maj+S ouvre Enregistrer sous.
+
+Cliquez pour sélectionner ; faites glisser pour dessiner avec l’outil actif.
+Faites glisser un objet déjà sélectionné pour le déplacer. Recliquez sur
+le bouton de l’outil pour désélectionner et dessiner par-dessus un objet.
+T : saisir du texte ; double-clic : modifier. Entrée ajoute une ligne,
+Ctrl+Entrée termine, Échap annule. Ctrl+Z annule, Ctrl+Y rétablit.
+Ctrl+clic modifie la sélection ; Ctrl+glissement ajoute un groupe.
+Ctrl+molette zoome autour du pointeur ; Espace+glissement déplace la vue.
+
+F1 ouvre l’aide détaillée. Le menu … donne accès aux paramètres et à l’aide.
+Les données vont dans data à côté de l’EXE si ce dossier est accessible,
+sinon dans %LOCALAPPDATA%\Screenshots\data. Un ancien profil Scrrenshot
+existant peut être conservé. Le chemin réel est indiqué dans les paramètres.
+Aucun droit administrateur n’est nécessaire. L’archive ne contient aucune
+capture ni aucun paramètre personnel.
+
+Licences et état de redistribution : THIRD-PARTY-LICENSES.md.
+Le nouvel OCR intègre Tesseract/Leptonica/libpng/zlib sans les anciennes DLL GNU/JBIG.
+Le code original de l’éditeur est sous MIT, Copyright (c) 2026 Pavel Shpagin.
+Voir LICENSE, THIRD-PARTY-TERMS.txt et Screenshots-{{VERSION}}-OCR-Sources.zip.
+Avis : ocr\THIRD-PARTY-NOTICES.md, runtime\LICENSE.txt et ThirdPartyNotices.txt.

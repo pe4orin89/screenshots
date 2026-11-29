@@ -1,0 +1,121 @@
+{
+  "engine": "tesseract 5.5.0",
+  "platform": "win-x64",
+  "languages": [
+    "rus",
+    "eng",
+    "spa",
+    "fra",
+    "deu"
+  ],
+  "buildType": "static-png-only-msvc",
+  "staticComponents": [
+    "Tesseract",
+    "Leptonica",
+    "libpng",
+    "zlib"
+  ],
+  "sourceCompanion": "Screenshots-0.11.1-OCR-Sources.zip",
+  "sourceCompanionSha256": "12f7f72502b3c6fa6926b64fbe789900baa66c6915afc52bfaa74cbbf4389ce7",
+  "language_source": "https://github.com/tesseract-ocr/tessdata_fast",
+  "system_imports": [
+    "KERNEL32.dll"
+  ],
+  "licenseInputs": {
+    "compilerNoticesSha256": "c18053db908528af47ca838e482442ae822d8bf7fef93b9d6e8f043a38d378db"
+  },
+  "files": [
+    {
+      "file": "licenses/Leptonica-BSD-2-Clause.txt",
+      "sha256": "87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806",
+      "bytes": 1521,
+      "imports": []
+    },
+    {
+      "file": "licenses/libpng-AUTHORS.txt",
+      "sha256": "980af1d09d9a1092e35c463776757c90becb07f9879f6549d46e90e22629f4e1",
+      "bytes": 1450,
+      "imports": []
+    },
+    {
+      "file": "licenses/libpng-LICENSE.txt",
+      "sha256": "7317e078e2d3b5d7ba5a6159e650945153262b44b76f6700f8e9edb261c5143e",
+      "bytes": 5345,
+      "imports": []
+    },
+    {
+      "file": "licenses/Microsoft-C-Runtime-NOTICE.txt",
+      "sha256": "14ee61bc9b2d7e3107f32a11ca4ba2f199bd43d0ba6433dc7572181a10ca8730",
+      "bytes": 651,
+      "imports": []
+    },
+    {
+      "file": "licenses/Microsoft-STL-Apache-LLVM.txt",
+      "sha256": "bf7e5854c78d1e75737cf44e3b3f5fc9ace3a2fd522d4c8403b94017b160306e",
+      "bytes": 12830,
+      "imports": []
+    },
+    {
+      "file": "licenses/Tesseract-Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358,
+      "imports": []
+    },
+    {
+      "file": "licenses/Tesseract-AUTHORS.txt",
+      "sha256": "720862b7253993b348fe15f37ed6e0d4feb0fc8df8324284d75975d54dd29923",
+      "bytes": 787,
+      "imports": []
+    },
+    {
+      "file": "licenses/zlib-LICENSE.txt",
+      "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "bytes": 1002,
+      "imports": []
+    },
+    {
+      "file": "tessdata/deu.traineddata",
+      "sha256": "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d",
+      "bytes": 1525436,
+      "imports": []
+    },
+    {
+      "file": "tessdata/eng.traineddata",
+      "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+      "bytes": 4113088,
+      "imports": []
+    },
+    {
+      "file": "tessdata/fra.traineddata",
+      "sha256": "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca",
+      "bytes": 1130365,
+      "imports": []
+    },
+    {
+      "file": "tessdata/rus.traineddata",
+      "sha256": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225",
+      "bytes": 3861738,
+      "imports": []
+    },
+    {
+      "file": "tessdata/spa.traineddata",
+      "sha256": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464",
+      "bytes": 2294433,
+      "imports": []
+    },
+    {
+      "file": "tesseract.exe",
+      "sha256": "03d9709bb3641945a095f248847a075d4c3e5d4d9deb9a4338c84913148902b4",
+      "bytes": 3371520,
+      "imports": [
+        "KERNEL32.dll"
+      ]
+    },
+    {
+      "file": "THIRD-PARTY-NOTICES.md",
+      "sha256": "e2a3aadfeb21e3e254af1a8202fd4b570b775eee24c1412fb8d794bf863c90cc",
+      "bytes": 1082,
+      "imports": []
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+Microsoft Visual C++ Runtime
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+The executable includes the unmodified release static MSVC runtime. It is not licensed under the editor MIT license.
+Microsoft runtime terms: https://aka.ms/VCRedistLicense
+This is the exact license link provided by the installed Microsoft VC 14.51.36231 redistributable.
+Build tool terms: https://visualstudio.microsoft.com/license-terms/
+Microsoft static deployment guidance: https://learn.microsoft.com/cpp/windows/deployment-in-visual-cpp#static-linking
+No compiler, debug runtime, redistributable installer or other Visual Studio tools are shipped.

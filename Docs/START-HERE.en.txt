@@ -1,0 +1,127 @@
+Screenshots {{VERSION}} — Windows x64
+
+1. Extract the entire archive.
+2. If an earlier version is running, exit it from the tray menu.
+3. Run Screenshots.exe.
+
+The Standalone archive includes .NET in runtime and Tesseract OCR in ocr.
+Russian, English, Spanish, French and German models are included. No need to install
+.NET, Tesseract, Windows OCR language packs or Python. OCR works offline.
+Keep the application files and the runtime and ocr folders together.
+The smaller archive without Standalone requires .NET Desktop Runtime 10 x64.
+
+Interface language: Settings / Настройки -> Interface language / Язык интерфейса
+-> Русский / English / Español / Français / Deutsch. Save, exit the application from the tray, and launch it again.
+OCR languages are selected separately in Settings -> OCR languages.
+All five are enabled by default. Existing screenshot text is not translated.
+
+The + button next to the tabs or Ctrl+N opens a white 1280 x 720 sketch canvas.
+Canvas changes the size/background or enables draggable boundary handles
+without scaling the contents. Ctrl+Z undoes a canvas resize.
+T: click and type on the canvas; double-click text to edit. Enter: new line,
+Ctrl+Enter: finish, Esc: cancel. D: draw a rounded process block and type.
+Drag a round block port onto another block to create an attached connection.
+Dropping on empty canvas cancels it. Moving or resizing a block keeps its links.
+Colour, shape, text styles, selection size and layers are in the top row;
+their popups overlay the canvas without shifting the image.
+Ctrl+V pastes an image or object; Ctrl+Shift+V pastes into a separate new tab.
+Ctrl+O opens an image or an editable .shot project.
+Ctrl+S saves; Ctrl+Shift+S saves to a different file.
+
+Data is stored next to the EXE when writable; otherwise it uses
+%LOCALAPPDATA%\Screenshots\data. Settings shows the actual path and a button to
+open it. Administrator access is not required to run the application.
+No personal screenshots or settings are included in the archive.
+
+The application is for Windows x64. It is not a macOS, Linux or Windows x86 build.
+Licenses and redistribution status: THIRD-PARTY-LICENSES.md.
+Third-party notices: runtime\ThirdPartyNotices.txt, ocr\THIRD-PARTY-NOTICES.md.
+
+Color picker: preset swatches, saturation/brightness rectangle, hue strip,
+HEX and opacity. Available for canvas background, annotations and fills.
+The arrow beside the font size opens a slider. One drag is one undo action.
+More (…) -> Always on top pins the editor window itself. The choice is saved.
+Pixelate, blur and magnify include pasted images and text on sketch canvases.
+Select a diagram link, then drag either round endpoint onto another block port;
+dropping on empty canvas cancels the move. Ctrl+Z undoes a reconnection.
+
+Right-click a tab -> Open in separate window. The same document moves with its
+edits, save path and undo history. Closing the extra window returns its tabs to
+the main editor. All open documents are saved together; restarting restores
+them as tabs in the main window.
+
+Image menu (picture icon) or right-click the canvas -> Erase to background /
+Replace text. Select the area and check the preview. Replacement uses local OCR
+and suggests similar installed fonts; you can correct the text and appearance.
+Erasing covers the area with a uniform background colour, including transparency. It is intended
+for flat interface backgrounds, not photos or gradients. Apply is one undo;
+the patch and replacement text remain editable in tabs and .shot projects.
+
+Every colour dialog includes an Eyedropper. Dialogs and selection overlays
+temporarily disappear so you can sample the screenshot underneath. Click picks
+the colour; Esc cancels. The preview shows a magnified pixel and HEX.
+Right-click any palette swatch -> Replace with current colour. Saved swatches
+are shared by all palettes and persist between launches; Restore default colour
+resets only that swatch. Saving a swatch is separate from applying the colour.
+Replace text -> Soften text adds optional blur to the new label only. Adjust
+0.2–4 original-image pixels in the live preview. The text remains editable.
+
+Editor help: More (…) -> Help or F1. Search six sections covering editor shortcuts,
+tools, palette, canvas/tabs, text/prototypes and effect strength. Letter shortcuts
+select tools on the canvas; in text fields they type normally. The help explains
+right-clicking a palette circle to replace its colour.
+Select Pixelate or Blur, or an existing effect -> Strength in the top options row.
+Pixelation block size: 2–200 px. Blur radius: 1–100 px. Use the number or slider;
+changes preview immediately and one slider drag is one undo action. These values
+are saved with the editable object.
+
+Transparent canvas areas show a checkerboard in the editor. It is a display aid
+only and is not included in PNG, clipboard images or .shot projects.
+Use Canvas -> Transparent -> Apply; export as PNG to keep transparency.
+Replace text -> Outline enables a custom colour and width (0.25–12 px), with
+live preview. It works with text softening and remains editable and saved.
+
+Transparent text replacement is supported. The original contents inside the
+selection are removed from the composite instead of showing through the patch.
+Preview and Apply use the same layers; the preview displays a checkerboard.
+Keep the original tab/project for editing; one undo restores the original.
+Text you type while OCR is running is kept when recognition finishes.
+
+Blur and pixelation preserve transparent and semitransparent backgrounds without
+adding white rectangles or retaining the original sharp pixels underneath.
+Existing editable effects in tabs and .shot projects work automatically in this
+version; you do not need to redraw them. PNG and clipboard images preserve alpha.
+Intentional opaque image backgrounds and shape fills remain unchanged.
+
+Styles stores text formatting and separate widths for drawing tools. Select a preset
+and use Save changes to update it from the editor. Save as new… creates a preset;
+Edit style… opens its card with editable settings and a preview. Names must be unique,
+ignoring case and extra spaces. Saving a style does not change existing objects;
+apply it to a selection to update them. New contours start at 2 px, text outlines
+at 1 px and arrows at 6 px. Widths are remembered separately for each tool.
+
+Ctrl+C on the canvas stores the editable selection for this editor and the full
+screenshot in standard image formats for other apps. Ctrl+V here inserts the
+selected objects; Ctrl+Shift+V opens an image of the selection in a new tab.
+Copying selected text within a text field keeps the normal text behaviour.
+
+The style card has Delete style for an existing preset. Deleting it keeps existing
+objects unchanged. The last selected or saved preset is remembered by ID and
+selected at the next launch, if it still exists. New documents and restored tabs
+use it as their drawing defaults without restyling existing objects. Renaming
+keeps the choice; deleting that preset clears it. Apply style reapplies the
+already selected preset to the selection. Ordinary tab switching keeps manual
+settings. Choose or save a style once in this version to start remembering it.
+
+Click to select an object; click empty space to deselect. Drag an already selected
+object to move it. Elsewhere, drag to draw with the active tool, even over
+unselected objects. Drawing starts after about five screen pixels of movement;
+holding time does not matter. The tool stays active. Click its toolbar button
+again to clear selection and draw over an object. Ctrl+click toggles objects;
+Ctrl+drag in empty space adds a group. Text, numbers and eyedropper keep click
+actions. Double-click existing text or a block to edit with any drawing tool.
+
+The new OCR is a static PNG-only Tesseract/Leptonica/libpng/zlib executable.
+The previous GNU/JBIG DLL chain is not included. Original editor code is MIT,
+Copyright (c) 2026 Pavel Shpagin. Third-party terms remain separate.
+OCR sources: Screenshots-{{VERSION}}-OCR-Sources.zip. See LICENSE and THIRD-PARTY-TERMS.txt.

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Screenshots</AssemblyName>
+    <RootNamespace>Screenshots</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Version>0.12.2</Version>
+    <Authors>Pavel Shpagin</Authors>
+    <Copyright>Copyright (c) 2026 Pavel Shpagin</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Локальный редактор снимков экрана</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;artifacts/**;data/**;tools/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\AppIcon.png" />
+    <Resource Include="Assets\AppIcon.ico" />
+    <None Update="ocr\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Resources\*.json" WithCulture="false" />
+  </ItemGroup>
+</Project>

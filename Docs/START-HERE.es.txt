@@ -1,0 +1,121 @@
+Capturas {{VERSION}} — Windows x64
+
+1. Extrae todo el archivo ZIP.
+2. Si hay una versión anterior abierta, sal desde el menú de la bandeja.
+3. Ejecuta Screenshots.exe.
+
+El archivo Standalone incluye .NET en runtime y Tesseract OCR en ocr.
+Incluye modelos de ruso, inglés, español, francés y alemán. No necesitas instalar
+.NET, Tesseract, paquetes de OCR de Windows ni Python. Funciona sin conexión.
+Conserva todos los archivos y las carpetas runtime y ocr junto al ejecutable.
+El archivo pequeño sin Standalone requiere .NET Desktop Runtime 10 x64.
+
+Idioma: Настройки / Settings -> Язык интерфейса / Interface language -> Русский / English / Español / Français / Deutsch.
+Guarda, sal de la aplicación desde la bandeja y vuelve a iniciarla.
+Los idiomas de OCR se eligen por separado en Configuración -> Idiomas de OCR.
+Los cinco están activados de forma predeterminada.
+El texto de las capturas y los nombres de archivos existentes no se traducen.
+
+El botón + junto a las pestañas o Ctrl+N abre un lienzo de 1280 x 720.
+Lienzo permite cambiar el tamaño y el fondo sin escalar el contenido.
+T: haz clic y escribe; doble clic en un texto para editarlo. Intro: nueva línea;
+Ctrl+Intro: terminar; Esc: cancelar. D: dibujar un bloque de proceso redondeado.
+Arrastra un puerto circular de un bloque hasta otro para crear una conexión.
+Los colores, formas, estilos de texto, tamaños y capas están en la fila superior.
+Ctrl+V pega una imagen u objeto; Ctrl+Mayús+V pega en una pestaña nueva.
+Ctrl+O abre imágenes y proyectos editables .shot.
+Ctrl+S guarda; Ctrl+Mayús+S guarda en otro archivo.
+
+Clic derecho en una pestaña -> Abrir en una ventana independiente.
+Se mueve el mismo documento con sus cambios, ruta de guardado e historial de
+deshacer. Al cerrar esa ventana, sus pestañas vuelven al editor principal.
+Al reiniciar, todos los documentos se restauran en el editor principal.
+
+Menú de imagen (icono de foto) o clic derecho en el lienzo -> Borrar hasta el
+fondo / Reemplazar texto. Selecciona el área y revisa la vista previa.
+La sustitución usa OCR local y propone fuentes instaladas similares; puedes
+corregir el texto, la fuente, el tamaño y los colores antes de aplicar.
+El borrado cubre el área con un color de fondo uniforme, también transparente. Está pensado
+para fondos planos de interfaces; no reconstruye fotografías ni degradados.
+Ctrl+Z deshace la operación completa. El parche y el texto siguen siendo
+objetos editables en las pestañas y los proyectos .shot.
+
+Los datos se guardan junto al EXE si es posible; si no, se utiliza
+%LOCALAPPDATA%\Screenshots\data. La ruta aparece en Ajustes. No se necesitan
+permisos de administrador. El ZIP no contiene capturas ni ajustes personales.
+
+Esta versión es para Windows x64. No es para macOS, Linux ni Windows x86.
+Licencias y estado de redistribución: THIRD-PARTY-LICENSES.md.
+Avisos de terceros: runtime\ThirdPartyNotices.txt, ocr\THIRD-PARTY-NOTICES.md.
+
+Cada diálogo de color incluye un Cuentagotas. Los diálogos y la selección se
+ocultan temporalmente para tomar el color de la captura que hay debajo.
+Haz clic para elegir o pulsa Esc para cancelar. La lupa muestra píxeles y HEX.
+Clic derecho en una muestra -> Sustituir por el color actual. Las muestras
+se comparten entre las paletas y se conservan al reiniciar. Restaurar el color
+predeterminado restablece solo esa muestra. Guardar una muestra es independiente
+de aplicar el color al documento.
+Reemplazar texto -> Suavizar el texto añade desenfoque solo a la nueva etiqueta.
+Ajusta de 0,2 a 4 píxeles de la imagen original en la vista previa. El texto
+sigue siendo editable.
+
+Ayuda del editor: Más (…) -> Ayuda o F1. Busca en seis secciones sobre atajos,
+herramientas, paleta, lienzo/pestañas, texto/prototipos e intensidad de efectos.
+Las letras eligen herramientas en el lienzo; en campos escriben texto. La ayuda
+explica cómo cambiar un color con clic derecho en un círculo de la paleta.
+Elige Pixelado o Desenfoque, o un efecto existente -> Intensidad en la fila superior.
+Tamaño de bloque: 2–200 px. Radio de desenfoque: 1–100 px. Usa el número o control;
+el resultado cambia al instante y un arrastre equivale a una acción de deshacer.
+Los valores se guardan con el objeto editable.
+
+Las zonas transparentes muestran cuadros en el editor. Solo son una guía visual
+y no se incluyen en PNG, imágenes del portapapeles ni proyectos .shot.
+Usa Lienzo -> Transparente -> Aplicar; exporta como PNG para conservar transparencia.
+Reemplazar texto -> Contorno activa color y grosor (0,25–12 px) con vista previa.
+Funciona con el suavizado, se guarda y sigue siendo editable.
+
+La sustitución de texto admite fondos transparentes. El contenido original
+dentro de la selección se elimina de la composición y no se ve bajo el parche.
+La vista previa y Aplicar usan las mismas capas; se muestran cuadros de transparencia.
+Conserva la pestaña o proyecto para editar; un deshacer restaura el original.
+El texto que escribas mientras se ejecuta el OCR no se sobrescribe al terminar.
+
+El desenfoque y pixelado conservan los fondos transparentes y semitransparentes
+sin añadir rectángulos blancos ni dejar los píxeles nítidos originales debajo.
+Los efectos editables de pestañas y proyectos .shot funcionan automáticamente
+en esta versión, sin volver a dibujarlos. PNG y portapapeles conservan el alfa.
+Los fondos opacos y rellenos intencionados de las figuras se mantienen.
+
+Estilos guarda el formato del texto y grosores independientes para las herramientas.
+Selecciona un estilo y usa Guardar cambios para actualizarlo desde el editor.
+Guardar como nuevo… crea otro estilo; Editar estilo… abre su ficha con vista previa.
+Los nombres deben ser únicos, sin distinguir mayúsculas ni espacios adicionales.
+Guardar un estilo no cambia los objetos existentes; aplícalo a una selección.
+Los contornos nuevos empiezan en 2 px, el texto en 1 px y las flechas en 6 px.
+Cada herramienta recuerda su grosor por separado.
+
+Ctrl+C en el lienzo guarda la selección editable para este editor y la captura
+completa en formatos de imagen estándar para otras aplicaciones. Ctrl+V aquí
+pega los objetos; Ctrl+Mayús+V abre una imagen de la selección en otra pestaña.
+En un campo de texto, se mantiene la copia habitual del texto seleccionado.
+
+La ficha de un estilo existente incluye Eliminar estilo. Eliminarlo no cambia los
+objetos. El último estilo elegido o guardado se recuerda por su ID y se selecciona
+al iniciar, si todavía existe. Los documentos nuevos y las pestañas restauradas
+usan sus ajustes de dibujo sin cambiar los objetos existentes. Cambiar el nombre
+conserva la selección; eliminar el estilo la borra. Aplicar estilo vuelve a aplicar
+el conjunto ya seleccionado. Cambiar entre pestañas conserva los ajustes manuales.
+Selecciona o guarda un estilo una vez en esta versión para empezar a recordarlo.
+
+Haz clic para seleccionar un objeto; un clic en vacío quita la selección.
+Arrastra un objeto ya seleccionado para moverlo. En otros lugares, arrastra para
+dibujar con la herramienta activa, incluso encima de objetos no seleccionados.
+El dibujo comienza tras unos cinco píxeles de movimiento en pantalla; el tiempo
+de pulsación no importa. La herramienta permanece activa. Pulsa de nuevo su botón
+para quitar la selección y dibujar encima. Ctrl+clic añade o quita objetos;
+Ctrl+arrastrar en vacío añade un grupo. Texto, números y cuentagotas conservan
+sus acciones de clic. El doble clic edita texto o bloques con otra herramienta.
+
+El nuevo OCR integra Tesseract/Leptonica/libpng/zlib sin las antiguas DLL GNU/JBIG.
+El código original del editor usa MIT, Copyright (c) 2026 Pavel Shpagin.
+Consulta LICENSE, THIRD-PARTY-TERMS.txt y Screenshots-{{VERSION}}-OCR-Sources.zip.

@@ -1,0 +1,35 @@
+# Local builds and user data
+/artifacts/
+/bin/
+/obj/
+/dist/
+/data/
+**/bin/
+**/obj/
+*.pdb
+*.lnk
+*.log
+*.user
+*.suo
+.vs/
+.idea/
+__pycache__/
+*.pyc
+
+# Private working notes and local publishing drafts
+/PLAN.md
+/WORKLOG.md
+/Docs/PUBLIC-RELEASE.md
+/Docs/GITHUB-PUBLISH.md
+/Docs/README-GITHUB.md
+/Docs/RELEASE-0.12.2.md
+/Docs/DETACHED-TABS.md
+/Docs/PROTOTYPE-TEXT.md
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+

@@ -1,0 +1,29 @@
+Screenshots — third-party component terms
+
+Original editor code: Copyright (c) 2026 Pavel Shpagin, MIT License (LICENSE).
+The MIT grant applies to the original Screenshots code. It does not relicense
+third-party OCR, model, compiler-runtime or .NET components.
+
+Third-party components are provided under their own applicable licenses and
+notices. Use and redistribution of a third-party component is subject to those
+terms, which govern that component in preference to the editor MIT license.
+Retain its license, copyright, attribution, and warranty notices when required.
+Do not apply the MIT license to vendor code or remove its restrictions/notices.
+
+Open OCR licenses and vendor references: ocr/licenses/
+Exact inventory and license mapping: THIRD-PARTY-LICENSES.md
+OCR input sources/build recipe: Screenshots-0.11.1-OCR-Sources.zip
+
+Microsoft .NET binaries: runtime/LICENSE.txt and runtime/ThirdPartyNotices.txt
+in the Standalone archive. These Microsoft terms apply separately. Using or
+redistributing the bundled Microsoft components requires compliance with them.
+If you do not accept their applicable terms, do not use those components.
+Microsoft .NET: https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
+Microsoft C++ runtime: https://aka.ms/VCRedistLicense
+
+No Microsoft compiler, SDK, debug runtime, or VC redistributable installer is
+part of this distribution. The Windows operating system is obtained separately.
+Microsoft does not sponsor or endorse Screenshots.
+
+The editor is free of charge. Voluntary donations do not purchase a software
+license or remove any third-party conditions. No donation is required to use it.

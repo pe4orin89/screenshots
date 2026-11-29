@@ -1,0 +1,82 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Screenshots.Controls;
+using Screenshots.Services;
+using Screenshots.Views;
+
+namespace Screenshots.Diagnostics;
+
+public static class InteractionChecks
+{
+    private static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+    public static void Run(string root, Action<string, Action> check)
+    {
+        check("Resize dialog keeps Apply and Cancel visible in a short window and with larger text", () =>
+        {
+            var dialog = new ResizeDialog(1843, 1117);
+            try
+            {
+                var content = (FrameworkElement)dialog.Content;
+                foreach (var (width, height, font) in new[] { (480, 405, 13), (400, 230, 13), (480, 290, 19) })
+                {
+                    dialog.FontSize = font; Layout(content, width, height);
+                    var apply = Find<Button>(content, b => b.Name == "ResizeApplyButton")!;
+                    var cancel = Find<Button>(content, b => b.Name == "ResizeCancelButton")!;
+                    Require(apply != null && cancel != null && apply.IsDefault && cancel.IsCancel, "Dialog completion or cancellation buttons missing");
+                    foreach (var button in new[] { apply!, cancel! })
+                    {
+                        var bounds = button.TransformToAncestor(content).TransformBounds(new Rect(button.RenderSize));
+                        Require(button.ActualHeight >= 28 && bounds.Bottom <= height && bounds.Right <= width && bounds.Top >= 0, "Resize footer clipped: " + bounds);
+                    }
+                    if (height == 405) SaveVisual(content, width, height, Path.Combine(root, "resize-dialog-preview.png"));
+                }
+            }
+            finally { dialog.Close(); }
+        });
+        check("Mouse zoom preserves the image point under the cursor across fit, edges and large scales", () =>
+        {
+            var surface = new DrawingSurface(); surface.SetDocument(SelfTest.MakeSample(1600, 1000));
+            var frame = new Border { BorderThickness = new Thickness(1), Child = surface };
+            var stage = new Canvas { Width = 1, Height = 1 }; stage.Children.Add(frame);
+            var viewer = new ScrollViewer { Content = stage, CanContentScroll = false };
+            var host = new Grid(); host.Children.Add(viewer);
+            var window = new Window { Content = host };
+            try
+            {
+                Layout(host, 720, 500); var controller = new ZoomViewportController(viewer, stage, frame, surface);
+                foreach (var (initial, zoom, x, y, vx, vy) in new[] { (0.25, 0.6, 120.0, 80.0, 32.0, 48.0), (0.6, 1.5, 150.0, 170.0, 650.0, 430.0), (1.5, 0.15, 780.0, 420.0, 90.0, 415.0), (0.15, 4.0, 1580.0, 980.0, 625.0, 45.0), (4.0, 1.0, 30.0, 30.0, 400.0, 300.0) })
+                {
+                    var point = new Point(x, y);
+                    controller.ZoomTo(initial, point, new Point(vx, vy));
+                    Point pointer = surface.TranslatePoint(point, controller.Viewport);
+                    controller.ZoomTo(zoom, point, pointer);
+                    Point after = surface.TranslatePoint(point, controller.Viewport);
+                    Require((after - pointer).Length < 0.75, $"Cursor anchor moved: {initial}→{zoom}: {pointer}→{after}; offset={viewer.HorizontalOffset},{viewer.VerticalOffset}");
+                    Require(double.IsFinite(controller.Center.X) && double.IsFinite(controller.Center.Y), "Invalid viewport centre");
+                }
+                var offCentre = new Point(1370, 850); controller.ZoomTo(2, offCentre);
+                Require((controller.Center - offCentre).Length < 0.75, "Per-tab viewport centre was not restored");
+            }
+            finally { window.Close(); }
+        });
+
+
+    }
+    private static void Layout(FrameworkElement element, double width, double height)
+    { element.Measure(new Size(width, height)); element.Arrange(new Rect(0, 0, width, height)); element.UpdateLayout(); }
+    private static T? Find<T>(DependencyObject parent, Func<T, bool> match) where T : DependencyObject
+    {
+        if (parent is T value && match(value)) return value;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        { var result = Find(VisualTreeHelper.GetChild(parent, i), match); if (result != null) return result; }
+        return null;
+    }
+    private static void SaveVisual(Visual visual, int width, int height, string path)
+    { var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual); bitmap.Freeze(); Storage.SaveImage(bitmap, path); }
+}
