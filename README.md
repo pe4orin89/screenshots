@@ -21,6 +21,40 @@ An offline screenshot editor for Windows. Capture your screen, add annotations, 
 
 [Graphite theme](Docs/images/editor-graphite-en.png) · [Light-grey theme](Docs/images/editor-light-en.png)
 
+## Tool gallery
+
+These examples show the Windows editor. The [Apple Silicon macOS preview](https://github.com/pe4orin89/screenshots/blob/macos-arm64-preview/Mac/README.md) is developed separately and currently has a smaller feature set.
+
+### Annotate a screenshot
+
+Point out details with editable arrows, shapes, highlights and numbered steps. Move or restyle each object after drawing it.
+
+![Windows editor showing curved arrows, shapes, highlights and numbered steps](Docs/images/tools-annotations-en.png)
+
+### Hide details
+
+Apply pixelation or blur to a selected area and adjust the effect strength. The example uses sample data.
+
+![Windows editor showing pixelation and blur applied to sample details](Docs/images/tools-redaction-en.png)
+
+### Sketch a process
+
+Create rounded blocks with editable text and connect them with arrows. Attached connectors follow when you move a block.
+
+![Windows editor in the light-grey theme showing connected process blocks](Docs/images/tools-diagrams-en.png)
+
+### Format text
+
+Choose fonts, sizes, colours, outlines and backgrounds. Double-click a text object to edit it again, or save its appearance as a reusable style.
+
+![Windows editor in the graphite theme showing editable text with different fonts, outlines and backgrounds](Docs/images/tools-text-en.png)
+
+### Start with a blank canvas
+
+Sketch notes with text, shapes and freehand drawing, then expand the canvas as needed. The checkerboard indicates transparent areas and is not exported.
+
+![Windows editor showing notes and drawings on a transparent canvas](Docs/images/tools-canvas-en.png)
+
 ## Get started
 
 1. Open [Releases](https://github.com/pe4orin89/screenshots/releases/latest) and download `Screenshots-0.12.3-Standalone-win-x64.zip` from **Assets**.
