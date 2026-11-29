@@ -3,7 +3,7 @@ namespace Screenshots.Mac;
 internal sealed class EditorPalette
 {
     private readonly Dictionary<string, IBrush> brushes = new();
-    internal bool Light { get; }
+    internal bool Light { get; private set; }
     internal EditorPalette(string theme)
     {
         Light = theme == "Light";
@@ -17,4 +17,10 @@ internal sealed class EditorPalette
         for (int i = 0; i < keys.Length; i++) brushes[keys[i]] = new SolidColorBrush(Color.Parse(values[i]));
     }
     internal IBrush this[string key] => brushes[key.EndsWith("Brush") ? key : key + "Brush"];
+    internal void UpdateFrom(EditorPalette next)
+    {
+        Light = next.Light;
+        foreach (var (key, brush) in brushes)
+            ((SolidColorBrush)brush).Color = ((SolidColorBrush)next.brushes[key]).Color;
+    }
 }

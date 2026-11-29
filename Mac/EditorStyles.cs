@@ -4,6 +4,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -17,8 +18,11 @@ internal static class EditorStyles
     internal static void Apply(string theme)
     {
         var app = Application.Current!;
-        Current = new EditorPalette(theme);
-        if (installed != null) app.Styles.Remove(installed);
+        // Keep the templates and brush identities stable when the theme changes.
+        // Replacing the button styles can leave a control-valued Content on the
+        // old presenter while the new template tries to parent the same icon.
+        Current.UpdateFrom(new EditorPalette(theme));
+        if (installed != null) return;
         var p = Current;
         installed = new Styles();
         void Add(Style style) => installed!.Add(style);
@@ -30,15 +34,15 @@ internal static class EditorStyles
         {
             var content = new ContentPresenter { Name = "PART_ContentPresenter", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             scope.Register(content.Name, content);
-            content.Bind(ContentPresenter.ContentProperty, button.GetObservable(ContentControl.ContentProperty));
-            content.Bind(ContentPresenter.ContentTemplateProperty, button.GetObservable(ContentControl.ContentTemplateProperty));
-            content.Bind(TextElement.ForegroundProperty, button.GetObservable(TemplatedControl.ForegroundProperty));
+            content.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty));
+            content.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty));
+            content.Bind(TextElement.ForegroundProperty, new TemplateBinding(TemplatedControl.ForegroundProperty));
             var border = new Border { Child = content };
-            border.Bind(Border.BackgroundProperty, button.GetObservable(TemplatedControl.BackgroundProperty));
-            border.Bind(Border.BorderBrushProperty, button.GetObservable(TemplatedControl.BorderBrushProperty));
-            border.Bind(Border.BorderThicknessProperty, button.GetObservable(TemplatedControl.BorderThicknessProperty));
-            border.Bind(Border.CornerRadiusProperty, button.GetObservable(TemplatedControl.CornerRadiusProperty));
-            border.Bind(Border.PaddingProperty, button.GetObservable(TemplatedControl.PaddingProperty));
+            border.Bind(Border.BackgroundProperty, new TemplateBinding(TemplatedControl.BackgroundProperty));
+            border.Bind(Border.BorderBrushProperty, new TemplateBinding(TemplatedControl.BorderBrushProperty));
+            border.Bind(Border.BorderThicknessProperty, new TemplateBinding(TemplatedControl.BorderThicknessProperty));
+            border.Bind(Border.CornerRadiusProperty, new TemplateBinding(TemplatedControl.CornerRadiusProperty));
+            border.Bind(Border.PaddingProperty, new TemplateBinding(TemplatedControl.PaddingProperty));
             return border;
         });
         Add(new Style(x => x.OfType<Button>()) { Setters = {
