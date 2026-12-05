@@ -1,0 +1,446 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Media;
+using SkiaSharp;
+using Avalonia.VisualTree;
+using Screenshots.Mac.Core;
+using static Screenshots.Mac.Dialogs;
+
+namespace Screenshots.Mac;
+
+public sealed partial class MainWindow
+{
+    internal async Task CheckDialogLayouts(string report)
+    {
+        var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+        string originalTheme = preferences.Theme;
+        var original = Active.Objects.First(mark => mark.Tool == Tool.Text);
+        var style = preferences.CaptureStyle("Visual check", original);
+        style.Tools[Tool.Text].Fill = "#FFF5D69F";
+        try
+        {
+            foreach (var (theme, suffix) in new[] { ("Blue", "blue"), ("Graphite", "graphite"), ("Light", "light") })
+            {
+                preferences.Theme = theme;
+                ApplyTheme();
+                await Task.Delay(400);
+                var expectedBackground = ((ISolidColorBrush)Palette["PropertiesSurface"]).Color;
+
+                async Task Capture(Task opened, string title, string name)
+                {
+                    Window? dialog = null;
+                    for (int attempt = 0; attempt < 16 && dialog == null; attempt++)
+                    {
+                        await Task.Delay(100);
+                        if (opened.IsFaulted) await opened;
+                        dialog = desktop.Windows.FirstOrDefault(window => window.IsVisible && window.Title == Words.T(title));
+                    }
+                    if (dialog == null) throw new InvalidOperationException($"Dialog {title} did not open in {theme}.");
+                    await Task.Delay(180);
+                    dialog.UpdateLayout();
+                    var actions = dialog.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+                        button.IsVisible && (button.Classes.Contains("primary") || button.IsCancel));
+                    if (dialog.ClientSize.Height > dialog.MaxHeight + 1 || actions == null)
+                        throw new InvalidOperationException($"Dialog {title} does not fit or has no visible footer in {theme}.");
+                    var buttonLocation = actions.TranslatePoint(default, dialog);
+                    if (buttonLocation == null || buttonLocation.Value.Y + actions.Bounds.Height > dialog.ClientSize.Height + 1)
+                        throw new InvalidOperationException($"Dialog {title} clips its actions in {theme}.");
+                    string path = $"{report}-{name}-{suffix}.png";
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        using var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(dialog.ClientSize.Width), (int)Math.Ceiling(dialog.ClientSize.Height)), new Vector(96, 96));
+                        bitmap.Render(dialog);
+                        bitmap.Save(path);
+                        using var rendered = SKBitmap.Decode(path);
+                        var pixel = rendered.GetPixel(4, 4);
+                        if (pixel.Red == expectedBackground.R && pixel.Green == expectedBackground.G && pixel.Blue == expectedBackground.B) break;
+                        if (attempt == 4)
+                            throw new InvalidOperationException($"Dialog {title} did not render the {theme} background. Got {pixel}, expected {expectedBackground}.");
+                        dialog.InvalidateVisual();
+                        await Task.Delay(180);
+                    }
+                    if (name == "settings" && theme == "Blue")
+                    {
+                        var sections = dialog.GetVisualDescendants().OfType<TabControl>().Single();
+                        sections.SelectedIndex = 1;
+                        await Task.Delay(240);
+                        dialog.UpdateLayout();
+                        if (dialog.GetVisualDescendants().OfType<TextBox>().Count(field => field.IsReadOnly && field.IsVisible) != 3)
+                            throw new InvalidOperationException("Capture settings lost a shortcut recorder.");
+                        CaptureUi(dialog, $"{report}-settings-capture.png");
+                        sections.SelectedIndex = 2;
+                        await Task.Delay(240);
+                        dialog.UpdateLayout();
+                        if (!dialog.GetVisualDescendants().OfType<ComboBox>().Any(field => field.IsVisible && field.SelectedIndex >= 0))
+                            throw new InvalidOperationException("Recognition settings lost the OCR language menu.");
+                        CaptureUi(dialog, $"{report}-settings-ocr.png");
+                    }
+                    if (name == "style") await CheckStyleCardFields(dialog, report, suffix);
+                    dialog.Close();
+                    await opened;
+                }
+
+                await Capture(Settings(), "Settings", "settings");
+                await Capture(EditReplacement(Active, original.Clone(), original: original), "Replace text", "replace");
+                await Capture(CanvasSettings(), "Canvas", "canvas");
+                await Capture(Colour(this, "#FF537BBA"), "Colour", "colour");
+                await Capture(EditStyle(style, true), "Style card", "style");
+            }
+        }
+        finally
+        {
+            preferences.Theme = originalTheme;
+            ApplyTheme();
+        }
+        Console.WriteLine("PASS modal layout and visible actions for settings, text replacement, canvas, palette and styles in all three themes.");
+    }
+
+    private static async Task CheckStyleCardFields(Window dialog, string report, string theme)
+    {
+        var picker = dialog.GetVisualDescendants().OfType<ComboBox>().Single();
+        var preview = dialog.GetVisualDescendants().OfType<Image>().Single();
+        byte[] Sample()
+        {
+            using var stream = new MemoryStream();
+            ((Bitmap)preview.Source!).Save(stream);
+            return stream.ToArray();
+        }
+        async Task VerifySlider(Slider slider, params double[] values)
+        {
+            byte[] previousSample = Sample();
+            foreach (double value in values)
+            {
+                slider.Value = value;
+                await Task.Delay(55);
+                byte[] next = Sample();
+                if (Math.Abs(slider.Value - value) > .001 || previousSample.SequenceEqual(next))
+                    throw new InvalidOperationException($"The {AutomationProperties.GetName(slider)} sample did not change at {value}.");
+                previousSample = next;
+            }
+        }
+        var name = dialog.GetVisualDescendants().OfType<TextBox>().Single(input =>
+            AutomationProperties.GetName(input) == Words.T("Style name"));
+        if (name.TextAlignment != TextAlignment.Center)
+            throw new InvalidOperationException("The style name does not align to the centre of its field.");
+
+        var noBackground = dialog.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("No background")));
+        byte[] filled = Sample();
+        noBackground.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        if (!noBackground.Classes.Contains("selected") || filled.SequenceEqual(Sample()))
+            throw new InvalidOperationException("The style card did not clear the sample text background.");
+
+        byte[] previewBefore = Sample();
+        var fontSlider = dialog.GetVisualDescendants().OfType<Slider>().Single(slider =>
+            AutomationProperties.GetName(slider) == Words.T("Font size"));
+        fontSlider.Value = 41;
+        await Task.Delay(70);
+        if (previewBefore.SequenceEqual(Sample()))
+            throw new InvalidOperationException("The style card slider did not update its sample.");
+
+        using var overview = theme == "blue" ? SKSurface.Create(new SKImageInfo(728, 7 * 130)) : null;
+        using var face = SKTypeface.FromFamilyName("Helvetica", SKFontStyle.Bold);
+        using var label = new SKPaint { Typeface = face, TextSize = 14, Color = new SKColor(34, 54, 77), IsAntialias = true };
+        overview?.Canvas.Clear(new SKColor(226, 233, 243));
+        byte[]? previous = null;
+        double? sliderLeft = null, valueLeft = null;
+        for (int i = 0; i < Appearance.Tools.Length; i++)
+        {
+            var tool = Appearance.Tools[i];
+            picker.SelectedIndex = i;
+            dialog.UpdateLayout();
+            byte[] sample = Sample();
+            if (sample.SequenceEqual(previous ?? []) || noBackground.IsEffectivelyVisible != (tool == Tool.Text))
+                throw new InvalidOperationException($"The style card did not refresh its controls and preview for {tool}.");
+            previous = sample;
+            using var pixels = SKBitmap.Decode(sample);
+            if (tool == Tool.Ellipse)
+            {
+                var backdrop = pixels.GetPixel(0, 0);
+                var rows = Enumerable.Range(0, pixels.Height).Where(y => pixels.GetPixel(pixels.Width / 2, y) != backdrop).ToArray();
+                var columns = Enumerable.Range(0, pixels.Width).Where(x => pixels.GetPixel(x, pixels.Height / 2) != backdrop).ToArray();
+                if (rows.Length == 0 || columns.Length == 0 || rows[0] == 0 || rows[^1] == pixels.Height - 1 ||
+                    (columns[^1] - columns[0]) / (double)(rows[^1] - rows[0]) is < 1.3 or > 2.4)
+                    throw new InvalidOperationException("The ellipse sample is clipped or has incorrect proportions.");
+            }
+            if (overview != null)
+            {
+                int x = 12 + i % 2 * 358, y = 10 + i / 2 * 130;
+                overview.Canvas.DrawText(Words.T(ToolName(tool)), x, y + 14, label);
+                overview.Canvas.DrawBitmap(pixels, new SKRect(x, y + 22, x + 346, y + 118));
+            }
+            var sliders = dialog.GetVisualDescendants().OfType<Slider>().Where(slider => slider.IsEffectivelyVisible).ToArray();
+            foreach (var slider in sliders)
+            {
+                var input = ((Grid)slider.Parent!).Children.OfType<TextBox>().Single();
+                var track = slider.TranslatePoint(default, dialog)!.Value;
+                var value = input.TranslatePoint(default, dialog)!.Value;
+                sliderLeft ??= track.X;
+                valueLeft ??= value.X;
+                if (Math.Abs(track.X - sliderLeft.Value) > 1 || Math.Abs(value.X - valueLeft.Value) > 1 ||
+                    track.X + slider.Bounds.Width > value.X || input.Bounds.Right <= input.Bounds.Left ||
+                    value.X + input.Bounds.Width > dialog.ClientSize.Width)
+                    throw new InvalidOperationException($"Style fields for {tool} do not align in {theme}.");
+            }
+            if (tool == Tool.ProcessConnector && theme == "blue")
+            {
+                var thickness = sliders.Single();
+                double original = thickness.Value;
+                thickness.Value = 25;
+                await Task.Delay(60);
+                byte[] thicker = Sample();
+                thickness.Value = thickness.Maximum;
+                await Task.Delay(60);
+                if (sample.SequenceEqual(thicker) || thicker.SequenceEqual(Sample()))
+                    throw new InvalidOperationException("The connector's preview stopped growing before the end of its thickness slider.");
+                thickness.Value = original;
+                await Task.Delay(60);
+            }
+            if (theme == "blue" && tool is Tool.Text or Tool.ProcessBlock or Tool.Step)
+            {
+                await Task.Delay(55);
+                double original = fontSlider.Value;
+                await VerifySlider(fontSlider, 76, 108, 120);
+                var field = ((Grid)fontSlider.Parent!).Children.OfType<TextBox>().Single();
+                byte[] previousSize = Sample();
+                foreach (string size in new[] { "260", "600" })
+                {
+                    field.Text = size;
+                    await Task.Delay(55);
+                    byte[] next = Sample();
+                    if (fontSlider.Value != int.Parse(size) || previousSize.SequenceEqual(next))
+                        throw new InvalidOperationException($"The {tool} preview stopped growing at size {size}.");
+                    previousSize = next;
+                }
+                if (tool == Tool.ProcessBlock) CaptureUi(dialog, $"{report}-style-large-process-text.png");
+                fontSlider.Value = original;
+                await Task.Delay(55);
+            }
+            if (theme == "blue" && tool == Tool.Arrow)
+            {
+                var thickness = sliders.Single(slider => AutomationProperties.GetName(slider) == Words.T("Thickness"));
+                var roundness = sliders.Single(slider => AutomationProperties.GetName(slider) == Words.T("Roundness"));
+                var bend = sliders.Single(slider => AutomationProperties.GetName(slider) == Words.T("Bend"));
+                double originalWidth = thickness.Value, originalRoundness = roundness.Value, originalBend = bend.Value;
+                await VerifySlider(thickness, 25, 55, 80);
+                await VerifySlider(roundness, 25, 70, 100);
+                await VerifySlider(bend, -.55, -1, 1);
+                CaptureUi(dialog, $"{report}-style-arrow-bend.png");
+                thickness.Value = originalWidth;
+                roundness.Value = originalRoundness;
+                bend.Value = originalBend;
+                await Task.Delay(55);
+            }
+            if (theme == "blue" && tool is Tool.ProcessBlock or Tool.Arrow or Tool.Pixelate)
+            {
+                await Task.Delay(70);
+                CaptureUi(dialog, $"{report}-style-{tool.ToString().ToLowerInvariant()}.png");
+            }
+        }
+        if (overview != null)
+        {
+            using var image = overview.Snapshot();
+            using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+            using var output = File.Create($"{report}-style-samples.png");
+            png.SaveTo(output);
+        }
+        picker.SelectedIndex = Array.IndexOf(Appearance.Tools, Tool.Text);
+        await Task.Delay(70);
+        if (fontSlider.Value != 41)
+            throw new InvalidOperationException("Changing style tools discarded the previous tool's font size.");
+    }
+
+    internal async Task CheckCompactToolbar(string report)
+    {
+        double previousWidth = Width;
+        string previousTheme = preferences.Theme;
+        Rect OnWindow(Control control) => new(control.TranslatePoint(default, this)!.Value, control.Bounds.Size);
+
+        void CheckRow(Control container, int minimum)
+        {
+            var row = OnWindow(container);
+            var buttons = container.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible)
+                .Select(OnWindow).OrderBy(bounds => bounds.Left).ToArray();
+            if (buttons.Length < minimum || buttons[0].Left < 0 || buttons[^1].Right > ClientSize.Width ||
+                buttons.Any(bounds => Math.Abs(bounds.Center.Y - row.Center.Y) > 1) ||
+                buttons.Zip(buttons.Skip(1)).Any(pair => pair.First.Right > pair.Second.Left + .5))
+                throw new InvalidOperationException($"Toolbar buttons do not fit in one row at width {ClientSize.Width}.");
+        }
+
+        void CheckPlacement(bool fitted)
+        {
+            var island = OnWindow(toolIsland);
+            var canvas = OnWindow(viewport);
+            if (island.Top < canvas.Top || island.Bottom > canvas.Top + 52 ||
+                Math.Abs(island.Center.X - canvas.Center.X) > 1)
+                throw new InvalidOperationException("The tool island is not centred at the top of the canvas viewport.");
+            if (fitted && OnWindow(canvasFrame).Top < island.Bottom + 4)
+                throw new InvalidOperationException("The tool island overlaps the fitted image.");
+            if (!tools.Children.Contains(imageAction) ||
+                tools.Children.OfType<Button>().Count(button => button.IsEffectivelyVisible) != PrimaryTools.Length + 2)
+                throw new InvalidOperationException("The island lost a primary tool or its Image button.");
+            CheckRow(toolIslandRow, PrimaryTools.Length + 3);
+            CheckRow(documentToolbar, 7);
+        }
+        try
+        {
+            foreach (string theme in new[] { "Blue", "Graphite", "Light" })
+            {
+                string suffix = theme.ToLowerInvariant();
+                preferences.Theme = theme;
+                ApplyTheme();
+                ChooseTool(Tool.ProcessBlock);
+                Width = 1320;
+                await Task.Delay(150);
+                Fit();
+                UpdateLayout();
+                CheckPlacement(fitted: true);
+                CaptureUi(this, $"{report}-island-{suffix}.png");
+
+                Width = MinWidth;
+                await Task.Delay(150);
+                Fit();
+                UpdateLayout();
+                CheckPlacement(fitted: true);
+                if (!toolOptionsAction.IsEffectivelyVisible || properties.IsEffectivelyVisible)
+                    throw new InvalidOperationException("The window at minimum width must show one button for tool options.");
+                CaptureUi(this, $"{report}-island-compact-{suffix}.png");
+                if (theme == "Blue") CaptureUi(this, $"{report}-toolbar-compact.png");
+
+                var fullViewport = OnWindow(viewport);
+                double fittedZoom = scene.Zoom;
+                toolIslandRow.IsVisible = false;
+                UpdateLayout();
+                Fit();
+                if (OnWindow(viewport) != fullViewport || scene.Zoom != fittedZoom)
+                    throw new InvalidOperationException("The island changes the available canvas space or Fit scale.");
+                toolIslandRow.IsVisible = true;
+                UpdateLayout();
+
+                var beforeZoom = OnWindow(toolIsland);
+                ZoomAt(2 / scene.Zoom, new Point(scene.Width / 2, scene.Height / 2));
+                UpdateLayout();
+                viewport.Offset = new Vector(viewport.Offset.X, 0);
+                UpdateLayout();
+                if (OnWindow(scene).Top < beforeZoom.Bottom + 4)
+                    throw new InvalidOperationException("The top edge cannot be reached below the floating tools at 200%.");
+                if (theme == "Blue") CaptureUi(this, $"{report}-island-zoomed.png");
+                viewport.Offset = new Vector(viewport.Offset.X, viewport.Extent.Height - viewport.Viewport.Height);
+                UpdateLayout();
+                CheckPlacement(fitted: false);
+                if (OnWindow(toolIsland) != beforeZoom || OnWindow(scene).Bottom > fullViewport.Bottom + 1)
+                    throw new InvalidOperationException("Scrolling shifted the island or left the bottom edge unreachable.");
+            }
+
+            double viewportHeight = viewport.Bounds.Height;
+            ToggleFocus();
+            UpdateLayout();
+            if (toolIslandRow.IsEffectivelyVisible || viewport.Bounds.Height <= viewportHeight)
+                throw new InvalidOperationException("Focus mode must hide the island and expand the viewport to the window.");
+            ToggleFocus();
+            UpdateLayout();
+
+            var original = Active;
+            int tabCount = documents.Count;
+            void CheckNewTab()
+            {
+                var added = Active;
+                string prefix = Words.T("Canvas") + " ";
+                if (added == original || documents.Count != tabCount + 1 ||
+                    !added.Title.StartsWith(prefix, StringComparison.Ordinal) ||
+                    !TimeOnly.TryParseExact(added.Title[prefix.Length..], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                    throw new InvalidOperationException("The new canvas tab title must display hours and minutes.");
+                CloseTab(added);
+            }
+            tabs.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            CheckNewTab();
+
+            imageAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            var imageMenu = imageAction.ContextMenu;
+            if (imageMenu == null || !imageMenu.IsOpen || imageMenu.Placement != PlacementMode.BottomEdgeAlignedRight ||
+                !imageMenu.Items.OfType<MenuItem>().Any(item =>
+                Equals(item.Header, Words.T("Canvas"))))
+                throw new InvalidOperationException("The Image button did not open its canvas commands below the island.");
+            await Task.Delay(90);
+            if (imageMenu.PointToScreen(default).Y < imageAction.PointToScreen(new Point(0, imageAction.Bounds.Height)).Y - 2)
+                throw new InvalidOperationException("The Image menu appeared above its button.");
+            CaptureUi(imageMenu, $"{report}-image-menu.png");
+            imageMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Words.T("New canvas")))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            imageMenu.Close();
+            CheckNewTab();
+
+            var moreIcon = extraTools.Content;
+            ChooseTool(Tool.Ellipse);
+            foreach (var (theme, nextTool) in new[] { ("Blue", Tool.Pen), ("Graphite", Tool.Blur), ("Light", Tool.Magnify) })
+            {
+                preferences.Theme = theme;
+                ApplyTheme();
+                extraTools.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                var overflow = extraTools.ContextMenu!;
+                var tools = overflow.Items.OfType<MenuItem>().ToArray();
+                if (!overflow.IsOpen || tools.Length != AdditionalTools.Length)
+                    throw new InvalidOperationException("The island menu did not reopen with all secondary tools.");
+                var active = tools.Single(item => item.Classes.Contains("active-tool"));
+                if (!Equals(active.Header, Words.T(ToolName(scene.Tool))))
+                    throw new InvalidOperationException("The menu highlighted the wrong tool.");
+                await Task.Delay(90);
+                overflow.UpdateLayout();
+                string path = $"{report}-active-tool-{theme.ToLowerInvariant()}.png";
+                CaptureUi(overflow, path);
+                var point = active.TranslatePoint(new Point(active.Bounds.Width - 10, active.Bounds.Height / 2), overflow)!.Value;
+                using (var menuImage = SKBitmap.Decode(path))
+                {
+                    var background = menuImage.GetPixel((int)point.X, (int)point.Y);
+                    var selected = ((ISolidColorBrush)Palette["Selected"]).Color;
+                    if (background.Red != selected.R || background.Green != selected.G || background.Blue != selected.B)
+                        throw new InvalidOperationException($"The active row was not painted with the {theme} selection colour.");
+                }
+                tools.Single(item => Equals(item.Header, Words.T(ToolName(nextTool))))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                overflow.Close();
+                if (scene.Tool != nextTool || !extraTools.Classes.Contains("selected") || !ReferenceEquals(extraTools.Content, moreIcon))
+                    throw new InvalidOperationException("The selected tool must preserve the three-dot menu button.");
+            }
+
+            ChooseTool(Tool.ProcessBlock);
+            toolOptionsAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            var options = toolOptionsAction.ContextMenu!;
+            var entries = options.Items.OfType<MenuItem>().Select(item => item.Header).ToArray();
+            if (!options.IsOpen || new[] { "Colour", "Shape", "Text options" }.Any(label => !entries.Contains(Words.T(label))))
+                throw new InvalidOperationException("The compact options menu lost a tool command.");
+            options.Close();
+            var flyout = ShowTextOptions(toolOptionsAction);
+            await Task.Delay(200);
+            if (flyout.Content is not Control panel || !panel.GetVisualDescendants().OfType<AutoCompleteBox>().Any(field => field.IsVisible))
+                throw new InvalidOperationException("Text formatting popover does not show the font field.");
+            var presenter = panel.GetVisualAncestors().OfType<FlyoutPresenter>().First();
+            CaptureUi(presenter, $"{report}-text-options.png");
+            flyout.Hide();
+        }
+        finally
+        {
+            preferences.Theme = previousTheme;
+            ApplyTheme();
+            ChooseTool(Tool.Select);
+            Width = previousWidth;
+            UpdateLayout();
+            Fit();
+        }
+        Console.WriteLine("PASS floating island layout, repeated tool switching through the three-dot menu, canvas viewport and tab titles.");
+    }
+
+    private static void CaptureUi(Control control, string path)
+    {
+        var size = new PixelSize((int)Math.Ceiling(control.Bounds.Width), (int)Math.Ceiling(control.Bounds.Height));
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        bitmap.Render(control);
+        bitmap.Save(path);
+    }
+
+}

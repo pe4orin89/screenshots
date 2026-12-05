@@ -19,7 +19,7 @@ internal static class Native
     [DllImport(Library)] private static extern int ss_clipboard_read(out IntPtr data, out int length);
     [DllImport(Library)] private static extern IntPtr ss_clipboard_object();
     [DllImport(Library)] internal static extern void ss_clipboard_text([MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-    [DllImport(Library)] internal static extern int ss_hotkeys_start(Shortcut callback);
+    [DllImport(Library)] internal static extern int ss_hotkeys_start(Shortcut callback, byte[] letters, byte[] modifiers);
     [DllImport(Library)] internal static extern void ss_hotkeys_stop();
     private static string? ReadString(IntPtr value) { if (value == IntPtr.Zero) return null; try { return Marshal.PtrToStringUTF8(value); } finally { ss_free(value); } }
     internal static string PreferredLanguage() => OperatingSystem.IsMacOS() ? ReadString(ss_language()) ?? "en" : CultureInfo.CurrentUICulture.Name;

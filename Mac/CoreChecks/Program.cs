@@ -18,9 +18,64 @@ try
     Check("Per-tool defaults do not leak", () => { var p = new Preferences(); p.For(Tool.Arrow); p.Tools[Tool.Arrow].Color = "#FF112233"; Require(p.For(Tool.Line).Color != p.For(Tool.Arrow).Color); });
     Check("New object has independent identity and values", () => { var p = new Preferences(); var a = p.For(Tool.Text); a.Color = "#FF123456"; var b = p.For(Tool.Text); Require(a.Id != b.Id && a.Color != b.Color); });
     Check("Tool defaults retain style without copying old geometry", () => { var p = new Preferences(); p.SetDefault(new Mark { Tool = Tool.Pen, Thickness = 9, Points = new() { new(10, 20) }, Transform = new() { OffsetX = 30 }, ImagePng = new byte[] { 1 } }); var m = p.For(Tool.Pen); Require(m.Thickness == 9 && m.Points.Count == 0 && m.Transform == null && m.ImagePng == null); });
-    Check("New arrows always start straight", () => { var p = new Preferences(); p.SetDefault(new Mark { Tool = Tool.Arrow, ArrowCurve = .75, ArrowRoundness = 1, Thickness = 12 }); var m = p.For(Tool.Arrow); Require(m.ArrowCurve == 0 && m.ArrowRoundness == 1 && m.Thickness == 12); });
+    Check("Editing an arrow does not set a default bend for new arrows", () => { var p = new Preferences(); p.SetDefault(new Mark { Tool = Tool.Arrow, ArrowCurve = .75, ArrowRoundness = 1, Thickness = 12 }); var m = p.For(Tool.Arrow); Require(m.ArrowCurve == 0 && m.ArrowRoundness == 1 && m.Thickness == 12); });
     Check("Undo restores canvas, image, object and selection", () => { var m = new Mark { Text = "before" }; var d = new Document { Objects = new() { m }, SelectedId = m.Id, ImagePng = new byte[] { 1 } }; d.Remember(); m.Text = "after"; d.Width = 50; d.ImagePng[0] = 2; d.SelectedId = null; d.Undo(); Require(d.Width == 1280 && d.Selected?.Text == "before" && d.ImagePng![0] == 1); d.Redo(); Require(d.Width == 50 && d.Objects[0].Text == "after"); });
     Check("A new edit discards redo", () => { var d = new Document(); d.Remember(); d.Width = 100; d.Undo(); d.Remember(); d.Width = 200; d.Redo(); Require(d.Width == 200); });
+    Check("Arrows from numbered steps follow both circles and free endpoints", () =>
+    {
+        var first = new Mark { Tool = Tool.Step, X = 50, Y = 50, FontSize = 20 };
+        var second = new Mark { Tool = Tool.Step, X = 150, Y = 50, FontSize = 20 };
+        var arrow = new Mark { Tool = Tool.Arrow, SourceBlockId = first.Id, TargetBlockId = second.Id, EndX = 150, EndY = 50 };
+        var document = new Document { Objects = new() { first, second, arrow } };
+        var resolved = document.ResolveArrow(arrow);
+        Require(resolved.X == 64 && resolved.EndX == 136);
+
+        second.Move(0, 100);
+        resolved = document.ResolveArrow(arrow);
+        Require(resolved.Y > first.Y && resolved.EndY < second.Y);
+
+        arrow.TargetBlockId = null;
+        first.Move(0, 50);
+        resolved = document.ResolveArrow(arrow);
+        Require(resolved.Y < first.Y && resolved.EndX == 150 && resolved.EndY == 50);
+
+        document.SelectedId = first.Id;
+        document.Delete();
+        Require(document.Objects.Count == 1);
+        document.Undo();
+        Require(document.Objects.Count == 3 && document.ResolveArrow(document.Objects[2]).Y == resolved.Y);
+    });
+    Check("Shift preserves proportions from corner and side handles", () =>
+    {
+        var box = new Box(20, 30, 200, 100);
+        Require(ResizeGeometry.Drag(box, 4, new Pt(320, 135), true) == new Box(20, 30, 300, 150));
+        Require(ResizeGeometry.Drag(box, 0, new Pt(120, 35), true) == new Box(120, 80, 100, 50));
+        Require(ResizeGeometry.Drag(box, 3, new Pt(320, 80), true) == new Box(20, 5, 300, 150));
+        Require(ResizeGeometry.Drag(box, 4, new Pt(320, 135), false) == new Box(20, 30, 300, 105));
+    });
+    Check("Block connections use square turns and keep the selected ports", () =>
+    {
+        var source = new Mark { Tool = Tool.ProcessBlock, X = 50, Y = 50, EndX = 130, EndY = 100 };
+        var target = new Mark { Tool = Tool.ProcessBlock, X = 240, Y = 150, EndX = 330, EndY = 210 };
+        for (int from = 0; from < 4; from++)
+            for (int to = 0; to < 4; to++)
+            {
+                var route = BlockConnection.Route(source, from, target, to);
+                Require(route[0] == source.BlockPort(from) && route[^1] == target.BlockPort(to));
+                Require(route.Zip(route.Skip(1)).All(segment =>
+                    segment.First.X == segment.Second.X || segment.First.Y == segment.Second.Y));
+            }
+
+        var around = BlockConnection.Route(source, 0, target, 2);
+        Require(around.Min(point => point.X) < source.X && around.Max(point => point.X) > target.EndX);
+        Require(around.Skip(1).SkipLast(1).All(point =>
+            !source.Bounds().Contains(point) && !target.Bounds().Contains(point)));
+
+        target.Move(30, 30);
+        var moved = BlockConnection.Route(source, 2, target, 0);
+        Require(moved[^1] == target.BlockPort(0) && moved.Zip(moved.Skip(1)).Any(segment =>
+            segment.First.X == segment.Second.X && segment.First.Y != segment.Second.Y));
+    });
     Check("Deleting a block removes attached connectors only", () => { var a = new Mark { Tool = Tool.ProcessBlock }; var b = new Mark { Tool = Tool.ProcessBlock }; var edge = new Mark { Tool = Tool.ProcessConnector, SourceBlockId = a.Id, TargetBlockId = b.Id }; var d = new Document { Objects = new() { a, b, edge }, SelectedId = a.Id }; d.Delete(); Require(d.Objects.Count == 1 && d.Objects[0].Id == b.Id); d.Undo(); Require(d.Objects.Count == 3); });
     Check("Duplicate offsets editable geometry and clones pixels", () => { var m = new Mark { Tool = Tool.Image, X = 10, Y = 20, ImagePng = new byte[] { 7 } }; var d = new Document { Objects = new() { m }, SelectedId = m.Id }; d.Duplicate(); Require(d.Selected!.X == 30 && d.Selected.Y == 40 && d.Selected.Id != m.Id); d.Selected.ImagePng![0] = 9; Require(m.ImagePng![0] == 7); });
     Check("Invalid and excessive canvas sizes rejected", () => { Reject(() => Document.ValidateSize(0, 1)); Reject(() => Document.ValidateSize(16001, 10)); Reject(() => Document.ValidateSize(16000, 16000)); Document.ValidateSize(3840, 2160); });
@@ -40,6 +95,26 @@ try
     Check("Editing a style draft never mutates saved data", () => { var p = new Preferences(); var a = p.SaveStyle(null, p.CaptureStyle("One")); var b = a.Clone(); b.Tools[Tool.Arrow].Thickness = 51; Require(a.Tools[Tool.Arrow].Thickness != 51); });
     Check("Applying appearance preserves object geometry and content", () => { var target = new Mark { Tool = Tool.Text, X = 20, Y = 35, EndX = 100, Angle = 16, Text = "Keep me" }; Guid id = target.Id; Appearance.Apply(new Mark { Tool = Tool.Text, Color = "#FF123456", FontSize = 50 }, target); Require(target.Id == id && target.X == 20 && target.Y == 35 && target.EndX == 100 && target.Angle == 16 && target.Text == "Keep me" && target.FontSize == 50); });
     Check("Style preference round trip preserves selection and tool effects", () => { var p = new Preferences(); p.SetDefault(new Mark { Tool = Tool.Blur, BlurRadius = 45 }); var a = p.SaveStyle(null, p.CaptureStyle("Profile")); p.UseStyle(a); string path = Path.Combine(folder, "styles.json"); p.Save(path); var loaded = Preferences.Load(path); Require(loaded.SelectedStyleId == a.Id && loaded.Styles.Single().Tools[Tool.Blur].BlurRadius == 45 && loaded.For(Tool.Blur).BlurRadius == 45); });
+    Check("Styles persist a bend for ordinary arrows independently of object geometry", () =>
+    {
+        var preferences = new Preferences();
+        var picked = new Mark { Tool = Tool.Arrow, ArrowCurve = -.65, X = 20, EndX = 200, ArrowControl1 = new(60, 80) };
+        var style = preferences.SaveStyle(null, preferences.CaptureStyle("Curved", picked));
+        preferences.UseStyle(style);
+        preferences.SetDefault(new Mark { Tool = Tool.Arrow, ArrowCurve = .9, Thickness = 18 });
+        string path = Path.Combine(folder, "curved-style.json");
+        preferences.Save(path);
+        var restored = Preferences.Load(path);
+        var drawn = restored.For(Tool.Arrow);
+        Require(drawn is { ArrowCurve: -.65, X: 0, EndX: 0, ArrowControl1: null, Thickness: 18 });
+        var template = restored.Styles.Single().Tools[Tool.Arrow];
+        Appearance.Apply(template, picked, applyArrowBend: true);
+        Require(picked is { ArrowCurve: -.65, X: 20, EndX: 200, ArrowControl1: null });
+        picked.SourceBlockId = Guid.NewGuid();
+        picked.ArrowCurve = 0;
+        Appearance.Apply(template, picked, applyArrowBend: true);
+        Require(picked.ArrowCurve == 0 && picked.SourceBlockId != null);
+    });
     Check("New inline text is a single undoable action", () => { var d = new Document(); var m = new Mark { Tool = Tool.Text, Text = "" }; d.Objects.Add(m); var edit = new TextEditSession(d,m,true); m.Text = "First\nSecond"; edit.Complete(true); d.Undo(); Require(d.Objects.Count == 0); d.Redo(); Require(d.Objects.Single().Text == "First\nSecond"); });
     Check("Cancelling inline text preserves the original and undo state", () => { var d = new Document(); var m = new Mark { Tool = Tool.Text, Text = "Original" }; d.Objects.Add(m); var edit = new TextEditSession(d,m,false); m.Text = "Changed"; edit.Complete(false); Require(m.Text == "Original" && !d.CanUndo); });
     Check("Empty new inline text leaves no object or undo entry", () => { var d = new Document(); var m = new Mark { Tool = Tool.Text, Text = "" }; d.Objects.Add(m); var edit = new TextEditSession(d,m,true); edit.Complete(true); Require(d.Objects.Count == 0 && !d.CanUndo); });

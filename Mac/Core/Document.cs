@@ -31,7 +31,7 @@ public sealed class Mark
     public bool StepColorsSeparated {get;set;} public int Number {get;set;}=1; public double PixelSize {get;set;}=14; public double BlurRadius {get;set;}=16; public double Magnification {get;set;}=2;
     public double Angle {get;set;} public Affine? Transform {get;set;}
     public double ArrowCurve {get;set;} public double ArrowRoundness {get;set;}=1; public Pt? ArrowControl1 {get;set;} public Pt? ArrowControl2 {get;set;}
-    public List<Pt> Points {get;set;}=new(); public string? ImageAsset {get;set;} public bool ReplacesUnderlay {get;set;}
+    public List<Pt> Points {get;set;}=new(); public string? ImageAsset {get;set;} public bool ReplacesUnderlay {get;set;} public bool IsScreenshotLayer {get;set;}
     public Guid? SourceBlockId {get;set;} public Guid? TargetBlockId {get;set;} public int SourcePort {get;set;}=2; public int TargetPort {get;set;}
     [JsonIgnore] public byte[]? ImagePng {get;set;}
     public Mark Clone(){var c=JsonSerializer.Deserialize<Mark>(JsonSerializer.Serialize(this))!;c.ImagePng=ImagePng?.ToArray();return c;}
@@ -42,6 +42,18 @@ public sealed class Mark
         if(Tool==Tool.Pen&&Points.Count>0){double x=Points.Min(p=>p.X),y=Points.Min(p=>p.Y);return new(x,y,Math.Max(1,Points.Max(p=>p.X)-x),Math.Max(1,Points.Max(p=>p.Y)-y));}
         return Box.Between(new(X,Y),new(EndX,EndY));
     }
+    public Pt BlockPort(int port)
+    {
+        var box = Bounds();
+        return port switch
+        {
+            0 => new(box.X, box.Y + box.Height / 2),
+            1 => new(box.X + box.Width / 2, box.Y),
+            3 => new(box.X + box.Width / 2, box.Y + box.Height),
+            _ => new(box.X + box.Width, box.Y + box.Height / 2)
+        };
+    }
+
     public void Move(double dx,double dy)
     {
         if(Tool==Tool.ProcessConnector)return;
@@ -60,6 +72,30 @@ public sealed class Document
     private sealed record State(int Width,int Height,string? Color,byte[]? Image,List<Mark> Objects,Guid? Selection);
     private State Snapshot()=>new(Width,Height,CanvasColor,ImagePng?.ToArray(),Objects.Select(m=>m.Clone()).ToList(),SelectedId);
     private void Restore(State s){Width=s.Width;Height=s.Height;CanvasColor=s.Color;ImagePng=s.Image;Objects=s.Objects.Select(m=>m.Clone()).ToList();SelectedId=s.Selection;}
+    public Mark ResolveArrow(Mark arrow)
+    {
+        if (arrow.Tool != Tool.Arrow || arrow.SourceBlockId is not Guid sourceId) return arrow;
+        var source = Objects.Find(mark => mark.Id == sourceId && mark.Tool == Tool.Step);
+        if (source == null) return arrow;
+
+        var target = arrow.TargetBlockId is Guid targetId
+            ? Objects.Find(mark => mark.Id == targetId && mark.Tool == Tool.Step)
+            : null;
+        var center = new Pt(source.X, source.Y);
+        var end = target == null ? new Pt(arrow.EndX, arrow.EndY) : new Pt(target.X, target.Y);
+        var direction = end - center;
+        double length = direction.Length;
+        if (length == 0) return arrow;
+
+        var resolved = arrow.Clone();
+        var unit = direction * (1 / length);
+        var start = center + unit * Math.Min(source.Bounds().Width / 2, length);
+        if (target != null) end -= unit * Math.Min(target.Bounds().Width / 2, Math.Max(0, length - (start - center).Length));
+        resolved.X = start.X; resolved.Y = start.Y;
+        resolved.EndX = end.X; resolved.EndY = end.Y;
+        return resolved;
+    }
+
     public void Remember(){undo.Push(Snapshot());redo.Clear();while(undo.Count>50){var keep=undo.Take(50).Reverse().ToArray();undo.Clear();foreach(var s in keep)undo.Push(s);}}
     public void Undo(){if(undo.Count==0)return;redo.Push(Snapshot());Restore(undo.Pop());}
     public void Redo(){if(redo.Count==0)return;undo.Push(Snapshot());Restore(redo.Pop());}
@@ -77,7 +113,7 @@ public static class ShotFile
         try{
             using(var z=ZipFile.Open(temp,ZipArchiveMode.Create)){
                 using(var f=z.CreateEntry("image.png",CompressionLevel.NoCompression).Open())f.Write(background);
-                var marks=doc.Objects.Select(m=>m.Clone()).ToList();
+                var marks=doc.Objects.Select(m=>doc.ResolveArrow(m).Clone()).ToList();
                 foreach(var m in marks)if(m.ImagePng is byte[] png){m.ImageAsset=m.Id.ToString("N")+".png";using var f=z.CreateEntry("assets/"+m.ImageAsset,CompressionLevel.NoCompression).Open();f.Write(png);}
                 using var json=z.CreateEntry("document.json").Open();JsonSerializer.Serialize(json,new Metadata{CanvasColor=doc.CanvasColor,Objects=marks});
             }

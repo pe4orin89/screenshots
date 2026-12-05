@@ -18,7 +18,13 @@ public sealed partial class MainWindow : Window
     private readonly Preferences preferences = Preferences.Load(PlatformServices.SettingsPath);
     private readonly List<Document> documents = new();
     private readonly SceneSurface scene = new();
-    private readonly ScrollViewer viewport = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly ScrollViewer viewport = new()
+    {
+        HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        ClipToBounds = true,
+        BringIntoViewOnFocusChange = false
+    };
     private readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly StackPanel properties = new() { Orientation = Orientation.Horizontal, Spacing = 5 };
@@ -27,9 +33,18 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(900) };
     private readonly List<Border> bars = new();
     private Native.Shortcut? nativeShortcut;
+    private int registeredHotkeys;
+    private static readonly (string Mode, string Label, string DefaultGesture)[] CaptureShortcuts =
+    {
+        ("region", "Region", "Ctrl+Option+S"),
+        ("window", "Window", "Ctrl+Option+W"),
+        ("monitor", "Main display", "Ctrl+Option+M")
+    };
+
+    private void CaptureWithShortcut(int index) => Run(() => Capture(CaptureShortcuts[index].Mode, true));
+    private bool IsGlobalShortcut(int index) => (registeredHotkeys & (1 << index)) != 0;
+
     private Document Active => scene.Document;
-    private TextBox fontSize = Number(28, 46), font = new() { Width = 140, Height = 26, MinHeight = 0, VerticalContentAlignment = VerticalAlignment.Center };
-    private ComboBox zoom = new() { Width = 82, Height = 28, MinHeight = 0 };
     private string captureMode = "region";
     private int captureDelay;
     private Button colour = null!;
@@ -42,18 +57,38 @@ public sealed partial class MainWindow : Window
         Width = 1320; Height = 860; MinWidth = 850; MinHeight = 560; Topmost = preferences.AlwaysOnTop;
         scene.Defaults = tool => { var mark = preferences.For(tool); if (tool == Tool.ProcessBlock) mark.Text = Words.T("Process step"); return mark; };
         scene.Changed = Changed;
+        scene.ResizeRejected = () => SetStatus(Words.T("Canvas size is outside supported limits."));
+        scene.RegionSelected += area =>
+        {
+            if (textReplacementDocument != Active) return;
+            var document = Active;
+            textReplacementDocument = null;
+            Dispatcher.UIThread.Post(() => { if (Active == document) Run(() => ReplaceSelectedText(document, area)); });
+        };
+        scene.ContextMenu = new ContextMenu { ItemsSource = new[] { Menu("Replace text", BeginTextReplacement, "ocr"), Menu("Resize canvas", BeginCanvasResize, "crop"), Menu("Transform screenshot", BeginScreenshotTransform, "crop") } };
         scene.ZoomRequested = ZoomAt;
-        scene.Margin = new Thickness(32);
-        viewport.Content = scene;
+        canvasFrame = new Border
+        {
+            Child = scene, Margin = IslandCanvasMargin, Background = Brushes.Transparent,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        scene.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == WidthProperty && double.IsFinite(scene.Width)) canvasFrame.Width = scene.Width + 2;
+            if (change.Property == HeightProperty && double.IsFinite(scene.Height)) canvasFrame.Height = scene.Height + 2;
+        };
+        // Let the scrollable content fill the viewport while the canvas keeps its own size.
+        viewport.Content = new Grid { Children = { canvasFrame } };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); SaveSession(); };
+        captureHotkeys = ParseCaptureHotkeys(preferences.CaptureHotkeys) ?? DefaultCaptureHotkeys();
         BuildUi(); ApplyTheme();
         Opened += (_, _) =>
         {
             if (initialized) return; initialized = true;
-            RestoreSession(); RefreshControls(); RebuildTabs(); InitializeTray();
-            nativeShortcut = action => Dispatcher.UIThread.Post(() => Run(() => Capture(action switch { 1 => "window", 2 => "monitor", _ => "region" }, true)));
-            int registered = StartupCheck.Active ? 0 : Native.ss_hotkeys_start(nativeShortcut);
-            SetStatus($"Apple Silicon preview · shortcuts {registered}/3 · ⌃⌥S / W / M");
+            RestoreSession(); RefreshControls(); RebuildTabs();
+            RegisterCaptureHotkeys();
+            InitializeTray();
             Dispatcher.UIThread.Post(Fit);
         };
         Closing += (_, e) => { if (!exiting && (!StartupCheck.Active || checkingLifetime)) { e.Cancel = true; HideEditor(); } else PrepareToQuit(); };
@@ -68,7 +103,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var mark = Active.Selected; var next = (mark ?? preferences.For(scene.Tool)).Clone(); action(next);
-            preferences.SetDefault(next); preferences.Save(PlatformServices.SettingsPath);
+            preferences.SetDefault(next, useArrowBend: mark == null); preferences.Save(PlatformServices.SettingsPath);
             if (mark != null) { Active.Remember(); int index = Active.Objects.IndexOf(mark); next.Id = mark.Id; Active.Objects[index] = next; if (mark.ConnectorColor != next.ConnectorColor && next.ConnectorColor is string edgeColour) foreach (var edge in Active.Objects.Where(m => m.SourceBlockId == next.Id)) edge.Color = edgeColour; }
             Rebuild();
         }
@@ -76,16 +111,37 @@ public sealed partial class MainWindow : Window
     }
     private void Changed() { RefreshControls(); SetStatus(documents.Count == 0 ? Words.T("Shots") + ": 0" : $"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
     private void Rebuild() { scene.Rebuild(); Changed(); }
+    private static string TimedTabTitle(string label) =>
+        Words.T(label) + " " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
+    private void NewCanvas() => AddDocument(new Document { Title = TimedTabTitle("Canvas") });
     private void AddDocument(Document document) { Document.ValidateSize(document.Width, document.Height); documents.Add(document); Switch(document); Dispatcher.UIThread.Post(Fit); }
-    private void Switch(Document document) { scene.FinishText(true); scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
+    private void Switch(Document document) { textReplacementDocument = null; scene.FinishText(true); scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
     private void CloseTab(Document document) { int index = documents.IndexOf(document); documents.Remove(document); if (documents.Count == 0) { scene.SetDocument(new()); RebuildTabs(); Changed(); } else if (document == Active) Switch(documents[Math.Clamp(index, 0, documents.Count - 1)]); else { RebuildTabs(); Changed(); } }
     private void ClearTabs() { documents.Clear(); scene.SetDocument(new()); RebuildTabs(); Changed(); }
     private void Fit() { if (documents.Count == 0) { SetStatus(Words.T("Shots") + ": 0"); return; } double width = Math.Max(100, viewport.Bounds.Width - 72), height = Math.Max(100, viewport.Bounds.Height - 72); scene.SetZoom(Math.Min(1, Math.Min(width / Active.Width, height / Active.Height))); viewport.Offset = default; Changed(); }
     private void ZoomAt(double factor, Point pointer)
     {
-        Point? before = scene.TranslatePoint(pointer, viewport); double oldZoom = scene.Zoom;
-        scene.SetZoom(scene.Zoom * factor); var afterPoint = new Point(pointer.X / oldZoom * scene.Zoom, pointer.Y / oldZoom * scene.Zoom);
-        Dispatcher.UIThread.Post(() => { if (before is Point anchor && scene.TranslatePoint(afterPoint, viewport) is Point after) viewport.Offset += new Vector(after.X - anchor.X, after.Y - anchor.Y); Changed(); }, DispatcherPriority.Loaded);
+        Point? anchor = scene.TranslatePoint(pointer, viewport);
+        double oldZoom = scene.Zoom;
+        scene.SetZoom(oldZoom * factor);
+        viewport.UpdateLayout();
+        var afterPoint = pointer * (scene.Zoom / oldZoom);
+        if (anchor is Point before && scene.TranslatePoint(afterPoint, viewport) is Point after)
+        {
+            var view = viewport.Viewport;
+            var canvas = scene.Bounds.Size;
+            double dx = canvas.Width <= view.Width
+                ? after.X - afterPoint.X - (view.Width - canvas.Width) / 2
+                : after.X - before.X;
+            double verticalSpace = view.Height - canvas.Height;
+            double topClearance = toolIslandRow.IsVisible && verticalSpace >= IslandCanvasMargin.Top + 1
+                ? IslandCanvasMargin.Top + 1 : 0;
+            double dy = canvas.Height <= view.Height
+                ? after.Y - afterPoint.Y - Math.Max(verticalSpace / 2, topClearance)
+                : after.Y - before.Y;
+            viewport.Offset += new Vector(dx, dy);
+        }
+        Changed();
     }
     private void Run(Func<Task> action) { _ = Guard(action); }
     private async Task Guard(Func<Task> action) { try { await action(); } catch (Exception e) { if (!IsVisible) RestoreEditor(); await Message(this, "Error", e.Message); } }
@@ -99,7 +155,7 @@ public sealed partial class MainWindow : Window
             if (!shortcut) { Hide(); await Task.Delay(180); }
             int seconds = captureDelay;
             byte[]? png = await PlatformServices.Capture(mode ?? captureMode, seconds);
-            if (png != null) { AddImage(png, Words.T("Screenshot") + " " + DateTime.Now.ToString("HH:mm:ss"), true); captured = true; }
+            if (png != null) { AddImage(png, TimedTabTitle("Screenshot"), true); captured = true; }
         }
         finally { if (wasVisible || captured) { Show(); WindowState = state == WindowState.Minimized ? WindowState.Normal : state; Activate(); } busy = false; }
     }
@@ -124,8 +180,8 @@ public sealed partial class MainWindow : Window
     }
     private Task Paste(bool newTab)
     {
-        if (!newTab && Native.Object() is Mark mark && (mark.Tool != Tool.ProcessConnector || Active.Objects.Any(m => m.Id == mark.SourceBlockId) && Active.Objects.Any(m => m.Id == mark.TargetBlockId))) { if (documents.Count == 0) AddDocument(new()); Active.Remember(); mark.Id = Guid.NewGuid(); mark.Move(20, 20); Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
-        else if (Native.Image() is byte[] png) AddImage(png, Words.T("Image") + " " + DateTime.Now.ToString("HH:mm:ss"), newTab);
+        if (!newTab && Native.Object() is Mark mark && (mark.Tool != Tool.ProcessConnector || Active.Objects.Any(m => m.Id == mark.SourceBlockId) && Active.Objects.Any(m => m.Id == mark.TargetBlockId))) { if (documents.Count == 0) NewCanvas(); Active.Remember(); mark.Id = Guid.NewGuid(); mark.Move(20, 20); Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
+        else if (Native.Image() is byte[] png) AddImage(png, TimedTabTitle("Image"), newTab);
         else SetStatus(Words.T("Clipboard has no image")); return Task.CompletedTask;
     }
     private Task Copy()
@@ -148,15 +204,70 @@ public sealed partial class MainWindow : Window
     private async Task Sample() { string? value = await Native.SampleColor(); if (value != null) Change(m => m.Color = value); }
     private async Task CanvasSettings()
     {
-        if (documents.Count == 0) AddDocument(new Document { Title = Words.T("Canvas") + " " + DateTime.Now.ToString("HH:mm:ss") });
-        var window = Dialogs.Window(this, "Canvas", 420, 340); var width = Number(Active.Width, 120); var height = Number(Active.Height, 120); string background = Active.CanvasColor ?? "#00000000";
-        var panel = new StackPanel { Margin = new Thickness(20), Spacing = 14 }; panel.Children.Add(Row(Label("Width"), width, Label("Height"), height));
-        var preview = new Border { Height = 30, Background = new SolidColorBrush(Color.Parse(background)) }; panel.Children.Add(preview);
-        panel.Children.Add(Row(Button("Colour", async () => { string? next = await Colour(window, background); if (next != null) { background = next; preview.Background = new SolidColorBrush(Color.Parse(next)); } }), Button("Transparent", () => { background = "#00000000"; preview.Background = Brushes.Transparent; })));
-        panel.Children.Add(Row(Button("Cancel", () => window.Close()), Button("Apply", () =>
+        if (documents.Count == 0) NewCanvas();
+        var document = Active;
+        var window = Dialogs.Window(this, "Canvas", 420, 340);
+        var width = Number(document.Width, 120);
+        var height = Number(document.Height, 120);
+        string? background = document.CanvasColor;
+        var panel = new StackPanel { Spacing = 12 };
+        var dimensions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 14 };
+        var widthField = new StackPanel { Children = { Label("Width"), width } };
+        var heightField = new StackPanel { Children = { Label("Height"), height } };
+        width.Width = height.Width = double.NaN;
+        Grid.SetColumn(heightField, 1);
+        dimensions.Children.Add(widthField); dimensions.Children.Add(heightField);
+        panel.Children.Add(dimensions);
+        panel.Children.Add(Label("Background colour"));
+        var preview = new Border { Height = 38, Background = new SolidColorBrush(Color.Parse(background ?? "#00000000")) };
+        panel.Children.Add(Preview(preview));
+        void PreviewBackground(string? value)
         {
-            try { int w = (int)Read(width, 1, 16000), h = (int)Read(height, 1, 16000); Document.ValidateSize(w, h); Active.Remember(); Active.Width = w; Active.Height = h; Active.CanvasColor = background; Rebuild(); Fit(); window.Close(); } catch (Exception e) { Run(() => Message(window, "Error", e.Message)); }
-        }))); window.Content = panel; await window.ShowDialog(this);
+            background = value;
+            preview.Background = new SolidColorBrush(Color.Parse(value ?? "#00000000"));
+            scene.PreviewCanvasColour(document, value);
+        }
+        var changeColour = Button("Colour", () => Run(async () =>
+        {
+            string? before = background;
+            string initial = before ?? "#00000000";
+            string? chosen = null;
+            void PreviewPalette(string value) => PreviewBackground(value == Normalize(initial) ? before : value);
+            try { chosen = await Colour(window, initial, PreviewPalette); }
+            finally
+            {
+                if (window.IsVisible)
+                {
+                    if (chosen == null) PreviewBackground(before);
+                    else PreviewPalette(chosen);
+                }
+            }
+        }));
+        panel.Children.Add(Row(changeColour, Button("Transparent", () => PreviewBackground(null))));
+        var error = InlineError();
+        panel.Children.Add(error);
+        width.TextChanged += (_, _) => error.IsVisible = false;
+        height.TextChanged += (_, _) => error.IsVisible = false;
+        var actions = Row(Button("Cancel", () => window.Close()), Button("Apply", () =>
+        {
+            try
+            {
+                int w = (int)Read(width, 1, 16000), h = (int)Read(height, 1, 16000);
+                RenderEngine.ResizeCanvas(document, w, h, 0, 0, background);
+                scene.ClearCanvasColourPreview(document);
+                scene.ClearRegion();
+                Rebuild();
+                Fit();
+                window.Close();
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidDataException)
+            {
+                ShowError(error, e.Message);
+            }
+        }));
+        SetContent(window, panel, actions);
+        try { await window.ShowDialog(this); }
+        finally { scene.ClearCanvasColourPreview(document); }
     }
     private async Task Ocr()
     {
@@ -166,17 +277,6 @@ public sealed partial class MainWindow : Window
     }
     private Task Layers() { ShowLayers(layersAction); return Task.CompletedTask; }
     private void Reorder(int direction) { if (Active.Selected is not Mark m) return; int index = Active.Objects.IndexOf(m), next = Math.Clamp(index + direction, 0, Active.Objects.Count - 1); Active.Remember(); Active.Objects.RemoveAt(index); Active.Objects.Insert(next, m); Rebuild(); }
-    private async Task Settings()
-    {
-        var window = Dialogs.Window(this, "Settings", 440, 480); var panel = new StackPanel { Margin = new Thickness(20), Spacing = 10 };
-        var languages = new[] { Words.T("System"), "English", "Русский", "Español", "Français", "Deutsch" }; var codes = new string?[] { null, "en", "ru", "es", "fr", "de" };
-        var language = new ComboBox { ItemsSource = languages, SelectedIndex = Math.Max(0, Array.IndexOf(codes, preferences.InterfaceLanguage)), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var theme = new ComboBox { ItemsSource = new[] { Words.T("Blue"), Words.T("Graphite"), Words.T("Light grey") }, SelectedIndex = preferences.Theme == "Light" ? 2 : preferences.Theme == "Graphite" ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var ocrCodes = new[] { "eng+rus", "eng", "rus", "spa", "fra", "deu", "eng+rus+spa+fra+deu" }; var ocr = new ComboBox { ItemsSource = new[] { "English + Русский", "English", "Русский", "Español", "Français", "Deutsch", Words.T("All five languages") }, SelectedIndex = Math.Max(0, Array.IndexOf(ocrCodes, preferences.OcrLanguage)), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var topmost = new CheckBox { Content = Words.T("Always on top"), IsChecked = preferences.AlwaysOnTop };
-        panel.Children.Add(Label("Interface language")); panel.Children.Add(language); panel.Children.Add(Label("Theme")); panel.Children.Add(theme); panel.Children.Add(Label("OCR language")); panel.Children.Add(ocr); panel.Children.Add(topmost);
-        panel.Children.Add(Row(Button("Cancel", () => window.Close()), Button("Apply", () => { preferences.InterfaceLanguage = codes[Math.Max(0, language.SelectedIndex)]; preferences.Theme = theme.SelectedIndex == 2 ? "Light" : theme.SelectedIndex == 1 ? "Graphite" : "Blue"; preferences.OcrLanguage = ocrCodes[Math.Max(0, ocr.SelectedIndex)]; preferences.AlwaysOnTop = topmost.IsChecked == true; preferences.Save(PlatformServices.SettingsPath); Topmost = preferences.AlwaysOnTop; ApplyTheme(); window.Close(); if (Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage) != Words.Current) Run(() => Message(this, "Interface language", "Restart Screenshots to apply the interface language.")); }))); window.Content = new ScrollViewer { Content = panel, MaxHeight = BodyHeight(window, 30) }; await window.ShowDialog(this);
-    }
     private Task Help() => Message(this, "Help", """
 Screenshots · Apple Silicon preview
 
@@ -198,7 +298,7 @@ Select a style and Apply; Edit opens its card; Update from tools replaces its sa
 Layers lists objects from front to back. Select a row to select the object.
 Use the separate controls below the list to reorder or delete the selection.
 
-Global capture: ⌃⌥S region, ⌃⌥W window, ⌃⌥M display. Escape cancels capture.
+See Settings for your capture shortcuts. Escape cancels capture.
 Closing the editor hides it. Use the menu-bar icon to return or choose Quit.
 Minimising keeps the app running in the Dock. ⌘Q exits completely.
 
@@ -208,6 +308,17 @@ The checkerboard marks transparency and is not exported.
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.Handled) return;
+        if (e.KeyModifiers != KeyModifiers.None)
+        {
+            int index = Array.FindIndex(captureHotkeys, shortcut => shortcut.Key == e.PhysicalKey && shortcut.Modifiers == e.KeyModifiers);
+            if (index >= 0 && !IsGlobalShortcut(index))
+            {
+                CaptureWithShortcut(index);
+                e.Handled = true;
+                return;
+            }
+        }
+
         bool inlineSource = scene.IsInlineSource(e.Source);
         bool fileCommand = (e.KeyModifiers & KeyModifiers.Meta) != 0 && e.Key is Key.S or Key.O or Key.N or Key.W or Key.Q;
         if (inlineSource && fileCommand) scene.FinishText(true);
@@ -218,7 +329,7 @@ The checkerboard marks transparency and is not exported.
             switch (e.Key)
             {
                 case Key.Q: Quit(); break;
-                case Key.N: AddDocument(new()); break;
+                case Key.N: NewCanvas(); break;
                 case Key.O: Run(Open); break;
                 case Key.V: Run(() => Paste(shift)); break;
                 case Key.C: Run(Copy); break;
@@ -231,7 +342,7 @@ The checkerboard marks transparency and is not exported.
             e.Handled = true;
         }
         else if (e.Key is Key.Delete or Key.Back) { Active.Delete(); Rebuild(); e.Handled = true; }
-        else if (e.Key == Key.Escape) { if (focusMode) ToggleFocus(); else { Active.SelectedId = null; scene.ClearRegion(); RefreshControls(); } }
+        else if (e.Key == Key.Escape) { textReplacementDocument = null; if (scene.Tool == Tool.CanvasResize) scene.Tool = Tool.Select; if (focusMode) ToggleFocus(); else { Active.SelectedId = null; scene.ClearRegion(); RefreshControls(); } }
         else if (e.Key == Key.F1) { Run(Help); e.Handled = true; }
     }
     private void SaveSession()

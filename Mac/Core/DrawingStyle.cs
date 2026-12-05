@@ -19,7 +19,7 @@ public static class Appearance
     {
         var copy = mark.Clone(); Preferences.ResetGeometry(copy); copy.Id = Guid.Empty; copy.Text = ""; return copy;
     }
-    public static void Apply(Mark source, Mark target)
+    public static void Apply(Mark source, Mark target, bool applyArrowBend = false)
     {
         target.Color = source.Color; target.Fill = source.Fill; target.ConnectorColor = source.ConnectorColor;
         target.Thickness = source.Thickness; target.FontFamily = source.FontFamily; target.FontSize = source.FontSize;
@@ -27,5 +27,10 @@ public static class Appearance
         target.TextOutlineColor = source.TextOutlineColor; target.TextOutlineWidth = source.TextOutlineWidth; target.TextBlurRadius = source.TextBlurRadius;
         target.PixelSize = source.PixelSize; target.BlurRadius = source.BlurRadius; target.Magnification = source.Magnification;
         target.StepColorsSeparated = source.StepColorsSeparated; target.ArrowRoundness = source.ArrowRoundness;
+        if (applyArrowBend && target is { Tool: Tool.Arrow, SourceBlockId: null })
+        {
+            target.ArrowCurve = source.ArrowCurve;
+            target.ArrowControl1 = target.ArrowControl2 = null;
+        }
     }
 }

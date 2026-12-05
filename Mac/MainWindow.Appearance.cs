@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Screenshots.Mac.Core;
 using static Screenshots.Mac.Dialogs;
 
@@ -13,20 +14,39 @@ namespace Screenshots.Mac;
 
 public sealed partial class MainWindow
 {
-    private Button captureAction = null!, form = null!, bold = null!, italic = null!, outline = null!, focusExit = null!;
-    private readonly TextBlock shotCount = new() { FontSize = 9, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Border activeColour = new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 6, 0) };
+    private Button captureAction = null!, form = null!, textOptions = null!, focusExit = null!;
+    private readonly Border activeColour = new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 4, 0) };
+    private readonly Border compactColour = new() { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel emptyState = new() { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), MaxWidth = 420 };
-    private Button copyAction = null!, saveAction = null!, layersAction = null!;
+    private Button copyAction = null!, saveAction = null!, imageAction = null!, layersAction = null!, extraTools = null!, zoomAction = null!;
+    private readonly TextBlock zoomCaption = new()
+    {
+        MinWidth = 40, Text = "—", TextAlignment = TextAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Medium
+    };
+    private static readonly int[] ZoomLevels = [25, 50, 75, 100, 150, 200, 400];
+    private Tool? overflowTool;
+    private Button toolOptionsAction = null!;
+    private Grid toolOptionsSlot = null!;
+    private Border toolIsland = null!;
+    private Grid toolIslandRow = null!, documentToolbar = null!;
+    private bool compactDocumentActions;
+    private static readonly Tool[] PrimaryTools = [Tool.Select, Tool.Arrow, Tool.Rectangle, Tool.Text, Tool.Step, Tool.ProcessBlock];
+    private static readonly Tool[] AdditionalTools =
+        [Tool.RegionSelect, Tool.Line, Tool.Ellipse, Tool.Pen, Tool.Highlight, Tool.Crop, Tool.Pixelate, Tool.Blur,
+         Tool.Spotlight, Tool.Magnify, Tool.Eyedropper, Tool.ProcessConnector];
+    private static readonly Thickness CenteredCanvasMargin = new(31);
+    // Shift part of the existing gutter above the image while keeping its total size.
+    private static readonly Thickness IslandCanvasMargin = new(31, 54, 31, 8);
     private bool focusMode;
-    private readonly List<Border> separators = new();
+    private Border canvasFrame = null!;
     private EditorPalette Palette => EditorStyles.Current;
 
     private Button Command(string text, string tip, Action action, string? role = null, double height = 28)
     {
         var button = Button(text, action);
-        button.Height = height; button.MinHeight = 0; button.Padding = new Thickness(9, 3);
-        button.VerticalAlignment = VerticalAlignment.Center; button.FontSize = 11;
+        button.Height = height; button.MinHeight = 0; button.Padding = new Thickness(10, 3);
+        button.VerticalAlignment = VerticalAlignment.Center; button.FontSize = 12;
         ToolTip.SetTip(button, Words.T(tip));
         if (role != null) button.Classes.Add(role);
         return button;
@@ -38,11 +58,31 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(button, Words.T(tip));
         return button;
     }
-    private Border Separator()
+    private StackPanel IconLabel(string icon, string label)
     {
-        var line = new Border { Width = 1, Height = 18, Margin = new Thickness(6, 0), Background = Palette["Border"], VerticalAlignment = VerticalAlignment.Center };
-        separators.Add(line); return line;
+        var row = CompactRow(new EditorIcon(icon, 16), new TextBlock
+        {
+            Text = label, VerticalAlignment = VerticalAlignment.Center
+        });
+        row.Spacing = 6;
+        return row;
     }
+
+    private void ChooseTool(Tool tool)
+    {
+        textReplacementDocument = null;
+        if (tool == Tool.Eyedropper) { Run(Sample); return; }
+        if (tool != Tool.Select) Active.SelectedId = null;
+        scene.Tool = tool;
+        scene.ClearRegion();
+        RefreshControls();
+    }
+
+    private Border ControlGroup(Control content, string surface) => new()
+    {
+        Child = content, Background = Palette[surface], CornerRadius = new CornerRadius(12),
+        Padding = new Thickness(3), VerticalAlignment = VerticalAlignment.Center
+    };
     private StackPanel CompactRow(params Control[] items)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -51,7 +91,7 @@ public sealed partial class MainWindow
     }
     private Border Bar(Control content, double height, string brush)
     {
-        var border = new Border { Child = content, Height = height, Padding = new Thickness(10, 0), Tag = brush, BorderThickness = new Thickness(0, 0, 0, 1) };
+        var border = new Border { Child = content, Height = height, Padding = new Thickness(12, 0), Tag = brush, BorderThickness = new Thickness(0, 0, 0, 1) };
         bars.Add(border); return border;
     }
     private ScrollViewer HorizontalStrip(Control content)
@@ -67,113 +107,215 @@ public sealed partial class MainWindow
         item.Click += (_, _) => action();
         return item;
     }
-    private static void ShowMenu(Button anchor, params Control[] items)
+    private void ShowMenu(Button anchor, params Control[] items)
     {
-        anchor.ContextMenu = new ContextMenu { ItemsSource = items, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        var placement = anchor == zoomAction ? PlacementMode.TopEdgeAlignedRight
+            : anchor == imageAction || anchor == toolOptionsAction ? PlacementMode.BottomEdgeAlignedRight
+            : PlacementMode.BottomEdgeAlignedLeft;
+        anchor.ContextMenu = new ContextMenu { ItemsSource = items, Placement = placement };
         anchor.ContextMenu.Open(anchor);
+    }
+
+    private Control[] TransformCommands() =>
+        [Menu("Transform screenshot", BeginScreenshotTransform, "fit"),
+         Menu("Resize canvas", BeginCanvasResize, "crop"),
+         Menu("Canvas", () => Run(CanvasSettings))];
+
+    private void ShowToolOptionsMenu()
+    {
+        var items = new List<Control>();
+        void Add(Button control, string label, string icon, Action open)
+        {
+            if (control.IsVisible)
+                items.Add(Menu(label, () => Dispatcher.UIThread.Post(open, DispatcherPriority.Loaded), icon));
+        }
+
+        Add(colour, "Colour", "eyedropper", () => ShowColours(toolOptionsAction));
+        Add(form, (string)form.Content!, "styles", () => ShapeOptions(toolOptionsAction));
+        Add(textOptions, "Text options", "text", () => ShowTextOptions(toolOptionsAction));
+        if (transformAction!.IsVisible) items.AddRange(TransformCommands());
+        if (items.Count > 0) ShowMenu(toolOptionsAction, items.ToArray());
+    }
+
+    private void ShowZoomMenu()
+    {
+        var items = new List<Control> { Menu("Fit", Fit, "fit"), new Separator() };
+        foreach (int percent in ZoomLevels)
+        {
+            var scale = percent / 100d;
+            items.Add(Menu($"{percent}%", () => Dispatcher.UIThread.Post(() =>
+            {
+                var center = new Point(viewport.Viewport.Width / 2, viewport.Viewport.Height / 2);
+                if (viewport.TranslatePoint(center, scene) is Point anchor) ZoomAt(scale / scene.Zoom, anchor);
+            }, DispatcherPriority.Loaded), Math.Abs(scale - scene.Zoom) < .0001 ? "check" : null));
+        }
+        ShowMenu(zoomAction, items.ToArray());
     }
 
     private void BuildUi()
     {
-        bars.Clear(); separators.Clear(); toolButtons.Clear(); tools.Children.Clear(); properties.Children.Clear();
+        bars.Clear(); toolButtons.Clear(); tools.Children.Clear(); properties.Children.Clear();
         FontSize = 12; UseLayoutRounding = true;
         var root = new DockPanel();
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
         var capture = CompactRow();
         captureAction = Command("", "Capture", () => Run(() => Capture()), "capture", 32); UpdateCaptureCaption();
         Button captureMenu = null!;
         captureMenu = IconButton("chevron", "Capture options", () => CaptureMenu(captureMenu), "capture", 32); captureMenu.Width = 28;
         var open = IconButton("open", "Open", () => Run(Open), "open", 32);
         var paste = IconButton("paste", "Paste", () => Run(() => Paste(false)), "paste", 32);
-        Button image = null!;
-        image = IconButton("image", "Image", () => ShowMenu(image,
-            Menu("New canvas", () => AddDocument(new()), "plus"),
-            Menu("Paste into new tab", () => Run(() => Paste(true)), "paste"),
-            new Separator(), Menu("Canvas", () => Run(CanvasSettings)), Menu("Recognise text", () => Run(Ocr), "ocr")));
-        image.Width = 42; image.Content = CompactRow(new EditorIcon("image"), new EditorIcon("chevron", 10));
-        foreach (var item in new Control[] { captureAction, captureMenu, open, paste, image }) capture.Children.Add(item);
+        captureAction.CornerRadius = new CornerRadius(9, 0, 0, 9);
+        captureMenu.CornerRadius = new CornerRadius(0, 9, 9, 0);
+        var captureSplit = CompactRow(captureAction, new Border
+        {
+            Width = 1, Height = 32, Background = Palette["Surface"]
+        }, captureMenu);
+        captureSplit.Spacing = 0;
+        foreach (var item in new Control[] { captureSplit, open, paste }) capture.Children.Add(item);
         header.Children.Add(capture);
-        var copy = copyAction = Command("Copy", "Copy", () => Run(Copy), "copy", 32);
-        var save = saveAction = Command("Save", "Save", () => Run(Save), "save", 32); save.FontWeight = FontWeight.SemiBold;
-        var theme = IconButton("theme", "Theme", ToggleTheme);
+        var tabStrip = HorizontalStrip(tabs);
+        Grid.SetColumn(tabStrip, 1);
+        header.Children.Add(tabStrip);
+        layersAction = Command("Layers", "Layers", () => Run(Layers), height: 32);
+        layersAction.Content = IconLabel("layers", Words.T("Layers"));
+        Avalonia.Automation.AutomationProperties.SetName(layersAction, Words.T("Layers"));
+        copyAction = Command("Copy", "Copy", () => Run(Copy), "copy", 32);
+        copyAction.Content = IconLabel("copy", Words.T("Copy"));
+        saveAction = Command("Save", "Save", () => Run(Save), "save", 32);
+        saveAction.Content = IconLabel("save", Words.T("Save"));
+        saveAction.FontWeight = FontWeight.SemiBold;
+        Button theme = null!;
+        theme = IconButton("theme", "Theme", () => ShowThemeMenu(theme));
         Button more = null!;
         more = IconButton("more", "More", () => ShowMenu(more,
             Menu("Settings", () => Run(Settings), "settings"), Menu("Always on top", ToggleTopmost, Topmost ? "fit" : null),
-            Menu("Hide window", HideEditor), Menu("Quit", Quit),
+            Menu("Hide window", HideEditor), Menu("Clear tabs", ClearTabs, "trash"), Menu("Quit", Quit),
             new Separator(), Menu("Recognise text", () => Run(Ocr), "ocr"), Menu("Help", () => Run(Help), "info")));
-        var right = CompactRow(copy, save, theme, more); Grid.SetColumn(right, 1); header.Children.Add(right);
-        var commands = Bar(header, 46, "Surface"); DockPanel.SetDock(commands, Dock.Top); root.Children.Add(commands);
+        var right = CompactRow(CompactRow(copyAction, saveAction), CompactRow(theme, more));
+        right.Spacing = 10;
+        Grid.SetColumn(right, 2);
+        header.Children.Add(right);
+        var commands = Bar(header, 48, "Surface");
+        DockPanel.SetDock(commands, Dock.Top);
+        root.Children.Add(commands);
 
-        var annotation = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto") };
-        annotation.Children.Add(shotCount);
-        var history = CompactRow(IconButton("undo", "Undo", () => { Active.Undo(); Rebuild(); }), IconButton("redo", "Redo", () => { Active.Redo(); Rebuild(); }), Separator());
-        Grid.SetColumn(history, 1); annotation.Children.Add(history);
-        foreach (Tool selected in new[] { Tool.Select, Tool.RegionSelect, Tool.Arrow, Tool.Line, Tool.Rectangle, Tool.Ellipse, Tool.Pen, Tool.Highlight, Tool.Text, Tool.Pixelate, Tool.Blur, Tool.Step, Tool.Spotlight, Tool.Magnify, Tool.Crop, Tool.Eyedropper, Tool.ProcessBlock, Tool.ProcessConnector })
+        foreach (Tool tool in PrimaryTools)
         {
-            Tool tool = selected;
-            string name = ToolName(tool), kind = tool == Tool.ProcessConnector ? "connector" : tool.ToString().ToLowerInvariant();
-            var button = IconButton(kind, name, () =>
-            {
-                if (tool == Tool.Eyedropper) { Run(Sample); return; }
-                if (tool != Tool.Select) Active.SelectedId = null;
-                scene.Tool = tool; scene.ClearRegion(); RefreshControls();
-            });
-            toolButtons[tool] = button; tools.Children.Add(button);
+            var button = IconButton(ToolIcon(tool), ToolName(tool), () => ChooseTool(tool));
+            toolButtons[tool] = button;
+            tools.Children.Add(button);
         }
-        var toolScroll = HorizontalStrip(tools); Grid.SetColumn(toolScroll, 2); annotation.Children.Add(toolScroll);
-        zoom.MinHeight = 0; zoom.Height = 28; zoom.HorizontalContentAlignment = HorizontalAlignment.Center;
-        zoom.ItemsSource = new[] { Words.T("Fit"), "25%", "50%", "75%", "100%", "150%", "200%", "400%" }; zoom.SelectedIndex = 4;
-        zoom.SelectionChanged += (_, _) =>
-        {
-            if (updating) return;
-            if (zoom.SelectedIndex == 0) Fit();
-            else if (double.TryParse((zoom.SelectedItem as string)?.TrimEnd('%'), out var percent)) ZoomAt(percent / 100 / scene.Zoom, new Point(scene.Width / 2, scene.Height / 2));
-        };
-        var delete = IconButton("trash", "Clear tabs", ClearTabs); delete.Classes.Add("close");
-        var canvasControls = CompactRow(delete, Separator(), zoom, IconButton("fit", "Fit", Fit), IconButton("focus", "Focus mode", ToggleFocus));
-        Grid.SetColumn(canvasControls, 3); annotation.Children.Add(canvasControls);
-        var toolbar = Bar(annotation, 36, "Toolbar"); DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
-
+        extraTools = IconButton("more", "More tools", () => ShowMenu(extraTools,
+            AdditionalTools.Select(tool =>
+            {
+                var item = Menu(ToolName(tool), () => ChooseTool(tool), ToolIcon(tool));
+                item.Classes.Set("active-tool", overflowTool == tool);
+                return item;
+            }).ToArray()));
+        tools.Children.Add(extraTools);
+        zoomAction = Command("", "Zoom", ShowZoomMenu);
+        zoomAction.Width = 82;
+        zoomAction.Content = CompactRow(zoomCaption, new EditorIcon("chevron", 10));
         colour = Command("", "Colour", () => ShowColours(colour));
-        colour.Content = CompactRow(activeColour, new TextBlock { Text = Words.T("Colour"), VerticalAlignment = VerticalAlignment.Center });
+        colour.Content = CompactRow(activeColour, new EditorIcon("chevron", 10));
+        Avalonia.Automation.AutomationProperties.SetName(colour, Words.T("Colour"));
         form = Command("Shape", "Shape", () => ShapeOptions(form));
-        font.Height = fontSize.Height = 26; font.MinHeight = fontSize.MinHeight = 0;
-        font.VerticalContentAlignment = fontSize.VerticalContentAlignment = VerticalAlignment.Center;
-        ToolTip.SetTip(font, Words.T("Font")); ToolTip.SetTip(fontSize, Words.T("Font size"));
-        fontSize.LostFocus += (_, _) => { if (fontSize.IsEnabled && !updating && !string.IsNullOrWhiteSpace(fontSize.Text)) Change(mark => mark.FontSize = Read(fontSize, 6, 600)); };
-        font.LostFocus += (_, _) => { if (font.IsEnabled && !updating && !string.IsNullOrWhiteSpace(font.Text) && font.Text.Trim() != (Active.Selected ?? preferences.For(scene.Tool)).FontFamily) Change(mark => mark.FontFamily = font.Text.Trim()); };
-        fontsButton = IconButton("chevron", "Font", () => FontList(fontsButton!), height: 26);
-        var sizes = IconButton("chevron", "Font size", () => FontOptions(sizesButton!), height: 26);
-        sizesButton = sizes;
-        bold = IconButton("bold", "Bold", () => Change(mark => mark.Bold = !mark.Bold), height: 26);
-        italic = IconButton("italic", "Italic", () => Change(mark => mark.Italic = !mark.Italic), height: 26);
-        outline = IconButton("outline", "Outline", () => Change(mark => mark.TextOutline = !mark.TextOutline), height: 26);
-        layersAction = Command("Layers", "Layers", () => Run(Layers));
-        stylesAction = Command("Styles", "Styles", () => ShowStyles(stylesAction));
-        foreach (var control in new Control[] { colour, form, font, fontsButton, fontSize, sizes, bold, italic, outline,
-            stylesAction, layersAction, Command("Canvas", "Canvas", () => Run(CanvasSettings)) }) properties.Children.Add(control);
-        var propbar = Bar(HorizontalStrip(properties), 34, "ToolSurface"); DockPanel.SetDock(propbar, Dock.Top); root.Children.Add(propbar);
+        textOptions = Command("Text", "Text options", () => ShowTextOptions(textOptions));
+        stylesAction = Command("Styles", "Styles", () => ShowStyles(stylesAction), height: 32);
+        stylesAction.Content = IconLabel("styles", Words.T("Styles"));
+        imageAction = IconButton("image", "Image", () => ShowMenu(imageAction,
+            Menu("New canvas", NewCanvas, "plus"),
+            Menu("Paste into new tab", () => Run(() => Paste(true)), "paste"),
+            new Separator(), Menu("Canvas", () => Run(CanvasSettings)), Menu("Recognise text", () => Run(Ocr), "ocr"),
+            Menu("Replace text", BeginTextReplacement, "ocr"), Menu("Resize canvas", BeginCanvasResize, "crop"),
+            Menu("Transform screenshot", BeginScreenshotTransform, "crop")));
+        imageAction.Width = 42;
+        imageAction.Content = CompactRow(new EditorIcon("image"), new EditorIcon("chevron", 10));
+        tools.Children.Add(new Border
+        {
+            Width = 1, Height = 16, Margin = new Thickness(3, 0), Background = Palette["Border"],
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        tools.Children.Add(imageAction);
+        transformAction = Command("Transform", "Transform", () => ShowMenu(transformAction!, TransformCommands()), height: 30);
+        foreach (var control in new[] { colour, form, textOptions, transformAction })
+            properties.Children.Add(control);
 
-        var tabbar = Bar(HorizontalStrip(tabs), 32, "TabBar"); DockPanel.SetDock(tabbar, Dock.Top); root.Children.Add(tabbar);
-        status.VerticalAlignment = VerticalAlignment.Center; status.FontSize = 10;
-        var footer = Bar(status, 20, "Toolbar"); footer.BorderThickness = new Thickness(0, 1, 0, 0); DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        var workspace = new Grid(); workspace.Children.Add(viewport);
+        var history = CompactRow(IconButton("undo", "Undo", () => { Active.Undo(); Rebuild(); }),
+            IconButton("redo", "Redo", () => { Active.Redo(); Rebuild(); }));
+        history.Spacing = 1;
+        toolIsland = ControlGroup(tools, "Card");
+        toolIsland.Padding = new Thickness(4, 3);
+        toolIsland.CornerRadius = new CornerRadius(14);
+        toolIsland.BorderBrush = Palette["Border"];
+        toolIsland.BorderThickness = new Thickness(1);
+        toolOptionsAction = IconButton("settings", "Tool options", ShowToolOptionsMenu, "secondary");
+        toolOptionsAction.Width = 42;
+        toolOptionsAction.HorizontalAlignment = HorizontalAlignment.Left;
+        toolOptionsAction.Content = CompactRow(new EditorIcon("settings", 16), compactColour);
+        toolOptionsSlot = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+            Children = { properties, toolOptionsAction }
+        };
+        toolIslandRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,*"),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 8, 0, 0),
+            Children = { toolIsland, toolOptionsSlot }
+        };
+        Grid.SetColumn(toolIsland, 1);
+        Grid.SetColumn(toolOptionsSlot, 2);
+
+        var viewControls = CompactRow(zoomAction, IconButton("fit", "Fit", Fit), IconButton("focus", "Focus mode", ToggleFocus));
+        var canvasControls = CompactRow(CompactRow(stylesAction, layersAction), viewControls);
+        canvasControls.Spacing = 10;
+        documentToolbar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            Children = { ControlGroup(history, "Input"), canvasControls }
+        };
+        Grid.SetColumn(canvasControls, 2);
+        var footer = Bar(documentToolbar, 49, "Toolbar");
+        footer.BorderThickness = new Thickness(0, 1, 0, 0);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+
+        status.VerticalAlignment = VerticalAlignment.Center;
+        status.TextTrimming = TextTrimming.CharacterEllipsis;
+        status.FontSize = 10;
+        var statusBar = Bar(status, 20, "Background");
+        statusBar.BorderThickness = new Thickness(0);
+        DockPanel.SetDock(statusBar, Dock.Bottom);
+        root.Children.Add(statusBar);
+        var workspace = new Grid { Background = Palette["Workspace"], Children = { viewport } };
         using (var icon = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon.png"))
             if (icon != null) emptyState.Children.Add(new Image { Source = new Avalonia.Media.Imaging.Bitmap(icon), Width = 62, Height = 62, Margin = new Thickness(0, 0, 0, 6) });
-        emptyState.Children.Add(new TextBlock { Text = Words.T("A place for your screenshots"), FontSize = 21, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-        emptyState.Children.Add(new TextBlock { Text = Words.T("Capture your screen, open a file or paste an image."), FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
-        var starters = CompactRow(Command("Paste", "Paste", () => Run(() => Paste(true)), "paste", 32), Command("Open", "Open", () => Run(Open), "open", 32));
-        starters.HorizontalAlignment = HorizontalAlignment.Center; emptyState.Children.Add(starters);
-        var first = Command("+ " + Words.T("Capture"), "Capture", () => Run(() => Capture()), "capture", 34); first.HorizontalAlignment = HorizontalAlignment.Center; emptyState.Children.Add(first);
-        var blank = Command("New canvas", "New canvas", () => AddDocument(new())); blank.HorizontalAlignment = HorizontalAlignment.Center; emptyState.Children.Add(blank);
+        emptyState.Children.Add(new TextBlock { Text = Words.T("Open or capture a screenshot"), FontSize = 21, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        var first = Command("Capture", "Capture", () => Run(() => Capture()), "primary", 34);
+        first.Content = IconLabel("capture", Words.T("Capture"));
+        var starters = CompactRow(first,
+            Command("Open", "Open · ⌘O", () => Run(Open), height: 34),
+            Command("Paste", "Paste · ⌘V", () => Run(() => Paste(true)), height: 34));
+        starters.HorizontalAlignment = HorizontalAlignment.Center;
+        emptyState.Children.Add(starters);
+        var blank = Command("New canvas", "New canvas · ⌘N", NewCanvas, "icon");
+        blank.HorizontalAlignment = HorizontalAlignment.Center;
+        emptyState.Children.Add(blank);
         workspace.Children.Add(emptyState);
+        workspace.Children.Add(toolIslandRow);
         focusExit = IconButton("focus", "Exit focus mode", ToggleFocus); focusExit.IsVisible = false;
         focusExit.HorizontalAlignment = HorizontalAlignment.Right; focusExit.VerticalAlignment = VerticalAlignment.Top; focusExit.Margin = new Thickness(10);
         workspace.Children.Add(focusExit); root.Children.Add(workspace); Content = root;
+        SizeChanged += (_, _) => UpdateToolStrip();
     }
-    private Button? sizesButton, fontsButton;
+    private Button? transformAction;
+    private static string ToolIcon(Tool tool) => tool == Tool.ProcessConnector ? "connector" : tool.ToString().ToLowerInvariant();
     private static string ToolName(Tool tool) => tool switch { Tool.RegionSelect => "Selection", Tool.Step => "Step number", Tool.ProcessBlock => "Process block", Tool.ProcessConnector => "Connector", _ => tool.ToString() };
-    private void UpdateCaptureCaption() => captureAction.Content = "+ " + Words.T("Capture") + (captureDelay == 0 ? "" : $" · {captureDelay} s");
+    private void UpdateCaptureCaption() => captureAction.Content = IconLabel("capture", Words.T("Capture") + (captureDelay == 0 ? "" : $" · {captureDelay} s"));
     private void CaptureMenu(Button anchor)
     {
         var delay = new ComboBox { ItemsSource = new[] { "0 s", "3 s", "5 s", "10 s" }, SelectedIndex = Array.IndexOf(new[] { 0, 3, 5, 10 }, captureDelay), Width = 76, Height = 30, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
@@ -182,9 +324,13 @@ public sealed partial class MainWindow
         delayRow.Children.Add(new TextBlock { Text = Words.T("Delay"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) });
         Grid.SetColumn(delay, 1); delayRow.Children.Add(delay);
         var items = new List<Control>();
-        foreach (var (mode, label) in new[] { ("region", "Region"), ("window", "Window"), ("monitor", "Main display") })
+        for (int i = 0; i < CaptureShortcuts.Length; i++)
         {
-            var item = Menu(label, () => { captureMode = mode; Run(() => Capture(mode)); }, mode == captureMode ? "fit" : null); items.Add(item);
+            var (mode, label, _) = CaptureShortcuts[i];
+            string gesture = captureHotkeys[i].Text;
+            var item = Menu(label, () => { captureMode = mode; Run(() => Capture(mode)); }, mode == captureMode ? "fit" : null);
+            item.Header = $"{Words.T(label)}    {gesture}";
+            items.Add(item);
         }
         items.Add(new Separator()); items.Add(new MenuItem { Header = delayRow, StaysOpenOnClick = true });
         ShowMenu(anchor, items.ToArray());
@@ -196,24 +342,33 @@ public sealed partial class MainWindow
         EditorStyles.Apply(preferences.Theme);
         Background = Palette["Background"]; Foreground = Palette["Text"]; viewport.Background = Palette["Workspace"];
         foreach (var bar in bars) { bar.Background = Palette[(string)bar.Tag!]; bar.BorderBrush = Palette["Border"]; }
-        foreach (var line in separators) line.Background = Palette["Border"];
-        shotCount.Foreground = status.Foreground = Palette["Muted"];
+        canvasFrame.BorderBrush = Palette["Border"];
+        canvasFrame.BoxShadow = BoxShadows.Parse(Palette.Light ? "0 5 16 0 #320E2034" : "0 5 20 0 #6003060C");
+        toolIsland.BoxShadow = BoxShadows.Parse(Palette.Light ? "0 4 12 0 #310E2034" : "0 4 14 0 #7503060C");
+        status.Foreground = Palette["Muted"];
         scene.LightCheckerboard = Palette.Light;
         scene.InvalidateVisual();
         RebuildTabs(); RefreshControls();
     }
-    private void ToggleTheme()
+    private void ShowThemeMenu(Button anchor)
     {
-        preferences.Theme = preferences.Theme switch { "Blue" => "Graphite", "Graphite" => "Light", _ => "Blue" };
-        preferences.Save(PlatformServices.SettingsPath); ApplyTheme();
+        ShowMenu(anchor, ThemeChoices.Select(choice => Menu(choice.Label, () =>
+        {
+            preferences.Theme = choice.Id;
+            preferences.Save(PlatformServices.SettingsPath);
+            ApplyTheme();
+        }, preferences.Theme == choice.Id ? "check" : null)).ToArray());
     }
+
     private void ToggleTopmost() { Topmost = preferences.AlwaysOnTop = !Topmost; preferences.Save(PlatformServices.SettingsPath); }
     private void ToggleFocus()
     {
         focusMode = !focusMode;
-        foreach (var bar in bars) if (!Equals(bar.Tag, "TabBar")) bar.IsVisible = !focusMode;
+        foreach (var bar in bars) bar.IsVisible = !focusMode;
+        toolIslandRow.IsVisible = !focusMode;
+        canvasFrame.Margin = focusMode ? CenteredCanvasMargin : IslandCanvasMargin;
         focusExit.IsVisible = focusMode;
-        Avalonia.Threading.Dispatcher.UIThread.Post(Fit);
+        Dispatcher.UIThread.Post(Fit, DispatcherPriority.Loaded);
     }
     private void RefreshControls()
     {
@@ -222,36 +377,71 @@ public sealed partial class MainWindow
         var mark = Active.Selected ?? preferences.For(scene.Tool);
         bool loaded = documents.Count > 0;
         viewport.IsVisible = loaded; emptyState.IsVisible = !loaded;
-        copyAction.IsEnabled = saveAction.IsEnabled = tools.IsEnabled = zoom.IsEnabled = layersAction.IsEnabled = loaded;
-        bool colourTool = mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.Image or Tool.Blur or Tool.Pixelate or Tool.Magnify);
-        colour.IsEnabled = loaded && colourTool;
-        activeColour.Background = new SolidColorBrush(Color.Parse(ValidColour(mark.Color) ? mark.Color : "#00000000"));
-        form.IsEnabled = loaded && mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.Image or Tool.Text or Tool.Step);
+        copyAction.IsEnabled = saveAction.IsEnabled = extraTools.IsEnabled = zoomAction.IsEnabled = layersAction.IsEnabled = loaded;
+        bool colourTool = mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.CanvasResize or Tool.Image or Tool.Blur or Tool.Pixelate or Tool.Magnify);
+        colour.IsVisible = loaded && colourTool;
+        activeColour.Background = compactColour.Background = new SolidColorBrush(Color.Parse(ValidColour(mark.Color) ? mark.Color : "#00000000"));
+        compactColour.IsVisible = colour.IsVisible;
+        form.IsVisible = loaded && mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.CanvasResize or Tool.Image or Tool.Text or Tool.Step);
         form.Content = Words.T(mark.Tool is Tool.Blur or Tool.Pixelate or Tool.Magnify ? "Strength" : "Shape");
         bool text = loaded && mark.Tool is Tool.Text or Tool.ProcessBlock or Tool.Step;
-        font.IsEnabled = fontSize.IsEnabled = bold.IsEnabled = italic.IsEnabled = outline.IsEnabled = sizesButton!.IsEnabled = fontsButton!.IsEnabled = text;
-        font.Text = text ? mark.FontFamily : ""; fontSize.Text = text ? mark.FontSize.ToString("0.##", CultureInfo.InvariantCulture) : "";
-        bold.Classes.Set("selected", text && mark.Bold); italic.Classes.Set("selected", text && mark.Italic); outline.Classes.Set("selected", text && mark.TextOutline);
-        foreach (var (tool, button) in toolButtons) button.Classes.Set("selected", tool == scene.Tool);
-        shotCount.Text = Words.T("Shots").ToUpperInvariant() + " · " + documents.Count;
-        zoom.PlaceholderText = loaded ? (scene.Zoom * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
-        zoom.SelectedIndex = -1;
+        textOptions.IsVisible = text;
+        transformAction!.IsVisible = loaded && mark.Tool is Tool.Select or Tool.Image or Tool.CanvasResize;
+        stylesAction.IsEnabled = loaded;
+        foreach (var (tool, button) in toolButtons)
+        {
+            button.IsEnabled = loaded;
+            button.Classes.Set("selected", tool == scene.Tool);
+        }
+        UpdateToolStrip();
+        zoomCaption.Text = loaded ? (scene.Zoom * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
+        Avalonia.Automation.AutomationProperties.SetName(zoomAction, $"{Words.T("Zoom")} · {zoomCaption.Text}");
         StyleCaption(); updating = false;
     }
+    private void UpdateToolStrip()
+    {
+        if (toolIslandRow == null) return;
+        bool compact = ClientSize.Width < 1080;
+        if (compactDocumentActions != compact)
+        {
+            compactDocumentActions = compact;
+            foreach (var (button, icon, label) in new[] { (stylesAction, "styles", "Styles"), (layersAction, "layers", "Layers") })
+            {
+                button.Width = compact ? 32 : double.NaN;
+                button.Padding = compact ? new Thickness(0) : new Thickness(10, 3);
+                button.Content = compact ? new EditorIcon(icon, 16) : IconLabel(icon, Words.T(label));
+            }
+        }
+
+        bool compactOptions = ClientSize.Width < 1440;
+        toolOptionsSlot.Width = compactOptions ? 42 : 194;
+        properties.IsVisible = !compactOptions;
+        toolOptionsAction.IsVisible = compactOptions && properties.Children.Any(control => control.IsVisible);
+        Tool? activeOverflow = AdditionalTools.Contains(scene.Tool) ? scene.Tool : null;
+        if (overflowTool != activeOverflow)
+        {
+            overflowTool = activeOverflow;
+            string label = activeOverflow is Tool current ? $"{Words.T("More tools")} · {Words.T(ToolName(current))}" : Words.T("More tools");
+            Avalonia.Automation.AutomationProperties.SetName(extraTools, label);
+            ToolTip.SetTip(extraTools, label);
+        }
+        extraTools.Classes.Set("selected", activeOverflow != null);
+    }
+
     private void RebuildTabs()
     {
         tabs.Children.Clear();
         foreach (var document in documents)
         {
             var select = Command("", document.Title, () => Switch(document), "icon", 22);
-            select.Content = new TextBlock { Text = document.Title, MaxWidth = 190, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
+            select.Content = new TextBlock { Text = document.Title, MaxWidth = 138, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
             select.Padding = new Thickness(8, 1); select.Background = Brushes.Transparent; select.BorderBrush = Brushes.Transparent;
             var close = IconButton("close", "Close", () => CloseTab(document), height: 22); close.Classes.Add("close");
             var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(select); row.Children.Add(close);
             bool selected = document == Active;
-            tabs.Children.Add(new Border { Child = row, Height = 26, Padding = new Thickness(0, 1, 1, 1), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Background = Palette[selected ? "Selected" : "Input"], BorderBrush = Palette[selected ? "SelectedBorder" : "Border"], VerticalAlignment = VerticalAlignment.Center });
+            tabs.Children.Add(new Border { Child = row, Height = 26, Padding = new Thickness(0, 1, 1, 1), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = Palette[selected ? "Selected" : "Input"], BorderBrush = selected ? Palette["SelectedBorder"] : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center });
         }
-        var add = IconButton("plus", "New canvas", () => AddDocument(new Document { Title = Words.T("Canvas") + " " + DateTime.Now.ToString("HH:mm:ss") }), height: 26);
+        var add = IconButton("plus", "New canvas", NewCanvas, height: 26);
         tabs.Children.Add(add);
     }
     internal void PrepareVisualCheck(string theme, double width)

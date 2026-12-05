@@ -78,8 +78,11 @@ void ss_clipboard_text(const char *text) {
 }
 static OSStatus hotkey_event(EventHandlerCallRef next, EventRef event, void *data) {
     EventHotKeyID key;
-    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) == noErr && shortcut_callback)
-        shortcut_callback((int)key.id);
+    if (!shortcut_callback ||
+        GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr ||
+        key.signature != 'ScSh' || key.id >= 3)
+        return eventNotHandledErr;
+    shortcut_callback((int)key.id);
     return noErr;
 }
 void ss_hotkeys_stop(void) {
@@ -87,15 +90,27 @@ void ss_hotkeys_stop(void) {
     if (handler) { RemoveEventHandler(handler); handler = NULL; }
     shortcut_callback = NULL;
 }
-int ss_hotkeys_start(void (*callback)(int)) {
+int ss_hotkeys_start(void (*callback)(int), const unsigned char *letters, const unsigned char *modifiers) {
     ss_hotkeys_stop(); shortcut_callback = callback;
     EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
     if (InstallApplicationEventHandler(hotkey_event, 1, &type, NULL, &handler) != noErr) return 0;
-    const UInt32 keys[] = { kVK_ANSI_S, kVK_ANSI_W, kVK_ANSI_M };
-    int count = 0;
+    const UInt32 keys[] = {
+        kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G,
+        kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M, kVK_ANSI_N,
+        kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U,
+        kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z
+    };
+    int registered = 0;
     for (int i = 0; i < 3; ++i) {
         EventHotKeyID identity = { 'ScSh', (UInt32)i };
-        if (RegisterEventHotKey(keys[i], controlKey | optionKey, identity, GetApplicationEventTarget(), 0, &shortcuts[i]) == noErr) count++;
+        unsigned int letter = letters[i] - 'A';
+        if (letter >= sizeof(keys) / sizeof(*keys)) continue;
+        UInt32 flags = 0;
+        if (modifiers[i] & 1) flags |= controlKey;
+        if (modifiers[i] & 2) flags |= optionKey;
+        if (modifiers[i] & 4) flags |= shiftKey;
+        if (modifiers[i] & 8) flags |= cmdKey;
+        if (RegisterEventHotKey(keys[letter], flags, identity, GetApplicationEventTarget(), 0, &shortcuts[i]) == noErr) registered |= 1 << i;
     }
-    return count;
+    return registered;
 }

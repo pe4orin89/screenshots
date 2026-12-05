@@ -13,6 +13,11 @@ internal sealed class EditorIcon : Control
     private readonly bool half;
     private static readonly Dictionary<string, string> Paths = new()
     {
+        ["check"] = "M5,12 L10,17 20,7",
+        ["styles"] = "M5,6 H19 M5,12 H19 M5,18 H19 M8,4 V8 M15,10 V14 M10,16 V20",
+        ["capture"] = "M3,7 H7 L9,4 H15 L17,7 H21 V20 H3 Z M12,9 A4,4 0 1 1 11.99,9",
+        ["copy"] = "M9,8 H21 V21 H9 Z M6,16 H3 V3 H16 V5",
+        ["save"] = "M12,3 V15 M8,11 L12,15 16,11 M4,16 V21 H20 V16",
         ["open"] = "M3,19 V6 H9 L11,9 H21 L18,19 Z M3,10 H21",
         ["paste"] = "M8,5 H5 V21 H19 V5 H16 M9,3 H15 V7 H9 Z M8,11 H16 M8,15 H14",
         ["image"] = "M3,4 H21 V20 H3 Z M3,16 L8,11 13,16 17,12 21,16 M16,7 A1,1 0 1 1 15.99,7",

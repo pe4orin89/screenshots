@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -15,6 +16,8 @@ internal static class Dialogs
     internal static Button Button(string text, Action action)
     {
         var button = new Button { Content = Words.T(text), MinHeight = 32, Padding = new Thickness(12, 5), VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center };
+        if (text is "Apply" or "Save" or "Copy") button.Classes.Add("primary");
+        if (text == "Cancel") { button.Classes.Add("secondary"); button.IsCancel = true; }
         button.Click += async (_, _) =>
         {
             try { action(); }
@@ -22,16 +25,35 @@ internal static class Dialogs
         };
         return button;
     }
-    internal static TextBlock Label(string text) => new() { Text = Words.T(text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 0, 4) };
+    internal static TextBlock Hint(string text) => new()
+    {
+        Text = Words.T(text), Foreground = EditorStyles.Current["Muted"],
+        FontSize = 12, LineHeight = 17, TextWrapping = TextWrapping.Wrap
+    };
+
+    internal static TextBlock InlineError() => new()
+    {
+        Foreground = EditorStyles.Current["Danger"], TextWrapping = TextWrapping.Wrap, IsVisible = false
+    };
+
+    internal static void ShowError(TextBlock error, string message)
+    {
+        error.Text = Words.T(message);
+        error.IsVisible = true;
+    }
+
+    internal static TextBlock Label(string text) => new() { Text = Words.T(text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 5, 0, 3), FontWeight = FontWeight.Medium };
     internal static Window Window(Window owner, string title, double width, double height)
     {
         var screen = owner.Screens.ScreenFromWindow(owner);
         double maxHeight = screen == null ? 720 : screen.WorkingArea.Height / screen.Scaling - 64;
         double maxWidth = screen == null ? 1000 : screen.WorkingArea.Width / screen.Scaling - 48;
-        return new Window { Title = Words.T(title), Width = Math.Min(width, maxWidth), SizeToContent = SizeToContent.Height,
+        var dialog = new Window { Title = Words.T(title), Width = Math.Min(width, maxWidth), SizeToContent = SizeToContent.Height,
             MinWidth = Math.Min(width, maxWidth), MinHeight = 0, MaxWidth = maxWidth, MaxHeight = Math.Max(240, maxHeight),
             WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = owner.RequestedThemeVariant,
-            Background = EditorStyles.Current["PropertiesSurface"], ShowInTaskbar = false };
+            Background = EditorStyles.Current["PropertiesSurface"], ShowInTaskbar = false, UseLayoutRounding = true };
+        dialog.Classes.Add("editor-dialog");
+        return dialog;
     }
     internal static double BodyHeight(Window window, double reserve = 100) => Math.Max(100, window.MaxHeight - reserve);
     internal static StackPanel Row(params Control[] controls)
@@ -39,52 +61,248 @@ internal static class Dialogs
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         foreach (var control in controls) row.Children.Add(control); return row;
     }
+    internal static Grid FormField(string caption, Control input)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,180"), ColumnSpacing = 14 };
+        var label = Label(caption);
+        label.TextWrapping = TextWrapping.Wrap;
+        row.Children.Add(label);
+        Grid.SetColumn(input, 1);
+        input.HorizontalAlignment = HorizontalAlignment.Stretch;
+        row.Children.Add(input);
+        Avalonia.Automation.AutomationProperties.SetName(input, Words.T(caption));
+        return row;
+    }
+
+    internal static Border Preview(Control content) => new()
+    {
+        Child = content, CornerRadius = new CornerRadius(12), ClipToBounds = true,
+        Background = EditorStyles.Current["Input"], BorderBrush = EditorStyles.Current["Border"],
+        BorderThickness = new Thickness(1)
+    };
+
+    internal static void SetContent(Window window, Control body, Control actions)
+    {
+        var palette = EditorStyles.Current;
+        var root = new DockPanel();
+        var footer = new Border
+        {
+            Background = palette["Surface"], BorderBrush = palette["Border"],
+            BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(20, 12),
+            Child = actions
+        };
+        if (actions is StackPanel { Orientation: Orientation.Horizontal })
+            actions.HorizontalAlignment = HorizontalAlignment.Right;
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        root.Children.Add(new ScrollViewer
+        {
+            Content = new Border { Child = body, Padding = new Thickness(20, 16) },
+            MaxHeight = BodyHeight(window, 118), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+        });
+        window.Content = root;
+    }
+
     internal static TextBox Number(double value, double width = 76) => new() { Text = value.ToString("0.##", CultureInfo.InvariantCulture), Width = width, MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
-    internal static double Read(TextBox text, double min, double max) => double.TryParse(text.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value >= min && value <= max ? value : throw new ArgumentException($"Enter a number from {min} to {max}.");
+    internal static bool TryRead(TextBox input, double min, double max, out double value)
+    {
+        bool parsed = double.TryParse(input.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
+            || double.TryParse(input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        return parsed && double.IsFinite(value) && value >= min && value <= max;
+    }
+
+    internal static double Read(TextBox input, double min, double max) => TryRead(input, min, max, out double value)
+        ? value
+        : throw new ArgumentException(string.Format(Words.T("Enter a number from {0} to {1}."), min, max));
+
+    internal static (Grid Control, TextBox Input) NumberSlider(
+        string caption, double value, double min, double max, double step = 1, double? usualMaximum = null, double? labelWidth = null)
+    {
+        double sliderMax = Math.Clamp(Math.Max(value, usualMaximum ?? max), min, max);
+        var prefix = Label(caption);
+        prefix.Margin = default;
+        prefix.TextWrapping = TextWrapping.Wrap;
+        var input = Number(value, 64);
+        input.TextAlignment = TextAlignment.Center;
+        var slider = new Slider
+        {
+            Minimum = min, Maximum = sliderMax, Value = Math.Clamp(value, min, sliderMax),
+            TickFrequency = step, IsSnapToTickEnabled = true,
+            SmallChange = step, LargeChange = step * 5, VerticalAlignment = VerticalAlignment.Center
+        };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        if (labelWidth is double width)
+        {
+            row.ColumnDefinitions.Insert(0, new ColumnDefinition(width, GridUnitType.Pixel));
+            Grid.SetColumn(slider, 1);
+        }
+        else
+        {
+            row.RowDefinitions = new RowDefinitions("Auto,Auto");
+            Grid.SetRow(slider, 1);
+            Grid.SetColumnSpan(slider, 2);
+        }
+        Grid.SetColumn(input, row.ColumnDefinitions.Count - 1);
+        row.Children.Add(prefix);
+        row.Children.Add(slider);
+        row.Children.Add(input);
+        AutomationProperties.SetName(input, Words.T(caption));
+        AutomationProperties.SetName(slider, Words.T(caption));
+        bool synchronizing = false;
+        slider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Slider.ValueProperty && !synchronizing)
+                input.Text = slider.Value.ToString("0.##", CultureInfo.CurrentCulture);
+        };
+        input.TextChanged += (_, _) =>
+        {
+            if (!TryRead(input, min, max, out double exact) || Math.Abs(exact - slider.Value) < .000001) return;
+            synchronizing = true;
+            slider.Maximum = Math.Max(usualMaximum ?? max, exact);
+            slider.Value = exact;
+            synchronizing = false;
+        };
+        return (row, input);
+    }
+
     internal static async Task Message(Window owner, string title, string message)
     {
         var window = Window(owner, title, 540, 260);
-        var panel = new DockPanel { Margin = new Thickness(20) };
-        var close = Button("Close", () => window.Close()); close.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(close, Dock.Bottom); panel.Children.Add(close);
-        panel.Children.Add(new ScrollViewer { MaxHeight = BodyHeight(window), Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap } }); window.Content = panel;
+        var close = Button("Close", () => window.Close());
+        close.IsCancel = true;
+        var content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, LineHeight = 19 };
+        SetContent(window, content, Row(close));
         await window.ShowDialog(owner);
     }
     internal static async Task<string?> Text(Window owner, string title, string initial, bool readOnly = false)
     {
         var window = Window(owner, title, 560, 380); var input = new TextBox { Text = initial, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsReadOnly = readOnly, MinHeight = 140, MaxHeight = BodyHeight(window), VerticalContentAlignment = VerticalAlignment.Top };
-        var panel = new DockPanel { Margin = new Thickness(16) }; var buttons = Row(Button("Cancel", () => window.Close((string?)null)), Button(readOnly ? "Copy" : "Apply", () => { if (readOnly) Native.ss_clipboard_text(input.Text ?? ""); window.Close(input.Text ?? ""); }));
-        buttons.HorizontalAlignment = HorizontalAlignment.Right; buttons.Margin = new Thickness(0, 14, 0, 0); DockPanel.SetDock(buttons, Dock.Bottom); panel.Children.Add(buttons); panel.Children.Add(input); window.Content = panel;
+        var buttons = Row(Button("Cancel", () => window.Close((string?)null)), Button(readOnly ? "Copy" : "Apply", () =>
+        {
+            if (readOnly) Native.ss_clipboard_text(input.Text ?? "");
+            window.Close(input.Text ?? "");
+        }));
+        SetContent(window, input, buttons);
         window.Opened += (_, _) => input.Focus();
         return await window.ShowDialog<string?>(owner);
     }
-    internal static async Task<string?> Colour(Window owner, string initial)
+    internal static async Task<string?> Colour(Window owner, string initial, Action<string>? previewChanged = null)
     {
         var window = Window(owner, "Colour", 400, 600);
-        var layout = new DockPanel { Margin = new Thickness(18) }; var panel = new StackPanel { Spacing = 10 };
-        var square = new ColourSquare(); var hue = new Slider { Minimum = 0, Maximum = 359.9, Value = 0 }; var alpha = new Slider { Minimum = 0, Maximum = 255, Value = 255 };
-        var hex = new TextBox { Text = initial, MinHeight = 34 }; var preview = new Border { Height = 28, CornerRadius = new CornerRadius(6) }; bool syncing = false;
-        void Refresh(bool updateSquare = true)
+        var panel = new StackPanel { Spacing = 9 };
+        var square = new ColourSquare();
+        var hue = new Slider { Minimum = 0, Maximum = 359.9 };
+        var alpha = new Slider { Minimum = 0, Maximum = 255, Value = 255 };
+        var hex = new TextBox { Text = initial, MinHeight = 34 };
+        var preview = new Border { Height = 28, CornerRadius = new CornerRadius(6) };
+        string? displayedColour = null;
+        bool syncing = false;
+        void UpdatePreview(string value, bool writeHex = true)
         {
-            if (syncing) return; syncing = true; square.Alpha = (byte)alpha.Value; square.Hue = hue.Value;
-            string value = square.Hex; hex.Text = value; preview.Background = new SolidColorBrush(Avalonia.Media.Color.Parse(value));
-            if (updateSquare) square.Refresh(); syncing = false;
+            bool changed = displayedColour != value;
+            displayedColour = value;
+            if (writeHex && hex.Text != value) hex.Text = value;
+            if (!changed) return;
+            preview.Background = new SolidColorBrush(Avalonia.Media.Color.Parse(value));
+            previewChanged?.Invoke(value);
         }
-        void Set(string value)
+        void ReadSliders(bool updateSquare = false)
         {
-            if (!ValidColour(value)) return; var c = RenderEngine.Color(value); c.ToHsv(out float h, out float s, out float v);
-            syncing = true; hue.Value = h; alpha.Value = c.Alpha; square.Hue = h; square.Saturation = s / 100; square.Brightness = v / 100; square.Alpha = c.Alpha; syncing = false; Refresh();
+            if (syncing) return;
+            square.Alpha = (byte)alpha.Value;
+            square.Hue = hue.Value;
+            if (updateSquare) square.Refresh();
+            UpdatePreview(square.Hex);
         }
-        hue.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) Refresh(); }; alpha.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) Refresh(); };
-        square.Changed = () => Refresh(false); hex.LostFocus += (_, _) => Set(hex.Text ?? "");
-        panel.Children.Add(square); panel.Children.Add(hue);
+        void Set(string value, bool writeHex = true)
+        {
+            if (!ValidColour(value)) return;
+            value = Normalize(value);
+            if (value != displayedColour)
+            {
+                var colour = RenderEngine.Color(value);
+                colour.ToHsv(out float h, out float s, out float v);
+                syncing = true;
+                hue.Value = h;
+                alpha.Value = colour.Alpha;
+                square.Hue = hue.Value;
+                square.Saturation = s / 100;
+                square.Brightness = v / 100;
+                square.Alpha = colour.Alpha;
+                syncing = false;
+                square.Refresh();
+            }
+            UpdatePreview(value, writeHex);
+        }
+        hue.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) ReadSliders(true); };
+        alpha.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) ReadSliders(); };
+        square.Changed = () => ReadSliders();
+        hex.LostFocus += (_, _) => Set(hex.Text ?? "");
+        panel.Children.Add(Preview(square));
+        AutomationProperties.SetName(hue, Words.T("Hue"));
+        var hueRamp = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, .5, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, .5, RelativeUnit.Relative)
+        };
+        Color[] stops = [Colors.Red, Colors.Yellow, Colors.Lime, Colors.Cyan, Colors.Blue, Colors.Magenta, Colors.Red];
+        for (int i = 0; i < stops.Length; i++)
+            hueRamp.GradientStops.Add(new GradientStop(stops[i], i / (double)(stops.Length - 1)));
+        foreach (string key in new[] { "SliderTrackFill", "SliderTrackFillPointerOver", "SliderTrackFillPressed",
+            "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed" })
+            hue.Resources[key] = Brushes.Transparent;
+        panel.Children.Add(new Grid
+        {
+            Children =
+            {
+                new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = hueRamp,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0), IsHitTestVisible = false },
+                hue
+            }
+        });
         var swatches = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (string value in new[] { "#FFFFFFFF", "#FFE5E7EB", "#FF111827", "#FF000000", "#FFEA6474", "#FFFFD166", "#FF57D5C9", "#FF5AA5FF", "#FFA88CFF", "#FF4DBF8D", "#00000000" })
         {
-            string colour = value; var b = new Button { Width = 30, Height = 30, Margin = new Thickness(3), Background = new SolidColorBrush(Avalonia.Media.Color.Parse(value)), BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, CornerRadius = new CornerRadius(15) }; ToolTip.SetTip(b, value); b.Click += (_, _) => Set(colour); swatches.Children.Add(b);
+            string colour = value; var b = new Button { Width = 27, Height = 27, Margin = new Thickness(2), Background = new SolidColorBrush(Avalonia.Media.Color.Parse(value)), BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, CornerRadius = new CornerRadius(15) }; ToolTip.SetTip(b, value); b.Click += (_, _) => Set(colour); swatches.Children.Add(b);
         }
-        panel.Children.Add(swatches); panel.Children.Add(hex); panel.Children.Add(Label("Transparent")); panel.Children.Add(alpha); panel.Children.Add(preview);
-        var sample = Button("Eyedropper", async () => { window.Opacity = 0; try { string? value = await Native.SampleColor(); if (value != null) Set(value); } finally { window.Opacity = 1; window.Activate(); } }); panel.Children.Add(sample);
-        var actions = Row(Button("Cancel", () => window.Close((string?)null)), Button("Apply", () => { if (ValidColour(hex.Text)) window.Close(Normalize(hex.Text!)); })); actions.HorizontalAlignment = HorizontalAlignment.Right; actions.Margin = new Thickness(0, 16, 0, 0); DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions); layout.Children.Add(new ScrollViewer { Content = panel, MaxHeight = BodyHeight(window, 110) }); window.Content = layout; Set(initial);
+        panel.Children.Add(swatches);
+        var valueRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,42"), ColumnSpacing = 8 };
+        valueRow.Children.Add(hex);
+        Grid.SetColumn(preview, 1);
+        valueRow.Children.Add(preview);
+        panel.Children.Add(valueRow);
+        var opacityAmount = new TextBlock { Text = "100%", MinWidth = 36, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+        alpha.Width = 134;
+        alpha.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) opacityAmount.Text = $"{alpha.Value / 255:P0}"; };
+        AutomationProperties.SetName(alpha, Words.T("Opacity"));
+        panel.Children.Add(FormField("Opacity", Row(alpha, opacityAmount)));
+        var sample = Button("Eyedropper", async () =>
+        {
+            window.Opacity = 0;
+            try { string? value = await Native.SampleColor(); if (value != null) Set(value); }
+            finally { window.Opacity = 1; window.Activate(); }
+        });
+        sample.HorizontalAlignment = HorizontalAlignment.Left;
+        panel.Children.Add(sample);
+        var error = InlineError();
+        panel.Children.Add(error);
+        AutomationProperties.SetName(hex, "HEX");
+        hex.TextChanged += (_, _) =>
+        {
+            error.IsVisible = false;
+            Set(hex.Text ?? "", writeHex: false);
+        };
+        var actions = Row(Button("Cancel", () => window.Close((string?)null)), Button("Apply", () =>
+        {
+            if (ValidColour(hex.Text)) window.Close(Normalize(hex.Text!));
+            else
+            {
+                ShowError(error, "Enter a colour in #RRGGBB or #AARRGGBB format.");
+                hex.Focus();
+            }
+        }));
+        SetContent(window, panel, actions);
+        Set(initial);
         return await window.ShowDialog<string?>(owner);
     }
     internal static bool ValidColour(string? s) => s != null && (s.Length == 7 || s.Length == 9) && s[0] == '#' && s.Skip(1).All(Uri.IsHexDigit);

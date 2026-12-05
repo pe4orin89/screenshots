@@ -2,7 +2,7 @@ using SkiaSharp;
 using Screenshots.Mac.Core;
 namespace Screenshots.Mac;
 
-public static class RenderEngine
+public static partial class RenderEngine
 {
     public static SKColor Color(string? hex)
     {
@@ -20,10 +20,12 @@ public static class RenderEngine
     public static byte[] Png(Document d){using var s=Create(d);Draw(s,d);using var i=s.Snapshot();using var data=i.Encode(SKEncodedImageFormat.Png,100);return data.ToArray();}
     public static byte[] Jpeg(Document d){using var s=Create(d);Draw(s,d);using var f=Create(d);f.Canvas.Clear(SKColors.White);using var i=s.Snapshot();f.Canvas.DrawImage(i,0,0);using var o=f.Snapshot();using var data=o.Encode(SKEncodedImageFormat.Jpeg,92);return data.ToArray();}
     private static void DrawBase(SKCanvas c,Document d){c.Clear(Color(d.CanvasColor));if(d.ImagePng is byte[] png){using var b=SKBitmap.Decode(png);if(b!=null)c.DrawBitmap(b,0,0);}}
-    public static void Draw(SKSurface surface,Document d,Guid? exclude=null)
+    public static void Draw(SKSurface surface,Document d,Guid? exclude=null,Mark? preview=null,bool omitScreenshot=false)
     {
-        var c=surface.Canvas;DrawBase(c,d);
-        foreach(var m in d.Objects){
+        var c=surface.Canvas;if(omitScreenshot)c.Clear(SKColors.Transparent);else DrawBase(c,d);
+        foreach(var mark in preview == null ? d.Objects : d.Objects.Append(preview)){
+            if (omitScreenshot && mark.IsScreenshotLayer) continue;
+            var m = d.ResolveArrow(mark);
             if(m.Tool is Tool.Pixelate or Tool.Blur or Tool.Magnify){Effect(surface,m);continue;}
             c.Save();
             if(m.Transform is Affine t)c.SetMatrix(new SKMatrix{ScaleX=(float)t.M11,SkewX=(float)t.M21,TransX=(float)t.OffsetX,SkewY=(float)t.M12,ScaleY=(float)t.M22,TransY=(float)t.OffsetY,Persp2=1});
@@ -41,24 +43,108 @@ public static class RenderEngine
             case Tool.Ellipse:if(fill.Color.Alpha>0)c.DrawOval(box,fill);c.DrawOval(box,line);break;
             case Tool.ProcessBlock:c.DrawRoundRect(box,14,14,fill);c.DrawRoundRect(box,14,14,line);if(!hideText)DrawText(c,m,box,true);break;
             case Tool.Line:c.DrawLine((float)m.X,(float)m.Y,(float)m.EndX,(float)m.EndY,line);break;
-            case Tool.Arrow:using(var path=Arrow(m)){using var a=new SKPaint{Color=line.Color,IsAntialias=true};if(m.ArrowRoundness>0)a.PathEffect=SKPathEffect.CreateCorner((float)Math.Min(8,m.Thickness*.45));c.DrawPath(path,a);}break;
+            case Tool.Arrow when m.SourceBlockId != null:
+                line.StrokeWidth = Math.Min(line.StrokeWidth, 3);
+                DrawConnector(c, line, new[] { new Pt(m.X, m.Y), new Pt(m.EndX, m.EndY) });
+                break;
+            case Tool.Arrow: DrawArrow(c, m, line); break;
             case Tool.Pen:using(var path=new SKPath()){if(m.Points.Count>0){path.MoveTo(P(m.Points[0]));foreach(var p in m.Points.Skip(1))path.LineTo(P(p));c.DrawPath(path,line);}}break;
             case Tool.Highlight:fill.Color=line.Color.WithAlpha(90);c.DrawRect(box,fill);break;
             case Tool.Text:if(fill.Color.Alpha>0)c.DrawRect(box,fill);if(!hideText)DrawText(c,m,box,false);break;
-            case Tool.Step:{float r=(float)Math.Max(14,m.FontSize*.7);fill.Color=Color(m.StepColorsSeparated?m.Fill:m.Color);c.DrawCircle((float)m.X,(float)m.Y,r,fill);using var type=SKTypeface.FromFamilyName(m.FontFamily,SKFontStyle.Bold);using var text=new SKPaint{Typeface=type,TextSize=r*1.1f,Color=m.StepColorsSeparated?line.Color:SKColors.White,IsAntialias=true};var bounds=new SKRect();string value=m.Number.ToString();text.MeasureText(value,ref bounds);float scale=Math.Min(1,Math.Min(r*1.55f/bounds.Width,r*1.45f/bounds.Height));text.TextSize*=scale;text.MeasureText(value,ref bounds);c.DrawText(value,(float)m.X-bounds.MidX,(float)m.Y-bounds.MidY,text);break;}
+            case Tool.Step: DrawStep(c, m, fill, line.Color); break;
             case Tool.Image:if(m.ImagePng is byte[] png){using var bitmap=SKBitmap.Decode(png);using var paint=new SKPaint{IsAntialias=true,FilterQuality=SKFilterQuality.High,BlendMode=m.ReplacesUnderlay?SKBlendMode.Src:SKBlendMode.SrcOver};if(bitmap!=null)c.DrawBitmap(bitmap,box,paint);}break;
             case Tool.Spotlight:using(var shade=new SKPaint{Color=new SKColor(0,0,0,165)}){c.Save();c.ClipRect(box,SKClipOperation.Difference);c.DrawRect(new SKRect(0,0,d.Width,d.Height),shade);c.Restore();}c.DrawRect(box,line);break;
-            case Tool.ProcessConnector:{var a=d.Objects.FirstOrDefault(x=>x.Id==m.SourceBlockId);var b=d.Objects.FirstOrDefault(x=>x.Id==m.TargetBlockId);if(a!=null&&b!=null){var edge=m.Clone();var ab=a.Bounds();var bb=b.Bounds();edge.X=ab.X+ab.Width;edge.Y=ab.Y+ab.Height/2;edge.EndX=bb.X;edge.EndY=bb.Y+bb.Height/2;using var path=Arrow(edge);using var brush=new SKPaint{Color=line.Color,IsAntialias=true};c.DrawPath(path,brush);}}break;
+            case Tool.ProcessConnector:
+                var source = d.Objects.Find(mark => mark.Id == m.SourceBlockId);
+                var target = d.Objects.Find(mark => mark.Id == m.TargetBlockId);
+                if (source != null && target != null)
+                    DrawConnector(c, line, BlockConnection.Route(source, m.SourcePort, target, m.TargetPort));
+                break;
         }
     }
+    private static void DrawConnector(SKCanvas canvas, SKPaint stroke, IReadOnlyList<Pt> points)
+    {
+        if (points.Count < 2) return;
+        Pt end = points[^1];
+        int lead = points.Count - 2;
+        Pt delta = end - points[lead];
+        double length = delta.Length;
+        if (length < 1) return;
+        Pt direction = delta * (1 / length);
+        Pt normal = new(-direction.Y, direction.X);
+        // The route can contain several collinear points before the target port.
+        for (int i = lead - 1; i >= 0; i--)
+        {
+            Pt segment = end - points[i];
+            double along = segment.X * direction.X + segment.Y * direction.Y;
+            double across = segment.X * normal.X + segment.Y * normal.Y;
+            if (Math.Abs(across) > .01 || along <= length) break;
+            length = along;
+        }
+        double head = Math.Min(Math.Max(9, stroke.StrokeWidth * 1.3), length * .4);
+        Pt basePoint = end - direction * head;
+        Pt wing = normal * Math.Max(head * .5, stroke.StrokeWidth * .45);
+        using var shaft = new SKPath();
+        shaft.MoveTo(P(points[0]));
+        foreach (var point in points.Skip(1)) shaft.LineTo(P(point));
+        canvas.DrawPath(shaft, stroke);
+        using var tip = new SKPath();
+        tip.MoveTo(P(basePoint + wing));
+        tip.LineTo(P(end));
+        tip.LineTo(P(basePoint - wing));
+        canvas.DrawPath(tip, stroke);
+    }
+
+    private static SKPaint? TextOutlinePaint(Mark mark, SKPaint text)
+    {
+        if (!mark.TextOutline) return null;
+        var outline = text.Clone();
+        outline.Color = Color(mark.TextOutlineColor);
+        outline.Style = SKPaintStyle.Stroke;
+        outline.StrokeWidth = (float)Math.Clamp(mark.TextOutlineWidth, .25, 12);
+        outline.StrokeJoin = SKStrokeJoin.Round;
+        return outline;
+    }
+
+    private static void DrawStep(SKCanvas canvas, Mark mark, SKPaint fill, SKColor ink)
+    {
+        float radius = (float)Math.Max(14, mark.FontSize * .7);
+        fill.Color = Color(mark.StepColorsSeparated ? mark.Fill : mark.Color);
+        canvas.DrawCircle((float)mark.X, (float)mark.Y, radius, fill);
+        using var typeface = SKTypeface.FromFamilyName(mark.FontFamily, SKFontStyle.Bold);
+        using var text = new SKPaint
+        {
+            Typeface = typeface, TextSize = radius * 1.1f,
+            Color = mark.StepColorsSeparated ? ink : SKColors.White, IsAntialias = true
+        };
+        string value = mark.Number.ToString();
+        var bounds = new SKRect();
+        text.MeasureText(value, ref bounds);
+        text.TextSize *= Math.Min(1, Math.Min(radius * 1.55f / bounds.Width, radius * 1.45f / bounds.Height));
+        text.MeasureText(value, ref bounds);
+        float x = (float)mark.X - bounds.MidX, y = (float)mark.Y - bounds.MidY;
+        using var outline = TextOutlinePaint(mark, text);
+        if (outline != null)
+        {
+            canvas.DrawCircle((float)mark.X, (float)mark.Y, radius - outline.StrokeWidth / 2, outline);
+            canvas.DrawText(value, x, y, outline);
+        }
+        canvas.DrawText(value, x, y, text);
+    }
+
+    private static SKTypeface TextTypeface(Mark mark) => SKTypeface.FromFamilyName(mark.FontFamily, new SKFontStyle(
+        mark.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
+        mark.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
+
     private static void DrawText(SKCanvas c,Mark m,SKRect box,bool centered)
     {
-        using var type=SKTypeface.FromFamilyName(m.FontFamily,new SKFontStyle(m.Bold?SKFontStyleWeight.Bold:SKFontStyleWeight.Normal,SKFontStyleWidth.Normal,m.Italic?SKFontStyleSlant.Italic:SKFontStyleSlant.Upright));
+        using var type = TextTypeface(m);
         using var text=new SKPaint{Typeface=type,TextSize=(float)Math.Clamp(m.FontSize,6,600),Color=Color(m.Color),IsAntialias=true};
-        if(m.TextBlurRadius>0)text.MaskFilter=SKMaskFilter.CreateBlur(SKBlurStyle.Normal,(float)m.TextBlurRadius);
+        using var softness = m.TextBlurRadius > 0 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)Math.Min(m.TextBlurRadius, 4)) : null;
+        text.MaskFilter = softness;
         var lines=m.Text.Replace("\r","").Split('\n');float height=text.FontSpacing;float top=centered?box.MidY-lines.Length*height/2:box.Top;
-        using var outline=new SKPaint{Typeface=type,TextSize=text.TextSize,IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeWidth=(float)Math.Clamp(m.TextOutlineWidth,0.25,12),StrokeJoin=SKStrokeJoin.Round,Color=Color(m.TextOutlineColor)};
-        for(int i=0;i<lines.Length;i++){float x=centered?box.MidX-text.MeasureText(lines[i])/2:box.Left;float y=top-text.FontMetrics.Ascent+i*height;if(m.TextOutline)c.DrawText(lines[i],x,y,outline);c.DrawText(lines[i],x,y,text);}
+        using var outline = TextOutlinePaint(m, text);
+        for(int i=0;i<lines.Length;i++){float x=centered?box.MidX-text.MeasureText(lines[i])/2:box.Left;float y=top-text.FontMetrics.Ascent+i*height;if(outline != null)c.DrawText(lines[i],x,y,outline);c.DrawText(lines[i],x,y,text);}
     }
     private static void Effect(SKSurface surface,Mark m)
     {
@@ -69,17 +155,80 @@ public static class RenderEngine
         else {float zoom=(float)Math.Clamp(m.Magnification,1,8);var source=new SKRect(r.MidX-r.Width/zoom/2,r.MidY-r.Height/zoom/2,r.MidX+r.Width/zoom/2,r.MidY+r.Height/zoom/2);using var paint=new SKPaint{FilterQuality=SKFilterQuality.High,BlendMode=SKBlendMode.Src};c.DrawImage(image,source,r,paint);}
         c.Restore();
     }
-    private static SKPath Arrow(Mark m)
+    private static (Pt Start, Pt Control1, Pt Control2, Pt End) ArrowControlPoints(Mark mark)
     {
-        Pt start=new(m.X,m.Y),end=new(m.EndX,m.EndY),delta=end-start;
-        Pt c1=m.ArrowControl1??(start+delta*(1.0/3)+new Pt(-delta.Y,delta.X)*m.ArrowCurve),c2=m.ArrowControl2??(start+delta*(2.0/3)+new Pt(-delta.Y,delta.X)*m.ArrowCurve);
-        var pts=new List<Pt>();for(int i=0;i<=64;i++){double t=i/64.0,u=1-t;pts.Add(start*(u*u*u)+c1*(3*u*u*t)+c2*(3*u*t*t)+end*(t*t*t));}
-        double total=0;var distances=new List<double>{0};for(int i=1;i<pts.Count;i++){total+=(pts[i]-pts[i-1]).Length;distances.Add(total);}var path=new SKPath();if(total<.1)return path;
-        double head=Math.Min(total*.27,Math.Max(14,m.Thickness*3.4)),body=total-head;int last=distances.FindIndex(d=>d>=body);last=Math.Max(1,last);Pt neck=pts[last-1]+(pts[last]-pts[last-1])*((body-distances[last-1])/Math.Max(.001,distances[last]-distances[last-1]));
-        var bodyPoints=pts.Take(last).Append(neck).ToList();var left=new List<Pt>();var right=new List<Pt>();
-        Pt forward=end-neck;forward=forward*(1/Math.Max(.001,forward.Length));Pt hn=new(-forward.Y,forward.X);double tail=Math.Max(1.25,m.Thickness*.28);
-        for(int i=0;i<bodyPoints.Count;i++){Pt t=bodyPoints[Math.Min(i+1,bodyPoints.Count-1)]-bodyPoints[Math.Max(0,i-1)];if(t.Length<.001)t=delta;t=t*(1/Math.Max(.001,t.Length));Pt n=new(-t.Y,t.X);double k=i/(double)Math.Max(1,bodyPoints.Count-1),width=tail+(Math.Min(head*.48,m.Thickness*1.7)-tail)*k*k*(3-2*k);left.Add(bodyPoints[i]+n*(width/2));right.Add(bodyPoints[i]-n*(width/2));}
-        var polygon=left.Concat(new[]{neck+hn*(head*.5),end,neck-hn*(head*.5)}).Concat(right.AsEnumerable().Reverse()).ToArray();path.MoveTo(P(polygon[0]));foreach(var p in polygon.Skip(1))path.LineTo(P(p));path.Close();return path;
+        Pt start = new(mark.X, mark.Y), end = new(mark.EndX, mark.EndY), delta = end - start;
+        var bend = new Pt(-delta.Y, delta.X) * mark.ArrowCurve;
+        return (start, mark.ArrowControl1 ?? start + delta * (1d / 3) + bend,
+            mark.ArrowControl2 ?? start + delta * (2d / 3) + bend, end);
+    }
+
+    private static Pt ArrowPoint((Pt Start, Pt Control1, Pt Control2, Pt End) curve, double t)
+    {
+        double u = 1 - t;
+        return curve.Start * (u * u * u) + curve.Control1 * (3 * u * u * t) +
+            curve.Control2 * (3 * u * t * t) + curve.End * (t * t * t);
+    }
+
+    internal static Pt ArrowMidpoint(Mark mark) => ArrowPoint(ArrowControlPoints(mark), .5);
+
+    private static void DrawArrow(SKCanvas canvas, Mark mark, SKPaint stroke)
+    {
+        using var path = Arrow(mark);
+        float radius = (float)(Math.Min(14, stroke.StrokeWidth * .45) * Math.Clamp(mark.ArrowRoundness, 0, 1));
+        using var corners = radius > 0 ? SKPathEffect.CreateCorner(radius) : null;
+        using var paint = new SKPaint { Color = stroke.Color, IsAntialias = true, PathEffect = corners };
+        canvas.DrawPath(path, paint);
+    }
+
+    private static SKPath Arrow(Mark mark)
+    {
+        var curve = ArrowControlPoints(mark);
+        Pt end = curve.End, delta = end - curve.Start;
+        var points = new List<Pt>(65) { curve.Start };
+        var distances = new List<double>(65) { 0 };
+        for (int i = 1; i <= 64; i++)
+        {
+            var point = ArrowPoint(curve, i / 64d);
+            distances.Add(distances[^1] + (point - points[^1]).Length);
+            points.Add(point);
+        }
+        var path = new SKPath();
+        double total = distances[^1];
+        if (total < .1) return path;
+
+        double thickness = Math.Clamp(mark.Thickness, 1, 80);
+        double head = Math.Min(total * .27, Math.Max(14, thickness * 3.4));
+        double wing = Math.Max(head * .5, Math.Min(total * .25, thickness * .85));
+        double body = total - head;
+        int last = Math.Max(1, distances.FindIndex(distance => distance >= body));
+        double segment = Math.Max(.001, distances[last] - distances[last - 1]);
+        Pt neck = points[last - 1] + (points[last] - points[last - 1]) * ((body - distances[last - 1]) / segment);
+        var bodyPoints = points.Take(last).Append(neck).ToList();
+        var left = new List<Pt>();
+        var right = new List<Pt>();
+        Pt forward = end - neck;
+        forward *= 1 / Math.Max(.001, forward.Length);
+        Pt headNormal = new(-forward.Y, forward.X);
+        double tail = Math.Min(total * .06, Math.Max(1.25, thickness * .28));
+        double front = Math.Min(wing * .96, thickness * 1.7);
+        for (int i = 0; i < bodyPoints.Count; i++)
+        {
+            Pt tangent = bodyPoints[Math.Min(i + 1, bodyPoints.Count - 1)] - bodyPoints[Math.Max(0, i - 1)];
+            if (tangent.Length < .001) tangent = delta;
+            tangent *= 1 / Math.Max(.001, tangent.Length);
+            Pt normal = new(-tangent.Y, tangent.X);
+            double progress = i / (double)(bodyPoints.Count - 1);
+            double width = tail + (front - tail) * progress * progress * (3 - 2 * progress);
+            left.Add(bodyPoints[i] + normal * (width / 2));
+            right.Add(bodyPoints[i] - normal * (width / 2));
+        }
+        var polygon = left.Concat([neck + headNormal * wing, end, neck - headNormal * wing])
+            .Concat(right.AsEnumerable().Reverse()).ToArray();
+        path.MoveTo(P(polygon[0]));
+        foreach (var point in polygon.Skip(1)) path.LineTo(P(point));
+        path.Close();
+        return path;
     }
     public static byte[] Crop(Document d,Box b){using var s=Create(d);Draw(s,d);int x=Math.Clamp((int)b.X,0,d.Width-1),y=Math.Clamp((int)b.Y,0,d.Height-1),w=Math.Clamp((int)b.Width,1,d.Width-x),h=Math.Clamp((int)b.Height,1,d.Height-y);using var image=s.Snapshot();using var subset=image.Subset(new SKRectI(x,y,x+w,y+h));using var data=subset.Encode(SKEncodedImageFormat.Png,100);return data.ToArray();}
 }

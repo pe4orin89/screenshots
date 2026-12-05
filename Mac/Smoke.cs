@@ -32,6 +32,41 @@ internal static class Smoke
             var first = new Mark { Tool = Tool.ProcessBlock, X = 40, Y = 100, EndX = 170, EndY = 200, Text = "Start" };
             var second = new Mark { Tool = Tool.ProcessBlock, X = 250, Y = 100, EndX = 400, EndY = 200, Text = "End" };
             d.Objects.InsertRange(0, new[] { new Mark { Tool = Tool.ProcessConnector, SourceBlockId = first.Id, TargetBlockId = second.Id }, first, second });
+            var straight = new Document { Width = 320, Height = 180, CanvasColor = null };
+            var blockA = new Mark { Tool = Tool.ProcessBlock, X = 10, Y = 45, EndX = 50, EndY = 105 };
+            var blockB = new Mark { Tool = Tool.ProcessBlock, X = 260, Y = 45, EndX = 310, EndY = 105 };
+            var connection = new Mark
+            {
+                Tool = Tool.ProcessConnector, SourceBlockId = blockA.Id, TargetBlockId = blockB.Id,
+                Color = "#FF000000", Thickness = 25, ArrowCurve = 2, ArrowRoundness = 9
+            };
+            straight.Objects.AddRange(new[] { blockA, blockB, connection });
+            foreach (int thickness in new[] { 2, 25, 80 })
+            {
+                connection.Thickness = thickness;
+                using var rendered = SKBitmap.Decode(RenderEngine.Png(straight));
+                int MeasureStroke(int x) => Enumerable.Range(0, rendered.Height).Count(y => rendered.GetPixel(x, y).Alpha > 125);
+                Require(Math.Abs(MeasureStroke(95) - thickness) <= 1 && Math.Abs(MeasureStroke(125) - thickness) <= 1,
+                    $"process connection has a uniform {thickness}px stroke independent of arrow styling");
+            }
+            var number = new Mark
+            {
+                Tool = Tool.Step, X = 74, Y = 64, Number = 17, FontSize = 44,
+                Color = "#FFFFFFFF", Fill = "#FFB64157", StepColorsSeparated = true,
+                TextOutlineColor = "#FF302191", TextOutlineWidth = 7
+            };
+            var numberSample = new Document { Width = 150, Height = 130, CanvasColor = null, Objects = { number } };
+            byte[] withoutOutline = RenderEngine.Png(numberSample);
+            number.TextOutline = true;
+            using (var outlined = SKBitmap.Decode(RenderEngine.Png(numberSample)))
+            using (var plain = SKBitmap.Decode(withoutOutline))
+            {
+                var outline = RenderEngine.Color(number.TextOutlineColor);
+                bool digitOutlined = Enumerable.Range(60, 29).Any(x => Enumerable.Range(53, 23).Any(y => outlined.GetPixel(x, y) == outline));
+                Require(digitOutlined && !plain.Pixels.Contains(outline) && outlined.GetPixel(101, 64) == outline &&
+                    outlined.GetPixel(74, 83) == plain.GetPixel(74, 83) && outlined.GetPixel(108, 64).Alpha == 0,
+                    "step outline covers the digit and the circle rim without increasing the circle's bounds");
+            }
             byte[] all = RenderEngine.Png(d); Require(RenderEngine.ImageSize(all) == (480, 300), "all annotation tools render");
             Require(RenderEngine.ImageSize(RenderEngine.Crop(d, new(10, 20, 100, 80))) == (100, 80), "crop dimensions");
             using (var jpeg = SKBitmap.Decode(RenderEngine.Jpeg(new Document { Width = 30, Height = 30, CanvasColor = null }))) Require(jpeg.GetPixel(0, 0).Red > 245, "JPEG transparency flattens to white");
@@ -39,12 +74,38 @@ internal static class Smoke
             Require(RenderEngine.Png(restored).SequenceEqual(all), "rendered .shot round-trip");
             var background = new Document { Width = 30, Height = 30, CanvasColor = "#FF00FF00" };
             using (var raw = SKBitmap.Decode(RenderEngine.Background(background))) Require(raw.GetPixel(0, 0).Alpha == 0, "project background remains editable");
+            var sampleImage = new Document { Width = 460, Height = 150, CanvasColor = "#FFF0E5D0" };
+            sampleImage.Objects.Add(new Mark { Tool = Tool.Text, Text = "ORIGINAL", X = 50, Y = 25, FontSize = 48, Color = "#FF161616" });
+            var screenshot = new Document { Width = 460, Height = 150, ImagePng = RenderEngine.Png(sampleImage) };
+            var sample = RenderEngine.SampleText(screenshot, new Box(40, 20, 350, 80));
+            Require(RenderEngine.Color(sample.Background) == RenderEngine.Color("#FFF0E5D0") &&
+                RenderEngine.Color(sample.Ink).Red < 45 && PlatformServices.Ocr(sample.Png, "eng").GetAwaiter().GetResult().Contains("ORIGINAL"),
+                "text replacement samples the screenshot and recognises its region offline");
+
+            screenshot.Remember();
+            var replacement = new Mark { Tool = Tool.Text, Text = "NEW", X = 50, Y = 25, FontSize = 48, Color = "#FF161616" };
+            screenshot.Objects.Add(RenderEngine.ReplacementPatch(sample.Area, sample.Background));
+            screenshot.Objects.Add(replacement);
+            var sharp = RenderEngine.Png(screenshot);
+            replacement.TextBlurRadius = 2;
+            Require(!sharp.SequenceEqual(RenderEngine.Png(screenshot)), "editable replacement visibly softens");
+            using (var output = SKBitmap.Decode(RenderEngine.Png(screenshot)))
+                Require(output.GetPixel(310, 61) == RenderEngine.Color(sample.Background), "background patch covers original text");
+            RenderEngine.ResizeCanvas(screenshot, 500, 175, 20, 10, null);
+            using (var output = SKBitmap.Decode(RenderEngine.Png(screenshot)))
+                Require(output.Width == 500 && output.Height == 175 && output.GetPixel(0, 0).Alpha == 0 &&
+                    output.GetPixel(21, 11) == RenderEngine.Color(sample.Background) && replacement.X == 70 && replacement.Y == 35,
+                    "expanding the canvas preserves image pixels and shifts editable layers");
+            screenshot.Undo();
+            Require(screenshot.Width == 460 && screenshot.Objects.Count == 2 && screenshot.Objects[1].TextBlurRadius == 2, "canvas resize is undoable");
+            screenshot.Undo();
+            Require(screenshot.Objects.Count == 0 && screenshot.ImagePng!.SequenceEqual(RenderEngine.Png(sampleImage)), "text replacement is undoable");
             using var surface = SKSurface.Create(new SKImageInfo(1100, 180)); surface.Canvas.Clear(SKColors.White);
             using (var font = new SKPaint { Typeface = SKTypeface.FromFamilyName("Helvetica", SKFontStyle.Bold), TextSize = 56, Color = SKColors.Black, IsAntialias = true }) surface.Canvas.DrawText("Screenshots offline OCR 12345", 30, 100, font);
-            using var image = surface.Snapshot(); using var data = image.Encode(SKEncodedImageFormat.Png, 100); byte[] sample = data.ToArray();
+            using var image = surface.Snapshot(); using var data = image.Encode(SKEncodedImageFormat.Png, 100); byte[] ocrSample = data.ToArray();
             foreach (string language in new[] { "eng", "rus", "spa", "fra", "deu" })
             {
-                string text = PlatformServices.Ocr(sample, language).GetAwaiter().GetResult(); Require(text.Contains("12345"), "bundled OCR " + language);
+                string text = PlatformServices.Ocr(ocrSample, language).GetAwaiter().GetResult(); Require(text.Contains("12345"), "bundled OCR " + language);
             }
             Console.WriteLine($"{passed} macOS rendering/native/OCR checks passed. Interactive capture, clipboard and UI still require manual testing."); return 0;
         }

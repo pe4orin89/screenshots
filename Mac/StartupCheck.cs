@@ -39,7 +39,14 @@ internal static class StartupCheck
 
     internal static void Observe(Window window, IClassicDesktopStyleApplicationLifetime desktop)
     {
-        window.Opened += (_, _) => DispatcherTimer.RunOnce(async () =>
+        window.Opened += Opened;
+        void Opened(object? sender, EventArgs args)
+        {
+            window.Opened -= Opened;
+            DispatcherTimer.RunOnce(Check, TimeSpan.FromSeconds(1));
+        }
+
+        async void Check()
         {
             try
             {
@@ -61,7 +68,15 @@ internal static class StartupCheck
                     string path = name == "blue" ? report + ".png" : report + "-" + name + ".png";
                     bitmap.Save(path); images[name] = path;
                 }
-                if (window is MainWindow editorChecks) await editorChecks.CheckInteractions(report!);
+                if (window is MainWindow editorChecks)
+                {
+                    await editorChecks.CheckCompactToolbar(report!);
+                    await editorChecks.CheckInteractions(report!);
+                    await editorChecks.CheckDialogLayouts(report!);
+                    await editorChecks.CheckCanvasZoom(report!);
+                    await editorChecks.CheckLiveCanvasOptions(report!);
+                    await editorChecks.CheckCanvasColourPreview(report!);
+                }
                 Write(new { status = "passed", width = (int)window.ClientSize.Width, height = (int)window.ClientSize.Height, image = report + ".png", images });
                 deadline.Cancel();
                 desktop.Shutdown(0);
@@ -71,7 +86,7 @@ internal static class StartupCheck
                 Failed(error);
                 desktop.Shutdown(1);
             }
-        }, TimeSpan.FromSeconds(1));
+        }
     }
 
     internal static void Failed(Exception error)

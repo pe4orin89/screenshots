@@ -7,6 +7,7 @@ public sealed class Preferences
     public string? InterfaceLanguage { get; set; }
     public string Theme { get; set; } = "Blue";
     public string OcrLanguage { get; set; } = "eng+rus";
+    public string[]? CaptureHotkeys { get; set; }
     public bool AlwaysOnTop { get; set; }
     public Dictionary<Tool, Mark> Tools { get; set; } = new();
     public List<DrawingStyle> Styles { get; set; } = new();
@@ -16,7 +17,7 @@ public sealed class Preferences
     {
         if (!Tools.TryGetValue(tool, out var value))
         {
-            value = new Mark { Tool = tool, Thickness = tool is Tool.Arrow or Tool.ProcessConnector ? 6 : 2 };
+            value = new Mark { Tool = tool, Thickness = tool == Tool.Arrow ? 6 : 2 };
             if (tool == Tool.Step) { value.StepColorsSeparated = true; value.Color = "#FFFFFFFF"; value.Fill = "#FFEA6474"; }
             if (tool == Tool.ProcessBlock) { value.Fill = "#FFF0EDFF"; value.Color = "#FF7450BF"; value.ConnectorColor = "#FF7450BF"; value.FontSize = 22; }
             Tools[tool] = value;
@@ -26,17 +27,22 @@ public sealed class Preferences
         return copy;
     }
 
-    public void SetDefault(Mark mark)
+    public void SetDefault(Mark mark, bool useArrowBend = false)
     {
-        var style = mark.Clone(); ResetGeometry(style); Tools[mark.Tool] = style;
+        var style = mark.Clone();
+        ResetGeometry(style);
+        if (style.Tool == Tool.Arrow && !useArrowBend)
+            style.ArrowCurve = Tools.TryGetValue(Tool.Arrow, out var previous) ? previous.ArrowCurve : 0;
+        Tools[mark.Tool] = style;
     }
 
     internal static void ResetGeometry(Mark mark)
     {
-        mark.X = mark.Y = mark.EndX = mark.EndY = mark.Angle = mark.ArrowCurve = 0;
+        mark.X = mark.Y = mark.EndX = mark.EndY = mark.Angle = 0;
+        mark.ArrowCurve = mark.Tool == Tool.Arrow && mark.SourceBlockId == null ? Math.Clamp(mark.ArrowCurve, -1, 1) : 0;
         mark.Points.Clear(); mark.Transform = null; mark.ArrowControl1 = mark.ArrowControl2 = null;
         mark.ImagePng = null; mark.ImageAsset = null; mark.SourceBlockId = mark.TargetBlockId = null;
-        mark.ReplacesUnderlay = false; mark.Number = 1;
+        mark.ReplacesUnderlay = false; mark.IsScreenshotLayer = false; mark.Number = 1;
     }
 
     public DrawingStyle CaptureStyle(string name, Mark? selected = null)

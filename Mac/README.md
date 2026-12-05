@@ -12,7 +12,7 @@ This is the first macOS port of Screenshots, version **0.13.0-preview.3**. The s
 
 ## Compact interface
 
-The editor follows the compact Windows layout: the same vector tool icons and blue, graphite and light-grey palettes, a split capture button with delay in its menu, a single tool row, context options and tabs with an adjacent new-canvas button. Colour and shape controls open compact panels. Font controls include installed fonts and a size slider. Focus mode hides the command bars; Escape restores them. macOS keeps its native window controls, file dialogs and keyboard conventions.
+The compact editor uses blue, graphite and light-grey palettes. The top bar holds the split capture button with delay, Open, Paste, tabs, Copy and Save. The primary annotation tools and the Image menu share a floating island at the top of the canvas viewport. The viewport uses the full space between the command bars. The bottom bar holds Undo and Redo on the left and Styles, Layers and zoom on the right. In narrower windows, tool options use one menu so the buttons fit in a single row. The canvas colour picker previews the background on the canvas while it is open. Style cards align the sliders and numeric fields across tools. Focus mode hides the tool island and command bars, and Escape restores them. macOS keeps its native window controls, file dialogs and keyboard conventions.
 
 The build now opens the installed app and captures all three themes, plus a narrow-window layout, for visual review. Interface alignment does not imply full Windows feature parity; the preview limitations below still apply.
 
@@ -26,16 +26,16 @@ The build now opens the installed app and captures all three themes, plus a narr
 ## Available in this preview
 
 - Native macOS region, window and main-display capture, with optional delay. Escape cancels interactive capture.
-- Global **Control + Option + S / W / M** capture shortcuts. A shortcut keeps the editor visible so it can be captured. Button capture hides it until capture finishes or is cancelled.
+- Global **Control + Option + S / W / M** capture shortcuts. The capture menu shows the shortcuts. To change one in Settings, select its field and press the new key combination. Settings also shows whether each shortcut is global or available only in the editor. A shortcut keeps the editor visible so it can be captured. Button capture hides it until capture finishes or is cancelled.
 - Open images, paste from the native clipboard, use separate tabs and create blank canvases. Open tabs are restored after restarting the app. Closing a tab does not ask for confirmation.
 - Editable arrows, lines, shapes, pen strokes, highlights, text, numbered circles, pixelation, blur, magnification, spotlight and simple connected process blocks.
 - Independent defaults for each tool, canvas background colours and transparency, colour palette and native macOS eyedropper.
-- Undo/redo, duplicate, object movement, shape resizing, layer order, crop and zoom around the mouse pointer.
+- Undo/redo, duplicate, object movement, shape resizing, layer order, canvas resizing, crop and zoom around the mouse pointer.
 - PNG and JPEG export, plus editable `.shot` projects using the Windows project schema. Font availability and rendering can differ between systems. Advanced transformed Windows objects are not guaranteed to match pixel-for-pixel in this first port.
 - Blue, graphite and light grey themes. Interface labels in English, Russian, Spanish, French and German. First launch follows the macOS preferred language and falls back to English; a saved language choice takes priority. Help and detailed diagnostic text are currently English.
 - **Offline OCR** with bundled macOS ARM64 Tesseract 5.5.0 and the English, Russian, Spanish, French and German models. Recognise the selected region or the whole image. Models and the engine are packaged with the app, not downloaded at runtime.
 
-Text is edited directly on the canvas. Windows text replacement/font matching, detached tabs, startup registration, full multi-selection transforms and image stitching are not implemented in this preview. There is no scrolling capture.
+Use the image menu or the canvas context menu to replace text. Select a region to recognise it offline, then edit the result and adjust its font, colours and softness. The replacement stays editable, and the background is estimated from the region edges. Use Resize canvas from the same menu and drag an edge or corner to add space or trim it without scaling the image. Choose Transform screenshot to scale the screenshot layer itself, including past the edge of the canvas. Hold Shift to keep proportions when resizing the canvas or the screenshot. Automatic font matching from the Windows version, detached tabs, startup registration, full multi-selection transforms and image stitching are not implemented in this preview. There is no scrolling capture.
 
 ## Editing shortcuts
 
@@ -59,7 +59,7 @@ Text is edited directly on the canvas. Windows text replacement/font matching, d
 | Escape while editing | Cancel text editing |
 | Command + Q | Quit completely |
 
-Drag the bottom-right selection handle to resize a shape. Drag an arrow's round handle to change its bend; new arrows start straight. Use the Connector tool to drag from one process block to another.
+Drag the visible handle on a shape to resize it. For arrows, drag an endpoint to resize or the middle handle to change the bend. New arrows start straight. Shape and text sliders preview changes on a selected object; Apply records a single edit. Screenshot transformation shows handles on the image content. Hover over a process block in Select or Process Block to reveal its four connection points. Drag from a point to another block. The connection follows horizontal and vertical segments between the ports. With Step number, Arrow or Connector, drag from a numbered step to the canvas or another step. The arrow follows the attached steps when they move.
 
 The checkerboard is an editor-only indication of transparency; it is not exported. JPEG uses a white background because JPEG cannot store transparency. Changing the canvas background does not remove opaque pixels already contained in an imported screenshot.
 
