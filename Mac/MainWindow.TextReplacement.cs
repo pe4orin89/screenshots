@@ -59,17 +59,26 @@ public sealed partial class MainWindow
         try
         {
             var sample = RenderEngine.SampleText(document, area);
-            string recognized = await PlatformServices.Ocr(sample.Png, preferences.OcrLanguage);
+            var recognized = await PlatformServices.OcrSelection(sample.Png, preferences.OcrLanguage);
             if (document != Active) return;
             var mark = preferences.For(Tool.Text);
-            mark.Text = recognized;
+            mark.Text = recognized.Text;
             mark.Fill = "#00000000";
             mark.Color = sample.Ink;
-            mark.FontSize = Math.Clamp(sample.InkHeight / recognized.Split((char)10).Length * 1.35, 6, 600);
+            mark.FontSize = Math.Clamp(sample.InkHeight / mark.Text.Split('\n').Length * 1.35, 6, 600);
             mark.X = sample.InkOrigin.X;
             mark.Y = Math.Max(sample.Area.Y, sample.InkOrigin.Y - mark.FontSize * .17);
             mark.TextBlurRadius = .4;
-            await EditReplacement(document, mark, sample);
+            RenderEngine.FontSuggestion[] matches = [];
+            if (recognized.Bounds != null)
+            {
+                SetStatus(Words.T("Matching fonts…"));
+                var installed = FontManager.Current.SystemFonts.Select(font => font.Name).ToArray();
+                matches = await Task.Run(() => RenderEngine.MatchFonts(sample, recognized, installed));
+                if (document != Active) return;
+                if (matches.Length > 0) ApplyFontSuggestion(mark, matches[0]);
+            }
+            await EditReplacement(document, mark, sample, matches: matches);
         }
         finally
         {
@@ -78,7 +87,18 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task EditReplacement(Document document, Mark draft, RenderEngine.TextSample? sample = null, Mark? original = null)
+    private static void ApplyFontSuggestion(Mark draft, RenderEngine.FontSuggestion suggestion)
+    {
+        draft.FontFamily = suggestion.Family;
+        draft.FontSize = suggestion.Size;
+        draft.Bold = suggestion.Bold;
+        draft.Italic = suggestion.Italic;
+        draft.X = suggestion.Origin.X;
+        draft.Y = suggestion.Origin.Y;
+    }
+
+    private async Task EditReplacement(Document document, Mark draft, RenderEngine.TextSample? sample = null, Mark? original = null,
+        IReadOnlyList<RenderEngine.FontSuggestion>? matches = null)
     {
         var window = Dialogs.Window(this, "Replace text", 560, 530);
         var panel = new StackPanel { Spacing = 10 };
@@ -90,6 +110,9 @@ public sealed partial class MainWindow
         };
         var (sizeControl, size) = NumberSlider("Font size", draft.FontSize, 6, 600, usualMaximum: 120);
         var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1);
+        var bold = new CheckBox { Content = Words.T("Bold"), IsChecked = draft.Bold };
+        var italic = new CheckBox { Content = Words.T("Italic"), IsChecked = draft.Italic };
+        bool applyingSuggestion = false;
         string background = sample?.Background ?? "#00000000";
         var preview = new Image { MaxHeight = 148, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
         Bitmap? bitmap = null;
@@ -102,10 +125,13 @@ public sealed partial class MainWindow
             draft.FontFamily = (string?)family.SelectedItem ?? draft.FontFamily;
             draft.FontSize = Read(size, 6, 600);
             draft.TextBlurRadius = Read(softness, 0, 4);
+            draft.Bold = bold.IsChecked == true;
+            draft.Italic = italic.IsChecked == true;
         }
 
         void RefreshPreview()
         {
+            if (applyingSuggestion) return;
             try { ReadDraft(); }
             catch (ArgumentException) { return; }
             if (sample != null && patchColour != background)
@@ -131,9 +157,29 @@ public sealed partial class MainWindow
         size.TextChanged += (_, _) => RefreshPreview();
         family.SelectionChanged += (_, _) => RefreshPreview();
         softness.TextChanged += (_, _) => RefreshPreview();
+        bold.IsCheckedChanged += (_, _) => RefreshPreview();
+        italic.IsCheckedChanged += (_, _) => RefreshPreview();
         panel.Children.Add(input);
+        if (matches is { Count: > 0 })
+        {
+            var suggestions = new ComboBox { ItemsSource = matches, SelectedIndex = 0 };
+            suggestions.SelectionChanged += (_, _) =>
+            {
+                if (suggestions.SelectedItem is not RenderEngine.FontSuggestion suggestion) return;
+                applyingSuggestion = true;
+                ApplyFontSuggestion(draft, suggestion);
+                family.SelectedItem = draft.FontFamily;
+                size.Text = draft.FontSize.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                bold.IsChecked = draft.Bold;
+                italic.IsChecked = draft.Italic;
+                applyingSuggestion = false;
+                RefreshPreview();
+            };
+            panel.Children.Add(FormField("Similar fonts", suggestions));
+        }
         panel.Children.Add(FormField("Font", family));
         panel.Children.Add(sizeControl);
+        panel.Children.Add(Row(bold, italic));
         panel.Children.Add(softnessControl);
         var ink = Button("Text colour", () => Run(async () =>
         {

@@ -16,6 +16,8 @@ internal static class Smoke
         {
             Require(RuntimeInformation.ProcessArchitecture == Architecture.Arm64 && OperatingSystem.IsMacOS(), "native Apple Silicon process");
             Require(Native.PreferredLanguage().Length > 0, "AppKit bridge loads");
+            Require(!Native.RegionAvailable(new ScreenRegion(0, 0, 1, 1)) &&
+                !Native.RegionAvailable(new ScreenRegion(int.MaxValue, int.MaxValue, 20, 20)), "repeat capture rejects an invalid or disconnected area");
             var d = new Document { Width = 480, Height = 300, CanvasColor = null };
             using (var empty = SKBitmap.Decode(RenderEngine.Png(d))) Require(empty.GetPixel(0, 0).Alpha == 0, "transparent canvas export");
             d.Objects.Add(new Mark { Tool = Tool.Rectangle, X = 60, Y = 50, EndX = 150, EndY = 150, Fill = "#FFAA44EE", Color = "#FFAA44EE" });
@@ -29,7 +31,7 @@ internal static class Smoke
             {
                 var mark = new Preferences().For(tool); mark.X = 10; mark.Y = 10; mark.EndX = 240; mark.EndY = 160; mark.Text = "Hello\nWorld"; mark.Points = new() { new(10, 10), new(50, 80), new(150, 20) }; d.Objects.Add(mark);
             }
-            var first = new Mark { Tool = Tool.ProcessBlock, X = 40, Y = 100, EndX = 170, EndY = 200, Text = "Start" };
+            var first = new Mark { Tool = Tool.ProcessBlock, X = 40, Y = 100, EndX = 170, EndY = 200, Text = "Начать\nсъёмку", AutoFitText = true };
             var second = new Mark { Tool = Tool.ProcessBlock, X = 250, Y = 100, EndX = 400, EndY = 200, Text = "End" };
             d.Objects.InsertRange(0, new[] { new Mark { Tool = Tool.ProcessConnector, SourceBlockId = first.Id, TargetBlockId = second.Id }, first, second });
             var straight = new Document { Width = 320, Height = 180, CanvasColor = null };
@@ -71,7 +73,8 @@ internal static class Smoke
             Require(RenderEngine.ImageSize(RenderEngine.Crop(d, new(10, 20, 100, 80))) == (100, 80), "crop dimensions");
             using (var jpeg = SKBitmap.Decode(RenderEngine.Jpeg(new Document { Width = 30, Height = 30, CanvasColor = null }))) Require(jpeg.GetPixel(0, 0).Red > 245, "JPEG transparency flattens to white");
             string path = Path.Combine(folder, "document.shot"); ShotFile.Save(path, d, RenderEngine.Background(d)); var restored = ShotFile.Load(path, RenderEngine.ImageSize);
-            Require(RenderEngine.Png(restored).SequenceEqual(all), "rendered .shot round-trip");
+            Require(restored.Objects.Single(mark => mark.Id == first.Id).AutoFitText && RenderEngine.Png(restored).SequenceEqual(all),
+                "rendered .shot round-trip preserves process text auto-fit");
             var background = new Document { Width = 30, Height = 30, CanvasColor = "#FF00FF00" };
             using (var raw = SKBitmap.Decode(RenderEngine.Background(background))) Require(raw.GetPixel(0, 0).Alpha == 0, "project background remains editable");
             var sampleImage = new Document { Width = 460, Height = 150, CanvasColor = "#FFF0E5D0" };
@@ -81,6 +84,25 @@ internal static class Smoke
             Require(RenderEngine.Color(sample.Background) == RenderEngine.Color("#FFF0E5D0") &&
                 RenderEngine.Color(sample.Ink).Red < 45 && PlatformServices.Ocr(sample.Png, "eng").GetAwaiter().GetResult().Contains("ORIGINAL"),
                 "text replacement samples the screenshot and recognises its region offline");
+            var recognized = PlatformServices.OcrSelection(sample.Png, "eng").GetAwaiter().GetResult();
+            Require(recognized.Text.Contains("ORIGINAL") && recognized.Bounds is { Width: > 80, Height: > 15 },
+                $"offline OCR returns the original lettering and its bounds ({recognized})");
+            var matches = RenderEngine.MatchFonts(sample, recognized, ["Menlo", "Helvetica", "Times New Roman"]);
+            Require(matches.Length == 3 && matches[0].Family == "Helvetica" && matches[0].Size is > 40 and < 60,
+                $"glyph matching identifies a similar installed font ({string.Join(", ", matches.Select(match => $"{match} {match.Score:0.000}"))})");
+
+            string left = Path.Combine(folder, "left.png"), right = Path.Combine(folder, "right.png");
+            File.WriteAllBytes(left, RenderEngine.Png(new Document { Width = 40, Height = 20, CanvasColor = "#FFB64157" }));
+            File.WriteAllBytes(right, RenderEngine.Png(new Document { Width = 30, Height = 50, CanvasColor = "#FF537BBA" }));
+            var inputs = new[] { new RenderEngine.StitchInput(left, "One"), new RenderEngine.StitchInput(right, "Two") };
+            var horizontal = RenderEngine.Stitch(inputs, true, 5);
+            var vertical = RenderEngine.Stitch(inputs.Reverse().ToArray(), false, 5);
+            using (var h = SKBitmap.Decode(horizontal.Png))
+            using (var v = SKBitmap.Decode(vertical.Png))
+                Require(horizontal is { Width: 75, Height: 84 } && vertical is { Width: 40, Height: 143 } &&
+                    h.GetPixel(42, 0) == SKColors.White && h.GetPixel(48, 8) == RenderEngine.Color("#FF537BBA") &&
+                    v.GetPixel(8, 4) == RenderEngine.Color("#FF537BBA") && v.GetPixel(4, 96) == RenderEngine.Color("#FFB64157"),
+                    "horizontal and vertical stitching preserve order, spacing and caption rows");
 
             screenshot.Remember();
             var replacement = new Mark { Tool = Tool.Text, Text = "NEW", X = 50, Y = 25, FontSize = 48, Color = "#FF161616" };

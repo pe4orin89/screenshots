@@ -31,17 +31,24 @@ public sealed partial class SceneSurface
             OutlineArea(context, new Rect(area.X * Zoom, area.Y * Zoom, area.Width * Zoom, area.Height * Zoom));
             return;
         }
-        if (!ObjectHandlesEnabled || editing != null || DisplayedSelection is not { } selected) return;
+        if (DrawGroupSelection(context) || !ObjectHandlesEnabled || editing != null || DisplayedSelection is not { } selected) return;
         foreach (var (kind, point) in ObjectHandles(selected))
             Dot(context, ViewPoint(point), kind == ObjectHandle.None ? 2.5 : 3.5);
     }
 
     private IEnumerable<(ObjectHandle Kind, Pt Position)> ObjectHandles(Mark mark)
     {
+        var displayed = Document.ResolveArrow(mark);
+        foreach (var (kind, point) in LocalObjectHandles(displayed))
+            yield return (kind, displayed.Tool == Tool.ProcessConnector ? point : displayed.ToCanvas(point));
+    }
+
+    private IEnumerable<(ObjectHandle Kind, Pt Position)> LocalObjectHandles(Mark mark)
+    {
         switch (mark.Tool)
         {
             case Tool.Arrow:
-                var arrow = Document.ResolveArrow(mark);
+                var arrow = mark;
                 yield return (mark.SourceBlockId == null ? ObjectHandle.Start : ObjectHandle.None, new Pt(arrow.X, arrow.Y));
                 yield return (mark.TargetBlockId == null ? ObjectHandle.End : ObjectHandle.None, new Pt(arrow.EndX, arrow.EndY));
                 if (mark.SourceBlockId == null && (new Pt(arrow.EndX - arrow.X, arrow.EndY - arrow.Y)).Length * Zoom > 26)
@@ -96,6 +103,7 @@ public sealed partial class SceneSurface
 
     private void MoveObjectHandle(Mark mark, Pt point)
     {
+        point = mark.FromCanvas(point);
         switch (objectHandle)
         {
             case ObjectHandle.Start:

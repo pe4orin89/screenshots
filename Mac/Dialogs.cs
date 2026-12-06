@@ -15,7 +15,7 @@ internal static class Dialogs
 {
     internal static Button Button(string text, Action action)
     {
-        var button = new Button { Content = Words.T(text), MinHeight = 32, Padding = new Thickness(12, 5), VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var button = new Button { Content = Words.T(text), MinHeight = 32, Padding = new Thickness(12, 5) };
         if (text is "Apply" or "Save" or "Copy") button.Classes.Add("primary");
         if (text == "Cancel") { button.Classes.Add("secondary"); button.IsCancel = true; }
         button.Click += async (_, _) =>

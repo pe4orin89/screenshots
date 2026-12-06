@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     {
         var row = CompactRow(new EditorIcon(icon, 16), new TextBlock
         {
-            Text = label, VerticalAlignment = VerticalAlignment.Center
+            Text = label, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center
         });
         row.Spacing = 6;
         return row;
@@ -100,10 +100,9 @@ public sealed partial class MainWindow
         scroll.PointerWheelChanged += (_, e) => { scroll.Offset = new Vector(Math.Max(0, scroll.Offset.X - (e.Delta.X + e.Delta.Y) * 40), 0); e.Handled = true; };
         return scroll;
     }
-    private MenuItem Menu(string label, Action action, string? icon = null)
+    private MenuItem Menu(string label, Action action, string icon)
     {
-        var item = new MenuItem { Header = Words.T(label) };
-        if (icon != null) item.Icon = new EditorIcon(icon, 16);
+        var item = new MenuItem { Header = Words.T(label), Icon = new EditorIcon(icon, 16) };
         item.Click += (_, _) => action();
         return item;
     }
@@ -116,25 +115,61 @@ public sealed partial class MainWindow
         anchor.ContextMenu.Open(anchor);
     }
 
-    private Control[] TransformCommands() =>
-        [Menu("Transform screenshot", BeginScreenshotTransform, "fit"),
-         Menu("Resize canvas", BeginCanvasResize, "crop"),
-         Menu("Canvas", () => Run(CanvasSettings))];
-
-    private void ShowToolOptionsMenu()
+    private void ShowMoreMenu(Button anchor)
     {
-        var items = new List<Control>();
+        var items = new List<Control>
+        {
+            Menu("Screenshot history", () => Run(ShowHistory), "clock"),
+            Menu("Settings", () => Run(Settings), "settings"),
+            Menu("Always on top", ToggleTopmost, Topmost ? "check" : "pin")
+        };
+        if (!IsMainEditor) items.Add(Menu("Return to main window", Close, "restore"));
+        items.AddRange([
+            Menu("Clear tabs", ClearTabs, "trash"), Menu("Quit", Quit, "power"),
+            new Separator(), Menu("Help", () => Run(Help), "info")
+        ]);
+        ShowMenu(anchor, items.ToArray());
+    }
+
+    private Control[] TransformCommands()
+    {
+        var commands = new List<Control>();
+        if (scene.GroupBounds() != null) commands.Add(Menu("Transform selection", () => Run(TransformSelection), "fit"));
+        commands.Add(Menu("Transform screenshot", BeginScreenshotTransform, "fit"));
+        commands.Add(Menu("Resize canvas", BeginCanvasResize, "crop"));
+        commands.Add(Menu("Canvas", () => Run(CanvasSettings), "rectangle"));
+        return commands.ToArray();
+    }
+
+    private void ShowToolOptions()
+    {
+        if (FlyoutBase.GetAttachedFlyout(toolOptionsAction) is { IsOpen: true } flyout)
+        {
+            flyout.Hide();
+            return;
+        }
+
+        var choices = new List<(string Label, string Icon, Action Open)>();
         void Add(Button control, string label, string icon, Action open)
         {
-            if (control.IsVisible)
-                items.Add(Menu(label, () => Dispatcher.UIThread.Post(open, DispatcherPriority.Loaded), icon));
+            if (control.IsVisible) choices.Add((label, icon, open));
         }
 
         Add(colour, "Colour", "eyedropper", () => ShowColours(toolOptionsAction));
         Add(form, (string)form.Content!, "styles", () => ShapeOptions(toolOptionsAction));
         Add(textOptions, "Text options", "text", () => ShowTextOptions(toolOptionsAction));
-        if (transformAction!.IsVisible) items.AddRange(TransformCommands());
-        if (items.Count > 0) ShowMenu(toolOptionsAction, items.ToArray());
+        bool transforms = transformAction!.IsVisible;
+        if (choices.Count == 1 && !transforms)
+        {
+            toolOptionsAction.ContextMenu = null;
+            choices[0].Open();
+            return;
+        }
+
+        var items = choices.Select(option => (Control)Menu(option.Label,
+            () => Dispatcher.UIThread.Post(option.Open, DispatcherPriority.Loaded), option.Icon));
+        if (transforms) items = items.Concat(TransformCommands());
+        if (choices.Count > 0 || transforms) ShowMenu(toolOptionsAction, items.ToArray());
     }
 
     private void ShowZoomMenu()
@@ -147,7 +182,7 @@ public sealed partial class MainWindow
             {
                 var center = new Point(viewport.Viewport.Width / 2, viewport.Viewport.Height / 2);
                 if (viewport.TranslatePoint(center, scene) is Point anchor) ZoomAt(scale / scene.Zoom, anchor);
-            }, DispatcherPriority.Loaded), Math.Abs(scale - scene.Zoom) < .0001 ? "check" : null));
+            }, DispatcherPriority.Loaded), Math.Abs(scale - scene.Zoom) < .0001 ? "check" : "magnify"));
         }
         ShowMenu(zoomAction, items.ToArray());
     }
@@ -173,9 +208,9 @@ public sealed partial class MainWindow
         captureSplit.Spacing = 0;
         foreach (var item in new Control[] { captureSplit, open, paste }) capture.Children.Add(item);
         header.Children.Add(capture);
-        var tabStrip = HorizontalStrip(tabs);
-        Grid.SetColumn(tabStrip, 1);
-        header.Children.Add(tabStrip);
+        var tabArea = BuildTabStrip();
+        Grid.SetColumn(tabArea, 1);
+        header.Children.Add(tabArea);
         layersAction = Command("Layers", "Layers", () => Run(Layers), height: 32);
         layersAction.Content = IconLabel("layers", Words.T("Layers"));
         Avalonia.Automation.AutomationProperties.SetName(layersAction, Words.T("Layers"));
@@ -187,10 +222,7 @@ public sealed partial class MainWindow
         Button theme = null!;
         theme = IconButton("theme", "Theme", () => ShowThemeMenu(theme));
         Button more = null!;
-        more = IconButton("more", "More", () => ShowMenu(more,
-            Menu("Settings", () => Run(Settings), "settings"), Menu("Always on top", ToggleTopmost, Topmost ? "fit" : null),
-            Menu("Hide window", HideEditor), Menu("Clear tabs", ClearTabs, "trash"), Menu("Quit", Quit),
-            new Separator(), Menu("Recognise text", () => Run(Ocr), "ocr"), Menu("Help", () => Run(Help), "info")));
+        more = IconButton("more", "More", () => ShowMoreMenu(more));
         var right = CompactRow(CompactRow(copyAction, saveAction), CompactRow(theme, more));
         right.Spacing = 10;
         Grid.SetColumn(right, 2);
@@ -226,7 +258,8 @@ public sealed partial class MainWindow
         imageAction = IconButton("image", "Image", () => ShowMenu(imageAction,
             Menu("New canvas", NewCanvas, "plus"),
             Menu("Paste into new tab", () => Run(() => Paste(true)), "paste"),
-            new Separator(), Menu("Canvas", () => Run(CanvasSettings)), Menu("Recognise text", () => Run(Ocr), "ocr"),
+            Menu("Stitch images", () => Run(StitchImages), "stitch"),
+            new Separator(), Menu("Canvas", () => Run(CanvasSettings), "rectangle"), Menu("Recognise text", () => Run(Ocr), "ocr"),
             Menu("Replace text", BeginTextReplacement, "ocr"), Menu("Resize canvas", BeginCanvasResize, "crop"),
             Menu("Transform screenshot", BeginScreenshotTransform, "crop")));
         imageAction.Width = 42;
@@ -249,7 +282,7 @@ public sealed partial class MainWindow
         toolIsland.CornerRadius = new CornerRadius(14);
         toolIsland.BorderBrush = Palette["Border"];
         toolIsland.BorderThickness = new Thickness(1);
-        toolOptionsAction = IconButton("settings", "Tool options", ShowToolOptionsMenu, "secondary");
+        toolOptionsAction = IconButton("settings", "Tool options", ShowToolOptions, "secondary");
         toolOptionsAction.Width = 42;
         toolOptionsAction.HorizontalAlignment = HorizontalAlignment.Left;
         toolOptionsAction.Content = CompactRow(new EditorIcon("settings", 16), compactColour);
@@ -315,6 +348,10 @@ public sealed partial class MainWindow
     private Button? transformAction;
     private static string ToolIcon(Tool tool) => tool == Tool.ProcessConnector ? "connector" : tool.ToString().ToLowerInvariant();
     private static string ToolName(Tool tool) => tool switch { Tool.RegionSelect => "Selection", Tool.Step => "Step number", Tool.ProcessBlock => "Process block", Tool.ProcessConnector => "Connector", _ => tool.ToString() };
+    private static string CaptureModeIcon(string mode) => mode switch
+    {
+        "region" => "regionselect", "window" => "window", "monitor" => "monitor", "last" => "restore", _ => "capture"
+    };
     private void UpdateCaptureCaption() => captureAction.Content = IconLabel("capture", Words.T("Capture") + (captureDelay == 0 ? "" : $" · {captureDelay} s"));
     private void CaptureMenu(Button anchor)
     {
@@ -327,12 +364,17 @@ public sealed partial class MainWindow
         for (int i = 0; i < CaptureShortcuts.Length; i++)
         {
             var (mode, label, _) = CaptureShortcuts[i];
-            string gesture = captureHotkeys[i].Text;
-            var item = Menu(label, () => { captureMode = mode; Run(() => Capture(mode)); }, mode == captureMode ? "fit" : null);
+            string gesture = mainEditor.captureHotkeys[i].Text;
+            var item = Menu(label, () =>
+            {
+                if (mode != "last") captureMode = mode;
+                Run(() => Capture(mode));
+            }, mode == captureMode ? "check" : CaptureModeIcon(mode));
             item.Header = $"{Words.T(label)}    {gesture}";
+            item.IsEnabled = mode != "last" || preferences.LastRegion != null;
             items.Add(item);
         }
-        items.Add(new Separator()); items.Add(new MenuItem { Header = delayRow, StaysOpenOnClick = true });
+        items.Add(new Separator()); items.Add(new MenuItem { Header = delayRow, Icon = new EditorIcon("clock", 16), StaysOpenOnClick = true });
         ShowMenu(anchor, items.ToArray());
     }
     private void ApplyTheme()
@@ -356,11 +398,16 @@ public sealed partial class MainWindow
         {
             preferences.Theme = choice.Id;
             preferences.Save(PlatformServices.SettingsPath);
-            ApplyTheme();
-        }, preferences.Theme == choice.Id ? "check" : null)).ToArray());
+            ApplyEditorAppearance();
+        }, preferences.Theme == choice.Id ? "check" : "theme")).ToArray());
     }
 
-    private void ToggleTopmost() { Topmost = preferences.AlwaysOnTop = !Topmost; preferences.Save(PlatformServices.SettingsPath); }
+    private void ToggleTopmost()
+    {
+        preferences.AlwaysOnTop = !Topmost;
+        preferences.Save(PlatformServices.SettingsPath);
+        foreach (var editor in Editors) editor.Topmost = preferences.AlwaysOnTop;
+    }
     private void ToggleFocus()
     {
         focusMode = !focusMode;
@@ -382,7 +429,7 @@ public sealed partial class MainWindow
         colour.IsVisible = loaded && colourTool;
         activeColour.Background = compactColour.Background = new SolidColorBrush(Color.Parse(ValidColour(mark.Color) ? mark.Color : "#00000000"));
         compactColour.IsVisible = colour.IsVisible;
-        form.IsVisible = loaded && mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.CanvasResize or Tool.Image or Tool.Text or Tool.Step);
+        form.IsVisible = loaded && mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.CanvasResize or Tool.Image or Tool.Text or Tool.Step or Tool.Highlight);
         form.Content = Words.T(mark.Tool is Tool.Blur or Tool.Pixelate or Tool.Magnify ? "Strength" : "Shape");
         bool text = loaded && mark.Tool is Tool.Text or Tool.ProcessBlock or Tool.Step;
         textOptions.IsVisible = text;
@@ -430,16 +477,22 @@ public sealed partial class MainWindow
 
     private void RebuildTabs()
     {
+        CancelTabDrag();
         tabs.Children.Clear();
         foreach (var document in documents)
         {
             var select = Command("", document.Title, () => Switch(document), "icon", 22);
-            select.Content = new TextBlock { Text = document.Title, MaxWidth = 138, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
+            select.Content = new TextBlock { Text = document.Title, MaxWidth = 138, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center, FontSize = 11 };
             select.Padding = new Thickness(8, 1); select.Background = Brushes.Transparent; select.BorderBrush = Brushes.Transparent;
             var close = IconButton("close", "Close", () => CloseTab(document), height: 22); close.Classes.Add("close");
             var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(select); row.Children.Add(close);
             bool selected = document == Active;
-            tabs.Children.Add(new Border { Child = row, Height = 26, Padding = new Thickness(0, 1, 1, 1), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = Palette[selected ? "Selected" : "Input"], BorderBrush = selected ? Palette["SelectedBorder"] : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center });
+            var tab = new Border { Child = row, Height = 26, Padding = new Thickness(0, 1, 1, 1), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = Palette[selected ? "Selected" : "Input"], BorderBrush = selected ? Palette["SelectedBorder"] : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+            var actions = new ContextMenu { Items = { Menu("Open in separate window", () => DetachTab(document), "window") } };
+            if (!IsMainEditor) actions.Items.Add(Menu("Return to main window", () => ReturnTab(document), "restore"));
+            tab.ContextMenu = actions;
+            TrackTabDrag(select, tab, document);
+            tabs.Children.Add(tab);
         }
         var add = IconButton("plus", "New canvas", NewCanvas, height: 26);
         tabs.Children.Add(add);

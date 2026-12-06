@@ -24,7 +24,15 @@ public sealed partial class MainWindow
         header.Children.Add(new TextBlock { Text = Words.T(title), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         var panel = new StackPanel { Spacing = 8 }; panel.Children.Add(header);
         panel.Children.Add(new ScrollViewer { Content = body, MaxHeight = Math.Max(180, ClientSize.Height - 210), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        flyout.Content = panel; flyout.ShowAt(anchor); return flyout;
+        flyout.Content = panel;
+        FlyoutBase.GetAttachedFlyout(anchor)?.Hide();
+        FlyoutBase.SetAttachedFlyout(anchor, flyout);
+        flyout.Closed += (_, _) =>
+        {
+            if (FlyoutBase.GetAttachedFlyout(anchor) == flyout) FlyoutBase.SetAttachedFlyout(anchor, null);
+        };
+        flyout.ShowAt(anchor);
+        return flyout;
     }
     private Flyout ShowColours(Button anchor)
     {
@@ -197,10 +205,13 @@ public sealed partial class MainWindow
         };
         var (sizeControl, size) = NumberSlider("Font size", draft.FontSize, 6, 600, usualMaximum: 120);
         var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1);
+        var autoFit = new CheckBox { Content = Words.T("Auto-fit text"), IsChecked = draft.AutoFitText };
         var bold = new CheckBox { Content = Words.T("Bold"), IsChecked = draft.Bold, Margin = new Thickness(0, 0, 8, 0) };
         var italic = new CheckBox { Content = Words.T("Italic"), IsChecked = draft.Italic, Margin = new Thickness(0, 0, 8, 0) };
         var outline = new CheckBox { Content = Words.T("Outline"), IsChecked = draft.TextOutline };
         panel.Children.Add(FormField("Font", family));
+        if (draft.Tool == Tool.ProcessBlock) panel.Children.Add(autoFit);
+        sizeControl.IsVisible = !draft.AutoFitText;
         panel.Children.Add(sizeControl);
         if (draft.Tool != Tool.Step) panel.Children.Add(softnessControl);
         panel.Children.Add(new WrapPanel { Children = { bold, italic, outline } });
@@ -212,6 +223,8 @@ public sealed partial class MainWindow
             if (!string.IsNullOrWhiteSpace(family.Text)) draft.FontFamily = family.Text.Trim();
             if (TryRead(size, 6, 600, out double fontSize)) draft.FontSize = fontSize;
             if (TryRead(softness, 0, 4, out double radius)) draft.TextBlurRadius = radius;
+            draft.AutoFitText = draft.Tool == Tool.ProcessBlock && autoFit.IsChecked == true;
+            sizeControl.IsVisible = !draft.AutoFitText;
             draft.Bold = bold.IsChecked == true;
             draft.Italic = italic.IsChecked == true;
             draft.TextOutline = outline.IsChecked == true;
@@ -221,10 +234,10 @@ public sealed partial class MainWindow
         family.TextChanged += (_, _) => UpdateDraft();
         size.TextChanged += (_, _) => { error.IsVisible = false; UpdateDraft(); };
         softness.TextChanged += (_, _) => { error.IsVisible = false; UpdateDraft(); };
-        foreach (var toggle in new[] { bold, italic, outline }) toggle.IsCheckedChanged += (_, _) => UpdateDraft();
+        foreach (var toggle in new[] { autoFit, bold, italic, outline }) toggle.IsCheckedChanged += (_, _) => UpdateDraft();
         return AppearanceOptions(anchor, "Text options", panel, document, original, draft, error, () =>
         {
-            Read(size, 6, 600);
+            if (!draft.AutoFitText) Read(size, 6, 600);
             if (draft.Tool != Tool.Step) Read(softness, 0, 4);
             UpdateDraft();
         }, next => Appearance.Apply(draft, next));

@@ -35,6 +35,7 @@ public sealed partial class MainWindow
             var menu = zoomAction.ContextMenu;
             if (menu?.IsOpen != true)
                 throw new InvalidOperationException("The zoom button did not open its menu.");
+            CheckMenuIcons(menu);
             menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, value))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Close();
@@ -162,6 +163,23 @@ public sealed partial class MainWindow
             "Dragging directly from a process block creates a connector between the chosen ports in Select mode");
         Capture(this, "block-connector");
 
+        Drag(new(499, 460), new(927, 646));
+        Require(Active.SelectedIds.SetEquals([firstBlock.Id, secondBlock.Id]), "Marquee selects several objects without selecting the image layer");
+        var groupFrame = scene.GroupBounds()!.Value;
+        Drag(new(groupFrame.X + groupFrame.Width, groupFrame.Y + groupFrame.Height),
+            new(groupFrame.X + groupFrame.Width + 35, groupFrame.Y + groupFrame.Height + 8), KeyModifiers.Shift);
+        var scaledGroup = scene.GroupBounds()!.Value;
+        Require(scaledGroup.Width > groupFrame.Width &&
+            Math.Abs(scaledGroup.Width / scaledGroup.Height - groupFrame.Width / groupFrame.Height) < .01,
+            "Group handles preserve proportions with Shift");
+        scene.TransformGroup(scaledGroup.Width, scaledGroup.Height, 90);
+        var rotatedGroup = scene.GroupBounds()!.Value;
+        Require(Math.Abs(rotatedGroup.Width - scaledGroup.Height) < .01 && Math.Abs(rotatedGroup.Height - scaledGroup.Width) < .01,
+            "Numeric group transform rotates the selected objects together");
+        Active.Undo(); Active.Undo(); scene.Rebuild();
+        Require(Active.SelectedIds.SetEquals([firstBlock.Id, secondBlock.Id]) && Active.Objects.First(mark => mark.Id == firstBlock.Id).Transform == null,
+            "Undo restores group geometry and selection");
+
         var editing = Active.Objects.Find(mark => mark.Tool == Tool.Text && mark.Text == "First line\nSecond line")!;
         var beforeEdit = Active;
         var replacementDialog = EditReplacement(beforeEdit, editing.Clone(), original: editing);
@@ -198,6 +216,93 @@ public sealed partial class MainWindow
             imageDocument.Objects.Count == 0, "Undo restores the original screenshot and canvas");
         CloseTab(imageDocument);
         scene.Tool = Tool.Select;
+        ContextMenu OpenMoreMenu(MainWindow editor)
+        {
+            editor.UpdateLayout();
+            var button = editor.GetVisualDescendants().OfType<Button>().Single(control =>
+                Avalonia.Automation.AutomationProperties.GetName(control) == Words.T("More"));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = button.ContextMenu!;
+            string[] expected = ["Screenshot history", "Settings", "Always on top", "Clear tabs", "Quit", "Help"];
+            if (!editor.IsMainEditor) expected = [.. expected, "Return to main window"];
+            var commands = menu.Items.OfType<MenuItem>().Select(item => item.Header).ToArray();
+            Require(menu.IsOpen && commands.Length == expected.Length && commands.ToHashSet().SetEquals(expected.Select(Words.T)),
+                "More shows one entry per action and offers Return only in a separate window");
+            CheckMenuIcons(menu);
+            return menu;
+        }
+
+        var mainMenu = OpenMoreMenu(this);
+        await Task.Delay(80);
+        Capture(mainMenu, "more-menu");
+        mainMenu.Close();
+        tabs.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var detached = Active;
+        UpdateLayout();
+        var tab = (Border)tabs.Children[documents.IndexOf(detached)];
+        var tabMenu = tab.ContextMenu!;
+        tabMenu.Open(tab);
+        tabMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Words.T("Open in separate window")))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        tabMenu.Close();
+        var secondary = detachedEditors.Single(window => window.documents.Contains(detached));
+        Require(secondary.IsVisible && !documents.Contains(detached), "Detaching a tab moves its document into a real window");
+        var secondaryMenu = OpenMoreMenu(secondary);
+        secondaryMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Words.T("Return to main window")))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        secondaryMenu.Close();
+        Require(!detachedEditors.Contains(secondary) && documents.Count(document => document == detached) == 1,
+            "Returning a detached window moves its document back once");
+        CloseTab(detached);
+        await CheckTabDragging(report);
+
+        history.Add(raster, preferences.HistoryLimit);
+        var savedCapture = history.List().First();
+        int historyCount = history.List().Length;
+        var historyDialog = ShowHistory();
+        await Task.Delay(150);
+        var historyWindow = application.Windows.Single(window => window.IsVisible && window.Title == Words.T("Screenshot history"));
+        Capture(historyWindow, "history-populated");
+        CheckCenteredButtons(historyWindow);
+        var labels = new[] { "Open history folder", "Delete screenshot", "Clear history", "Cancel", "Open in editor" }.Select(Words.T).ToArray();
+        var footer = historyWindow.GetVisualDescendants().OfType<Button>()
+            .Where(button => button.IsEffectivelyVisible && button.Content is string label && labels.Contains(label))
+            .Select(button => new Rect(button.TranslatePoint(default, historyWindow)!.Value, button.Bounds.Size))
+            .OrderBy(bounds => bounds.X).ToArray();
+        Require(footer.Length == labels.Length && footer[0].X >= 0 && footer[^1].Right <= historyWindow.ClientSize.Width &&
+            footer.All(bounds => Math.Abs(bounds.Center.Y - footer[0].Center.Y) <= 1),
+            "All five history actions fit in the same bottom row");
+        var reopen = historyWindow.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Open in editor")));
+        Require(reopen.IsEnabled, "History shows a preview and can reopen a saved screenshot");
+        reopen.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await historyDialog;
+        Require(Active.ImagePng!.SequenceEqual(raster) && history.List().Length == historyCount,
+            "Opening a capture from history does not add a duplicate entry");
+        CloseTab(Active);
+        history.Remove(savedCapture);
+
+        history.Add(raster, preferences.HistoryLimit);
+        int openTabCount = documents.Count;
+        var clearHistoryDialog = ShowHistory();
+        await Task.Delay(150);
+        var historyControls = application.Windows.Single(window => window.IsVisible && window.Title == Words.T("Screenshot history"));
+        var clearHistory = historyControls.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Clear history")));
+        clearHistory.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(120);
+        var confirmClearHistory = application.Windows.Single(window => window.IsVisible && window.Title == Words.T("Clear history"));
+        confirmClearHistory.Close();
+        await Task.Delay(90);
+        Require(history.List().Length == 1, "Closing the clear-history confirmation preserves snapshots");
+        clearHistory.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(120);
+        confirmClearHistory = application.Windows.Single(window => window.IsVisible && window.Title == Words.T("Clear history"));
+        confirmClearHistory.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Delete all")))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(120);
+        Require(history.List().Length == 0 && documents.Count == openTabCount, "Confirmed history cleanup leaves open editor tabs intact");
+        historyControls.Close();
+        await clearHistoryDialog;
+
         var recorder = ShortcutRecorder("Region", "Ctrl+Option+S", () => { });
         var typed = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.A, PhysicalKey = PhysicalKey.A };
         recorder.RaiseEvent(typed);
@@ -209,9 +314,12 @@ public sealed partial class MainWindow
         };
         recorder.RaiseEvent(chord);
         Require(chord.Handled && recorder.Text == "Ctrl+Shift+A", "Shortcut recorder captures the pressed physical key and modifiers");
-        var custom = ParseCaptureHotkeys(new[] { recorder.Text, "Option+B", "Ctrl+Command+C" });
+        var migrated = ReadCaptureHotkeys(["Ctrl+Option+R", "Option+B", "Ctrl+Command+C"]);
+        Require(migrated[0].Text == "Ctrl+Option+R" && migrated[3].Text != migrated[0].Text,
+            "Old capture shortcuts keep their bindings when the repeat action is added");
+        var custom = ParseCaptureHotkeys([recorder.Text, "Option+B", "Ctrl+Command+C", "Ctrl+Option+R"]);
         Require(custom != null && custom[0].Text == "Ctrl+Shift+A" && custom[2].Key == PhysicalKey.C &&
-            ParseCaptureHotkeys(new[] { "Ctrl+A", "CTRL+A", "Option+C" }) == null, "Capture shortcut changes are validated and normalized");
+            ParseCaptureHotkeys(["Ctrl+A", "CTRL+A", "Option+C", "Ctrl+Option+R"]) == null, "Capture shortcut changes are validated and normalized");
         preferences.CaptureHotkeys = custom!.Select(shortcut => shortcut.Text).ToArray();
         preferences.Save(PlatformServices.SettingsPath);
         var restoredShortcuts = ParseCaptureHotkeys(Preferences.Load(PlatformServices.SettingsPath).CaptureHotkeys);
@@ -229,6 +337,38 @@ public sealed partial class MainWindow
         Require(small.ClientSize.Height < 180, "Small dialogs size to their content"); small.Close();
         InitializeTray(true);
         Require(tray != null && tray.IsVisible && tray.Menu!.Items.Count >= 5, "Native menu-bar icon and actions are available");
+        using (var encoded = new MemoryStream())
+        {
+            tray!.Icon!.Save(encoded);
+            using var icon = SkiaSharp.SKBitmap.Decode(encoded.ToArray());
+            var pixels = icon.Pixels;
+            Require(MacOSProperties.GetIsTemplateIcon(tray) && pixels.Any(pixel => pixel.Alpha == 0) &&
+                pixels.Any(pixel => pixel.Alpha == 255) && pixels.All(pixel => pixel.Alpha == 0 || (pixel.Red | pixel.Green | pixel.Blue) == 0),
+                "The menu bar uses a monochrome, transparent macOS template icon");
+        }
+        var nativeMenu = tray!.Menu;
+        var nativeCommands = nativeMenu!.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
+        foreach (var item in nativeCommands)
+        {
+            if (item.Icon is not Bitmap bitmap || bitmap.PixelSize != new PixelSize(16, 16))
+                throw new InvalidOperationException($"Native menu command {item.Header} has no 16px icon.");
+            using var encoded = new MemoryStream();
+            bitmap.Save(encoded);
+            using var pixels = SkiaSharp.SKBitmap.Decode(encoded.ToArray());
+            if (pixels.Pixels.All(pixel => pixel.Alpha == 0))
+                throw new InvalidOperationException($"Native menu command {item.Header} has a transparent icon.");
+        }
+        Console.WriteLine("PASS every native menu command has a visible icon.");
+        var previousRegion = preferences.LastRegion;
+        preferences.LastRegion = null;
+        RefreshTrayMenu();
+        Require(!trayCaptureItems[^1].IsEnabled, "Repeat capture is disabled in the tray before a region is saved");
+        preferences.LastRegion = new ScreenRegion(12, 14, 48, 36);
+        RefreshTrayMenu();
+        Require(ReferenceEquals(nativeMenu, tray.Menu) && trayCaptureItems[^1].IsEnabled,
+            "Refreshing capture commands updates the existing native tray menu");
+        preferences.LastRegion = previousRegion;
+        RefreshTrayMenu();
         WindowState = WindowState.Minimized; await Task.Delay(150);
         Require(!exiting && tray!.IsVisible && (Application.Current!.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)!.Windows.Contains(this), "Minimising keeps the application and menu-bar icon running");
         RestoreEditor(); await Task.Delay(120);
@@ -240,5 +380,115 @@ public sealed partial class MainWindow
         tray?.Dispose(); tray = null;
         preferences.DeleteStyle(saved.Id); preferences.Save(PlatformServices.SettingsPath); StyleCaption();
         Console.WriteLine("PASS macOS styles / inline text / layers / dialog sizing / resident lifetime interactions");
+    }
+
+    private async Task CheckTabDragging(string report)
+    {
+        var original = Active;
+        var originalOffset = tabScroll.Offset;
+        var first = new Document { Title = "First", Width = 200, Height = 100 };
+        var second = new Document { Title = "Second", Width = 200, Height = 100 };
+        var third = new Document { Title = "Third", Width = 200, Height = 100 };
+        var samples = new List<Document> { first, second, third };
+        var openedWindows = detachedEditors.ToArray();
+
+        static void Require(bool condition, string error)
+        {
+            if (!condition) throw new InvalidOperationException(error);
+        }
+
+        Point TabPoint(Document document, double portion)
+        {
+            UpdateLayout();
+            var tab = tabs.Children[documents.IndexOf(document)];
+            return tab.TranslatePoint(new Point(tab.Bounds.Width * portion, tab.Bounds.Height / 2), this)!.Value;
+        }
+
+        async Task SendTabGesture(Document document, Point? destination = null, Action? whileDragging = null, int hold = 0, bool cancel = false)
+        {
+            var tab = (Border)tabs.Children[documents.IndexOf(document)];
+            var title = ((Panel)tab.Child!).Children.OfType<Button>().First();
+            var start = title.TranslatePoint(new Point(title.Bounds.Width / 2, title.Bounds.Height / 2), this)!.Value;
+            Point to = destination ?? start;
+            using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+            var press = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+            var move = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other);
+            var release = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
+            pointer.Capture(title);
+            title.RaiseEvent(new PointerPressedEventArgs(title, pointer, this, start, 1, press, KeyModifiers.None));
+            bool pressed = title.IsPressed;
+            title.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, title, pointer, this, to, 2, move, KeyModifiers.None));
+            if (hold > 0) await Task.Delay(hold);
+            whileDragging?.Invoke();
+            if (cancel)
+                RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            var target = (Control?)pointer.Captured ?? tabStrip;
+            var up = new PointerReleasedEventArgs(target, pointer, this, to, 3, release, KeyModifiers.None, MouseButton.Left);
+            target.RaiseEvent(up);
+            if (destination == null && Active != document)
+                throw new InvalidOperationException($"Click did not activate the tab. Pressed {pressed}, release handled {up.Handled}, hit {this.InputHitTest(start)?.GetType().Name}.");
+        }
+
+        try
+        {
+            foreach (var sample in samples) AddDocument(sample);
+            tabScroll.Offset = default;
+            await Task.Delay(100);
+            UpdateLayout();
+            await SendTabGesture(second);
+            Require(Active == second && documents.TakeLast(3).SequenceEqual(samples), "A tab click must still switch the canvas without a drag.");
+            Switch(third);
+            await SendTabGesture(first, TabPoint(third, .9), () =>
+            {
+                UpdateLayout();
+                Require(tabDropMarker.IsVisible && tabDropMarker.Bounds.Height > 0, "A tab drag must draw its insertion point before release.");
+                CaptureUi(this, $"{report}-tab-insertion.png");
+            });
+            Require(documents.TakeLast(3).SequenceEqual(new[] { second, third, first }) && Active == third,
+                "Dragging right must reorder tabs without switching the canvas.");
+            await SendTabGesture(first, TabPoint(second, .1), cancel: true);
+            Require(documents.TakeLast(3).SequenceEqual(new[] { second, third, first }) && !tabDropMarker.IsVisible,
+                "Escape must cancel a tab drag and clear the insertion point.");
+            await SendTabGesture(first, TabPoint(second, .1));
+            Require(documents.TakeLast(3).SequenceEqual(new[] { first, second, third }), "Dragging left must reorder tabs.");
+
+            UpdateLayout();
+            var belowTabs = TabPoint(second, .5) + new Vector(0, 100);
+            await SendTabGesture(second, belowTabs);
+            var detached = detachedEditors.Single(window => !openedWindows.Contains(window));
+            Require(detached.IsVisible && detached.Active == second && !documents.Contains(second),
+                "Pulling a tab away from the strip must move the same document into a separate window.");
+            detached.Close();
+            Require(documents.Count(document => document == second) == 1, "Closing the separate window must return its tab once.");
+
+            var outsideEditor = new Point(-24, TabPoint(first, .5).Y);
+            await SendTabGesture(first, outsideEditor);
+            detached = detachedEditors.Single(window => !openedWindows.Contains(window));
+            Require(detached.IsVisible && detached.Active == first && !documents.Contains(first),
+                "Dropping past the editor window must also detach the tab.");
+            detached.Close();
+
+            for (int index = 0; index < 8; index++)
+            {
+                var extra = new Document { Title = $"Long tab for horizontal scrolling {index}", Width = 80, Height = 80 };
+                samples.Add(extra);
+                AddDocument(extra);
+            }
+            UpdateLayout();
+            tabScroll.Offset = default;
+            UpdateLayout();
+            var rightEdge = tabStrip.TranslatePoint(new Point(tabStrip.Bounds.Width - 4, tabStrip.Bounds.Height / 2), this)!.Value;
+            int startIndex = documents.IndexOf(first);
+            await SendTabGesture(first, rightEdge, () => Require(tabScroll.Offset.X > 0, "Dragging near the tab strip edge must reveal more tabs."), hold: 170);
+            Require(documents.IndexOf(first) > startIndex, "Dropping after autoscroll must use the newly visible tab order.");
+        }
+        finally
+        {
+            foreach (var window in detachedEditors.Except(openedWindows).ToArray()) window.Close();
+            foreach (var sample in samples.Where(documents.Contains)) CloseTab(sample);
+            Switch(original);
+            tabScroll.Offset = originalOffset;
+        }
+        Console.WriteLine("PASS tab dragging reorders, scrolls, detaches and cancels through routed pointer input.");
     }
 }

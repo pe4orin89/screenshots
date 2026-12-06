@@ -29,8 +29,8 @@ internal static class StartupCheck
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(30), deadline.Token);
-                Failed(new TimeoutException("The editor did not finish GUI startup within 30 seconds."));
+                await Task.Delay(TimeSpan.FromSeconds(60), deadline.Token);
+                Failed(new TimeoutException("GUI startup and interaction checks did not finish within 60 seconds."));
                 Environment.Exit(2);
             }
             catch (OperationCanceledException) { }
@@ -56,6 +56,7 @@ internal static class StartupCheck
                 {
                     empty.Render(window); empty.Save(report + "-empty.png");
                 }
+                if (window is MainWindow emptyEditor) await emptyEditor.CheckStitchFromEmptyWorkspace();
                 var images = new Dictionary<string, string>();
                 foreach (var (theme, width, name) in new[] { ("Blue", 1320d, "blue"), ("Graphite", 1320d, "graphite"), ("Light", 1320d, "light"), ("Blue", 1000d, "compact") })
                 {

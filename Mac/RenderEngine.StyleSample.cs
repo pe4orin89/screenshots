@@ -33,7 +33,7 @@ public static partial class RenderEngine
             case Tool.Text:
                 FitSampleText(mark, sample.Width - 70, sample.Height - 36);
                 break;
-            case Tool.ProcessBlock:
+            case Tool.ProcessBlock when !mark.AutoFitText:
                 FitSampleText(mark, mark.EndX - mark.X - 42, mark.EndY - mark.Y - 22);
                 break;
             case Tool.Step:

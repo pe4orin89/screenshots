@@ -20,6 +20,39 @@ public record struct Box(double X,double Y,double Width,double Height)
 public sealed class Affine
 {
     public double M11 {get;set;}=1; public double M12 {get;set;} public double M21 {get;set;} public double M22 {get;set;}=1; public double OffsetX {get;set;} public double OffsetY {get;set;}
+
+    public Pt Map(Pt p) => new(M11 * p.X + M21 * p.Y + OffsetX, M12 * p.X + M22 * p.Y + OffsetY);
+
+    public Pt Unmap(Pt p)
+    {
+        double determinant = M11 * M22 - M12 * M21;
+        if (Math.Abs(determinant) < 1e-12) return p;
+        double x = p.X - OffsetX, y = p.Y - OffsetY;
+        return new((M22 * x - M21 * y) / determinant, (M11 * y - M12 * x) / determinant);
+    }
+
+    public Affine After(Affine? inner)
+    {
+        inner ??= new Affine();
+        var offset = Map(new Pt(inner.OffsetX, inner.OffsetY));
+        return new()
+        {
+            M11 = M11 * inner.M11 + M21 * inner.M12, M12 = M12 * inner.M11 + M22 * inner.M12,
+            M21 = M11 * inner.M21 + M21 * inner.M22, M22 = M12 * inner.M21 + M22 * inner.M22,
+            OffsetX = offset.X, OffsetY = offset.Y
+        };
+    }
+
+    public static Affine Rotate(Pt center, double degrees)
+    {
+        double angle = degrees * Math.PI / 180, cos = Math.Cos(angle), sin = Math.Sin(angle);
+        return new()
+        {
+            M11 = cos, M12 = sin, M21 = -sin, M22 = cos,
+            OffsetX = center.X - cos * center.X + sin * center.Y,
+            OffsetY = center.Y - sin * center.X - cos * center.Y
+        };
+    }
 }
 public sealed class Mark
 {
@@ -27,6 +60,8 @@ public sealed class Mark
     public double X {get;set;} public double Y {get;set;} public double EndX {get;set;} public double EndY {get;set;}
     public string Color {get;set;}="#FFEA6474"; public string Fill {get;set;}="#00000000"; public string? ConnectorColor {get;set;}
     public double Thickness {get;set;}=2; public string Text {get;set;}="Text"; public string FontFamily {get;set;}="Helvetica"; public double FontSize {get;set;}=28;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoFitText { get; set; }
     public bool Bold {get;set;} public bool Italic {get;set;} public bool TextOutline {get;set;} public string TextOutlineColor {get;set;}="#FF000000"; public double TextOutlineWidth {get;set;}=1; public double TextBlurRadius {get;set;}
     public bool StepColorsSeparated {get;set;} public int Number {get;set;}=1; public double PixelSize {get;set;}=14; public double BlurRadius {get;set;}=16; public double Magnification {get;set;}=2;
     public double Angle {get;set;} public Affine? Transform {get;set;}
@@ -45,13 +80,34 @@ public sealed class Mark
     public Pt BlockPort(int port)
     {
         var box = Bounds();
-        return port switch
+        Pt point = port switch
         {
             0 => new(box.X, box.Y + box.Height / 2),
             1 => new(box.X + box.Width / 2, box.Y),
             3 => new(box.X + box.Width / 2, box.Y + box.Height),
             _ => new(box.X + box.Width, box.Y + box.Height / 2)
         };
+        return ToCanvas(point);
+    }
+
+    private Pt Center() { var bounds = Bounds(); return new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2); }
+    public Pt ToCanvas(Pt point)
+    {
+        if (Angle != 0) point = Affine.Rotate(Center(), Angle).Map(point);
+        return Transform?.Map(point) ?? point;
+    }
+    public Pt FromCanvas(Pt point)
+    {
+        if (Transform != null) point = Transform.Unmap(point);
+        return Angle == 0 ? point : Affine.Rotate(Center(), -Angle).Map(point);
+    }
+    public Box CanvasBounds()
+    {
+        var bounds = Bounds();
+        if (Angle == 0 && Transform == null) return bounds;
+        var corners = new[] { new Pt(bounds.X, bounds.Y), new Pt(bounds.X + bounds.Width, bounds.Y),
+            new Pt(bounds.X + bounds.Width, bounds.Y + bounds.Height), new Pt(bounds.X, bounds.Y + bounds.Height) }.Select(ToCanvas).ToArray();
+        return Box.Between(new(corners.Min(p => p.X), corners.Min(p => p.Y)), new(corners.Max(p => p.X), corners.Max(p => p.Y)));
     }
 
     public void Move(double dx,double dy)
@@ -66,12 +122,21 @@ public sealed class Document
 {
     public Guid Id {get;set;}=Guid.NewGuid(); public string Title {get;set;}="Canvas"; public int Width {get;set;}=1280; public int Height {get;set;}=720;
     public string? CanvasColor {get;set;}="#FFFFFFFF"; public byte[]? ImagePng {get;set;} public List<Mark> Objects {get;set;}=new(); public string? SavedPath {get;set;}
-    [JsonIgnore] public Guid? SelectedId {get;set;}
+    private readonly HashSet<Guid> selected = new();
+    [JsonIgnore] public Guid? SelectedId
+    {
+        get => selected.Count == 1 ? selected.First() : null;
+        set { selected.Clear(); if (value is Guid id) selected.Add(id); }
+    }
     [JsonIgnore] public Mark? Selected=>Objects.FirstOrDefault(m=>m.Id==SelectedId);
+    [JsonIgnore] public IReadOnlySet<Guid> SelectedIds => selected;
+    [JsonIgnore] public IEnumerable<Mark> SelectedObjects => Objects.Where(mark => selected.Contains(mark.Id));
+    public void SelectMany(IEnumerable<Guid> ids) { var values = ids.ToArray(); selected.Clear(); selected.UnionWith(values); }
+    public void ToggleSelected(Guid id) { if (!selected.Remove(id)) selected.Add(id); }
     [JsonIgnore] private readonly Stack<State> undo=new(),redo=new();
-    private sealed record State(int Width,int Height,string? Color,byte[]? Image,List<Mark> Objects,Guid? Selection);
-    private State Snapshot()=>new(Width,Height,CanvasColor,ImagePng?.ToArray(),Objects.Select(m=>m.Clone()).ToList(),SelectedId);
-    private void Restore(State s){Width=s.Width;Height=s.Height;CanvasColor=s.Color;ImagePng=s.Image;Objects=s.Objects.Select(m=>m.Clone()).ToList();SelectedId=s.Selection;}
+    private sealed record State(int Width,int Height,string? Color,byte[]? Image,List<Mark> Objects,Guid[] Selection);
+    private State Snapshot()=>new(Width,Height,CanvasColor,ImagePng?.ToArray(),Objects.Select(m=>m.Clone()).ToList(),selected.ToArray());
+    private void Restore(State s){Width=s.Width;Height=s.Height;CanvasColor=s.Color;ImagePng=s.Image;Objects=s.Objects.Select(m=>m.Clone()).ToList();SelectMany(s.Selection);}
     public Mark ResolveArrow(Mark arrow)
     {
         if (arrow.Tool != Tool.Arrow || arrow.SourceBlockId is not Guid sourceId) return arrow;
@@ -81,16 +146,22 @@ public sealed class Document
         var target = arrow.TargetBlockId is Guid targetId
             ? Objects.Find(mark => mark.Id == targetId && mark.Tool == Tool.Step)
             : null;
-        var center = new Pt(source.X, source.Y);
-        var end = target == null ? new Pt(arrow.EndX, arrow.EndY) : new Pt(target.X, target.Y);
+        var center = source.ToCanvas(new(source.X, source.Y));
+        var end = target == null ? arrow.ToCanvas(new(arrow.EndX, arrow.EndY)) : target.ToCanvas(new(target.X, target.Y));
         var direction = end - center;
         double length = direction.Length;
         if (length == 0) return arrow;
 
         var resolved = arrow.Clone();
         var unit = direction * (1 / length);
-        var start = center + unit * Math.Min(source.Bounds().Width / 2, length);
-        if (target != null) end -= unit * Math.Min(target.Bounds().Width / 2, Math.Max(0, length - (start - center).Length));
+        static double Radius(Mark step, Pt center, Pt unit)
+        {
+            var local = step.FromCanvas(center + unit) - new Pt(step.X, step.Y);
+            return step.Bounds().Width / (2 * Math.Max(1e-12, local.Length));
+        }
+        var start = center + unit * Math.Min(Radius(source, center, unit), length);
+        if (target != null) end -= unit * Math.Min(Radius(target, end, unit), Math.Max(0, length - (start - center).Length));
+        resolved.Transform = null; resolved.Angle = 0;
         resolved.X = start.X; resolved.Y = start.Y;
         resolved.EndX = end.X; resolved.EndY = end.Y;
         return resolved;
@@ -100,8 +171,33 @@ public sealed class Document
     public void Undo(){if(undo.Count==0)return;redo.Push(Snapshot());Restore(undo.Pop());}
     public void Redo(){if(redo.Count==0)return;undo.Push(Snapshot());Restore(redo.Pop());}
     public bool CanUndo=>undo.Count>0;
-    public void Delete(){if(SelectedId is not Guid id)return;Remember();Objects.RemoveAll(m=>m.Id==id||m.SourceBlockId==id||m.TargetBlockId==id);SelectedId=null;}
-    public void Duplicate(){if(Selected is not Mark m)return;Remember();var copy=m.Clone();copy.Id=Guid.NewGuid();copy.Move(20,20);Objects.Add(copy);SelectedId=copy.Id;}
+    public void Delete()
+    {
+        if (selected.Count == 0) return;
+        Remember();
+        Objects.RemoveAll(m => selected.Contains(m.Id) || AttachedToSelection(m.SourceBlockId) || AttachedToSelection(m.TargetBlockId));
+        selected.Clear();
+    }
+    private bool AttachedToSelection(Guid? id) => id is Guid value && selected.Contains(value);
+
+    public void Duplicate()
+    {
+        var originals = Objects.Where(m => selected.Contains(m.Id) ||
+            AttachedToSelection(m.SourceBlockId) && AttachedToSelection(m.TargetBlockId)).ToArray();
+        if (originals.Length == 0) return;
+        Remember();
+        var duplicates = originals.ToDictionary(mark => mark.Id, _ => Guid.NewGuid());
+        foreach (var original in originals)
+        {
+            var copy = original.Clone();
+            copy.Id = duplicates[original.Id];
+            if (copy.SourceBlockId is Guid source && duplicates.TryGetValue(source, out var copiedSource)) copy.SourceBlockId = copiedSource;
+            if (copy.TargetBlockId is Guid target && duplicates.TryGetValue(target, out var copiedTarget)) copy.TargetBlockId = copiedTarget;
+            copy.Move(20, 20);
+            Objects.Add(copy);
+        }
+        SelectMany(selected.Where(duplicates.ContainsKey).Select(id => duplicates[id]));
+    }
     public static void ValidateSize(int width,int height){if(width<1||height<1||width>16000||height>16000||(long)width*height>80_000_000)throw new InvalidDataException("Canvas size is outside supported limits.");}
 }
 public static class ShotFile

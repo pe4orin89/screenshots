@@ -27,6 +27,13 @@ public static partial class RenderEngine
             if (omitScreenshot && mark.IsScreenshotLayer) continue;
             var m = d.ResolveArrow(mark);
             if(m.Tool is Tool.Pixelate or Tool.Blur or Tool.Magnify){Effect(surface,m);continue;}
+            if (m.Tool == Tool.Spotlight)
+            {
+                using var shade = new SKPaint { Color = new SKColor(0, 0, 0, 165) };
+                using var aperture = WorldFrame(m);
+                c.Save(); c.ClipPath(aperture, SKClipOperation.Difference);
+                c.DrawRect(new SKRect(0, 0, d.Width, d.Height), shade); c.Restore();
+            }
             c.Save();
             if(m.Transform is Affine t)c.SetMatrix(new SKMatrix{ScaleX=(float)t.M11,SkewX=(float)t.M21,TransX=(float)t.OffsetX,SkewY=(float)t.M12,ScaleY=(float)t.M22,TransY=(float)t.OffsetY,Persp2=1});
             var b=m.Bounds();if(m.Angle!=0)c.RotateDegrees((float)m.Angle,(float)(b.X+b.Width/2),(float)(b.Y+b.Height/2));
@@ -53,7 +60,7 @@ public static partial class RenderEngine
             case Tool.Text:if(fill.Color.Alpha>0)c.DrawRect(box,fill);if(!hideText)DrawText(c,m,box,false);break;
             case Tool.Step: DrawStep(c, m, fill, line.Color); break;
             case Tool.Image:if(m.ImagePng is byte[] png){using var bitmap=SKBitmap.Decode(png);using var paint=new SKPaint{IsAntialias=true,FilterQuality=SKFilterQuality.High,BlendMode=m.ReplacesUnderlay?SKBlendMode.Src:SKBlendMode.SrcOver};if(bitmap!=null)c.DrawBitmap(bitmap,box,paint);}break;
-            case Tool.Spotlight:using(var shade=new SKPaint{Color=new SKColor(0,0,0,165)}){c.Save();c.ClipRect(box,SKClipOperation.Difference);c.DrawRect(new SKRect(0,0,d.Width,d.Height),shade);c.Restore();}c.DrawRect(box,line);break;
+            case Tool.Spotlight:c.DrawRect(box,line);break;
             case Tool.ProcessConnector:
                 var source = d.Objects.Find(mark => mark.Id == m.SourceBlockId);
                 var target = d.Objects.Find(mark => mark.Id == m.TargetBlockId);
@@ -132,28 +139,100 @@ public static partial class RenderEngine
         canvas.DrawText(value, x, y, text);
     }
 
-    private static SKTypeface TextTypeface(Mark mark) => SKTypeface.FromFamilyName(mark.FontFamily, new SKFontStyle(
-        mark.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
-        mark.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
+    private static SKTypeface TextTypeface(Mark mark) => TextTypeface(mark.FontFamily, mark.Bold, mark.Italic);
 
-    private static void DrawText(SKCanvas c,Mark m,SKRect box,bool centered)
+    private static SKTypeface TextTypeface(string family, bool bold, bool italic) => SKTypeface.FromFamilyName(family, new SKFontStyle(
+        bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal,
+        italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
+
+    internal static Box ProcessTextFrame(Mark mark, Box bounds)
     {
-        using var type = TextTypeface(m);
-        using var text=new SKPaint{Typeface=type,TextSize=(float)Math.Clamp(m.FontSize,6,600),Color=Color(m.Color),IsAntialias=true};
-        using var softness = m.TextBlurRadius > 0 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)Math.Min(m.TextBlurRadius, 4)) : null;
+        double strokeInset = Math.Clamp(mark.Thickness, 1, 80) / 2;
+        double horizontal = Math.Min(bounds.Width / 4, 10 + strokeInset);
+        double vertical = Math.Min(bounds.Height / 4, 6 + strokeInset);
+        return new(bounds.X + horizontal, bounds.Y + vertical, bounds.Width - 2 * horizontal, bounds.Height - 2 * vertical);
+    }
+
+    private static float FitProcessText(Mark mark, SKPaint paint, string[] lines, SKRect frame)
+    {
+        const float referenceSize = 64;
+        paint.TextSize = referenceSize;
+        float width = 0;
+        foreach (string line in lines)
+        {
+            SKRect ink = default;
+            float advance = paint.MeasureText(line, ref ink);
+            width = Math.Max(width, Math.Max(advance - 2 * ink.Left, 2 * ink.Right - advance));
+        }
+        float effects = (float)(Math.Clamp(mark.TextBlurRadius, 0, 4) * 3 +
+            (mark.TextOutline ? Math.Clamp(mark.TextOutlineWidth, .25, 12) / 2 : 0));
+        float byHeight = Math.Max(.01f, frame.Height - 2 * effects) / Math.Max(1, lines.Length * paint.FontSpacing);
+        float byWidth = width > 0 ? Math.Max(.01f, frame.Width - 2 * effects) / width : (float)mark.FontSize / referenceSize;
+        return Math.Clamp(referenceSize * Math.Min(byWidth, byHeight), .01f, 600);
+    }
+
+    private static string[] TextLines(Mark mark) => mark.Text.Replace("\r", "").Split('\n');
+
+    internal static (float Size, float LineHeight) TextEditorMetrics(Mark mark)
+    {
+        using var type = TextTypeface(mark);
+        using var text = new SKPaint { Typeface = type, TextSize = (float)mark.FontSize };
+        if (mark is { Tool: Tool.ProcessBlock, AutoFitText: true })
+            text.TextSize = FitProcessText(mark, text, TextLines(mark), R(ProcessTextFrame(mark, mark.Bounds())));
+        return (text.TextSize, text.FontSpacing);
+    }
+
+    private static void DrawText(SKCanvas canvas, Mark mark, SKRect box, bool centered)
+    {
+        using var type = TextTypeface(mark);
+        using var text = new SKPaint { Typeface = type, TextSize = (float)Math.Clamp(mark.FontSize, 6, 600), Color = Color(mark.Color), IsAntialias = true };
+        var lines = TextLines(mark);
+        bool autoFit = centered && mark.AutoFitText;
+        if (autoFit)
+        {
+            box = R(ProcessTextFrame(mark, mark.Bounds()));
+            if (box.IsEmpty) return;
+            text.TextSize = FitProcessText(mark, text, lines, box);
+            canvas.Save();
+            canvas.ClipRect(box, antialias: true);
+        }
+        using var softness = mark.TextBlurRadius > 0 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)Math.Min(mark.TextBlurRadius, 4)) : null;
         text.MaskFilter = softness;
-        var lines=m.Text.Replace("\r","").Split('\n');float height=text.FontSpacing;float top=centered?box.MidY-lines.Length*height/2:box.Top;
-        using var outline = TextOutlinePaint(m, text);
-        for(int i=0;i<lines.Length;i++){float x=centered?box.MidX-text.MeasureText(lines[i])/2:box.Left;float y=top-text.FontMetrics.Ascent+i*height;if(outline != null)c.DrawText(lines[i],x,y,outline);c.DrawText(lines[i],x,y,text);}
+        float height = text.FontSpacing;
+        float baseline = (centered ? box.MidY - lines.Length * height / 2 : box.Top) - text.FontMetrics.Ascent;
+        using var outline = TextOutlinePaint(mark, text);
+        foreach (string line in lines)
+        {
+            float x = centered ? box.MidX - text.MeasureText(line) / 2 : box.Left;
+            if (outline != null) canvas.DrawText(line, x, baseline, outline);
+            canvas.DrawText(line, x, baseline, text);
+            baseline += height;
+        }
+        if (autoFit) canvas.Restore();
     }
     private static void Effect(SKSurface surface,Mark m)
     {
-        var c=surface.Canvas;var r=R(m.Bounds());if(r.Width<1||r.Height<1)return;c.Flush();using var image=surface.Snapshot();
-        c.Save();c.ClipRect(r);
+        var c=surface.Canvas;var r=R(m.CanvasBounds());if(r.Width<1||r.Height<1)return;c.Flush();using var image=surface.Snapshot();
+        c.Save();
+        using var clip = m.Transform != null || m.Angle != 0 ? WorldFrame(m) : null;
+        if (clip != null) c.ClipPath(clip); else c.ClipRect(r);
         if(m.Tool==Tool.Blur){using var paint=new SKPaint{ImageFilter=SKImageFilter.CreateBlur((float)Math.Clamp(m.BlurRadius,1,100),(float)Math.Clamp(m.BlurRadius,1,100)),BlendMode=SKBlendMode.Src};c.DrawImage(image,0,0,paint);}
         else if(m.Tool==Tool.Pixelate){int w=Math.Max(1,(int)(r.Width/Math.Max(2,m.PixelSize))),h=Math.Max(1,(int)(r.Height/Math.Max(2,m.PixelSize)));using var small=new SKBitmap(w,h,SKColorType.Bgra8888,SKAlphaType.Premul);using(var down=new SKCanvas(small)){using var smooth=new SKPaint{FilterQuality=SKFilterQuality.Low};down.DrawImage(image,r,new SKRect(0,0,w,h),smooth);}using var nearest=new SKPaint{FilterQuality=SKFilterQuality.None,BlendMode=SKBlendMode.Src};c.DrawBitmap(small,r,nearest);}
         else {float zoom=(float)Math.Clamp(m.Magnification,1,8);var source=new SKRect(r.MidX-r.Width/zoom/2,r.MidY-r.Height/zoom/2,r.MidX+r.Width/zoom/2,r.MidY+r.Height/zoom/2);using var paint=new SKPaint{FilterQuality=SKFilterQuality.High,BlendMode=SKBlendMode.Src};c.DrawImage(image,source,r,paint);}
         c.Restore();
+    }
+
+    private static SKPath WorldFrame(Mark mark)
+    {
+        var box = mark.Bounds();
+        double x = box.X, y = box.Y, right = x + box.Width, bottom = y + box.Height;
+        var path = new SKPath();
+        path.MoveTo(P(mark.ToCanvas(new(x, y))));
+        path.LineTo(P(mark.ToCanvas(new(right, y))));
+        path.LineTo(P(mark.ToCanvas(new(right, bottom))));
+        path.LineTo(P(mark.ToCanvas(new(x, bottom))));
+        path.Close();
+        return path;
     }
     private static (Pt Start, Pt Control1, Pt Control2, Pt End) ArrowControlPoints(Mark mark)
     {

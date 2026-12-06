@@ -2,12 +2,17 @@ using System.Text.Json;
 
 namespace Screenshots.Mac.Core;
 
+public sealed record ScreenRegion(int X, int Y, int Width, int Height);
+
 public sealed class Preferences
 {
     public string? InterfaceLanguage { get; set; }
     public string Theme { get; set; } = "Blue";
     public string OcrLanguage { get; set; } = "eng+rus";
     public string[]? CaptureHotkeys { get; set; }
+    public ScreenRegion? LastRegion { get; set; }
+    public bool KeepHistory { get; set; } = true;
+    public int HistoryLimit { get; set; } = 100;
     public bool AlwaysOnTop { get; set; }
     public Dictionary<Tool, Mark> Tools { get; set; } = new();
     public List<DrawingStyle> Styles { get; set; } = new();

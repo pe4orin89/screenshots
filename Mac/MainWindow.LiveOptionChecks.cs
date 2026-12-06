@@ -163,6 +163,7 @@ public sealed partial class MainWindow
                 }
             };
             AddDocument(fonts);
+            ChooseTool(Tool.Select);
             Fit();
             UpdateLayout();
             try
@@ -184,6 +185,43 @@ public sealed partial class MainWindow
                     settings.Hide();
                     await Task.Delay(55);
                 }
+
+                var block = fonts.Objects.Single(mark => mark.Tool == Tool.ProcessBlock);
+                fonts.SelectedId = block.Id;
+                Rebuild();
+                byte[] fixedText = Paint();
+                var blockSettings = ShowTextOptions(OptionAnchor(textOptions));
+                var blockControls = (Control)blockSettings.Content!;
+                var autoFit = blockControls.GetVisualDescendants().OfType<CheckBox>().Single(box => Equals(box.Content, Words.T("Auto-fit text")));
+                autoFit.IsChecked = true;
+                await Task.Delay(90);
+                Require(!fixedText.SequenceEqual(Paint()) && !block.AutoFitText && !fonts.CanUndo,
+                    "Auto-fit previews the new process label size before applying.");
+                CaptureUi(this, $"{report}-block-auto-fit.png");
+                blockControls.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Apply")))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var fittedBlock = fonts.Selected!;
+                Require(fittedBlock.AutoFitText && fittedBlock.FontSize == 70 && Preferences.Load(PlatformServices.SettingsPath).For(Tool.ProcessBlock).AutoFitText,
+                    "Auto-fit commits to the block and the tool preset while preserving the manual size.");
+                Pt largeCorner = new(fittedBlock.EndX, fittedBlock.EndY);
+                Pt smallCorner = new(345, 128);
+                float large = RenderEngine.TextEditorMetrics(fittedBlock).Size;
+                DragCanvas(largeCorner, smallCorner);
+                float small = RenderEngine.TextEditorMetrics(fittedBlock).Size;
+                Require(Math.Abs(fittedBlock.EndX - smallCorner.X) < .001 && small < large && fittedBlock.FontSize == 70,
+                    "Shrinking the block reduces the fitted font size.");
+                DragCanvas(smallCorner, largeCorner);
+                Require(Math.Abs(RenderEngine.TextEditorMetrics(fittedBlock).Size - large) < .001,
+                    "Expanding the block increases the fitted font size.");
+                scene.BeginText(fittedBlock, false);
+                var input = scene.InlineEditor!;
+                double beforeTyping = input.FontSize;
+                input.Text = "Отправить скриншот\nи дождаться ответа";
+                await Task.Delay(65);
+                Require(input.FontSize < beforeTyping, "Typing resizes the process label directly on the canvas.");
+                scene.FinishText(true);
+                Require(fittedBlock.Text.Split('\n').Length == 2 && RenderEngine.TextEditorMetrics(fittedBlock).Size < small,
+                    "The inline editor and canvas agree on the new multiline label size.");
             }
             finally { CloseTab(fonts); }
         }
@@ -193,7 +231,7 @@ public sealed partial class MainWindow
             ChooseTool(Tool.Select);
             Fit();
         }
-        Console.WriteLine("PASS live sliders, quick text background, step outline, arrow handles and screenshot content bounds.");
+        Console.WriteLine("PASS live sliders, process block auto-fit, quick text background, step outline, arrow handles and screenshot content bounds.");
     }
 
     internal async Task CheckCanvasColourPreview(string report)

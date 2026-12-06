@@ -1,15 +1,28 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
+#import <ServiceManagement/ServiceManagement.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
 static void (*shortcut_callback)(int) = NULL;
-static EventHotKeyRef shortcuts[3] = { NULL, NULL, NULL };
+enum { ShortcutCount = 4 };
+static EventHotKeyRef shortcuts[ShortcutCount];
 static EventHandlerRef handler = NULL;
 static NSString *const object_type = @"com.pavelshpagin.screenshots.object";
 
 void ss_free(void *value) { free(value); }
+
+int ss_login_item_status(void) { return (int)SMAppService.mainAppService.status; }
+
+char *ss_set_login_item(int enabled) {
+    @autoreleasepool {
+        SMAppService *service = SMAppService.mainAppService;
+        NSError *error = nil;
+        BOOL success = enabled ? [service registerAndReturnError:&error] : [service unregisterAndReturnError:&error];
+        return success ? NULL : strdup((error.localizedDescription ?: @"Could not change the login item.").UTF8String);
+    }
+}
 void ss_error(const char *message) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -34,6 +47,138 @@ void ss_sample_color(void (*callback)(int, int, int, int)) {
         }];
     }
 }
+
+typedef void (*RegionCallback)(int, int, int, int);
+
+@interface SSRegionWindow : NSWindow
+@end
+@implementation SSRegionWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+@end
+
+static RegionCallback region_callback;
+static NSArray<NSWindow *> *region_windows;
+static id region_screen_observer;
+static id region_activation_observer;
+
+static CGRect display_bounds(NSScreen *screen) {
+    NSNumber *identifier = screen.deviceDescription[@"NSScreenNumber"];
+    return identifier ? CGDisplayBounds(identifier.unsignedIntValue) : CGRectNull;
+}
+
+int ss_region_available(int x, int y, int width, int height) {
+    if (width < 2 || height < 2) return 0;
+    CGRect region = CGRectMake(x, y, width, height);
+    for (NSScreen *screen in NSScreen.screens) {
+        if (CGRectContainsRect(display_bounds(screen), region)) return 1;
+    }
+    return 0;
+}
+
+static void finish_region(CGRect region) {
+    RegionCallback callback = region_callback;
+    if (!callback) return;
+    region_callback = NULL;
+    NSNotificationCenter *notifications = NSNotificationCenter.defaultCenter;
+    if (region_screen_observer) [notifications removeObserver:region_screen_observer];
+    if (region_activation_observer) [notifications removeObserver:region_activation_observer];
+    region_screen_observer = nil;
+    region_activation_observer = nil;
+    for (NSWindow *window in region_windows) [window orderOut:nil];
+    region_windows = nil;
+    if (CGRectIsEmpty(region) || region.size.width < 2 || region.size.height < 2) callback(0, 0, 0, 0);
+    else callback((int)region.origin.x, (int)region.origin.y, (int)region.size.width, (int)region.size.height);
+}
+
+@interface SSRegionView : NSView
+@property(nonatomic, strong) NSScreen *display;
+@property(nonatomic) NSPoint anchor;
+@property(nonatomic) NSRect selection;
+@end
+
+@implementation SSRegionView
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.crosshairCursor]; }
+- (void)drawRect:(NSRect)dirtyRect {
+    [[NSColor colorWithWhite:0 alpha:0.28] setFill];
+    NSRectFillUsingOperation(self.bounds, NSCompositingOperationCopy);
+    if (NSIsEmptyRect(self.selection)) return;
+    [NSColor.clearColor setFill];
+    NSRectFillUsingOperation(self.selection, NSCompositingOperationClear);
+    [NSColor.whiteColor setStroke];
+    NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(self.selection, 0.5, 0.5)];
+    outline.lineWidth = 1;
+    [outline stroke];
+}
+- (void)mouseDown:(NSEvent *)event {
+    self.anchor = [self convertPoint:event.locationInWindow fromView:nil];
+    self.selection = NSZeroRect;
+    self.needsDisplay = YES;
+}
+- (void)mouseDragged:(NSEvent *)event {
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    self.selection = NSIntersectionRect(self.bounds, NSMakeRect(MIN(point.x, self.anchor.x), MIN(point.y, self.anchor.y),
+        fabs(point.x - self.anchor.x), fabs(point.y - self.anchor.y)));
+    self.needsDisplay = YES;
+}
+- (void)mouseUp:(NSEvent *)event {
+    [self mouseDragged:event];
+    if (self.selection.size.width < 2 || self.selection.size.height < 2) { finish_region(CGRectNull); return; }
+    CGRect display = display_bounds(self.display);
+    if (CGRectIsEmpty(display)) { finish_region(CGRectNull); return; }
+    // NSView grows upwards. Quartz and screencapture use a top-left origin.
+    CGFloat scale_x = display.size.width / self.bounds.size.width;
+    CGFloat scale_y = display.size.height / self.bounds.size.height;
+    CGRect region = CGRectMake(display.origin.x + NSMinX(self.selection) * scale_x,
+        display.origin.y + (NSMaxY(self.bounds) - NSMaxY(self.selection)) * scale_y,
+        self.selection.size.width * scale_x, self.selection.size.height * scale_y);
+    finish_region(CGRectIntersection(display, CGRectIntegral(region)));
+}
+- (void)keyDown:(NSEvent *)event {
+    if (event.keyCode == kVK_Escape) finish_region(CGRectNull);
+    else [super keyDown:event];
+}
+- (void)rightMouseDown:(NSEvent *)event { finish_region(CGRectNull); }
+@end
+
+void ss_select_region(RegionCallback callback) {
+    @autoreleasepool {
+        NSArray<NSScreen *> *screens = NSScreen.screens;
+        if (region_callback || screens.count == 0) { callback(0, 0, 0, 0); return; }
+        region_callback = callback;
+        NSMutableArray<NSWindow *> *windows = [NSMutableArray arrayWithCapacity:screens.count];
+        NSWindow *key_window = nil;
+        NSPoint mouse = NSEvent.mouseLocation;
+        [NSApp activate];
+        for (NSScreen *display in screens) {
+            NSRect frame = display.frame;
+            NSWindow *window = [[SSRegionWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless
+                backing:NSBackingStoreBuffered defer:NO];
+            window.releasedWhenClosed = NO;
+            window.opaque = NO;
+            window.backgroundColor = NSColor.clearColor;
+            window.hasShadow = NO;
+            window.level = NSScreenSaverWindowLevel;
+            window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+            SSRegionView *view = [[SSRegionView alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, frame.size.height)];
+            view.display = display;
+            window.contentView = view;
+            [window makeFirstResponder:view];
+            [windows addObject:window];
+            [window orderFrontRegardless];
+            if (NSPointInRect(mouse, frame)) key_window = window;
+        }
+        region_windows = windows;
+        [(key_window ?: windows.firstObject) makeKeyWindow];
+        NSNotificationCenter *notifications = NSNotificationCenter.defaultCenter;
+        region_screen_observer = [notifications addObserverForName:NSApplicationDidChangeScreenParametersNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) { finish_region(CGRectNull); }];
+        region_activation_observer = [notifications addObserverForName:NSApplicationDidResignActiveNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) { finish_region(CGRectNull); }];
+    }
+}
+
 int ss_clipboard_write(const void *bytes, int length, const char *object_json) {
     @autoreleasepool {
         if (!bytes || length <= 0) return 0;
@@ -80,13 +225,13 @@ static OSStatus hotkey_event(EventHandlerCallRef next, EventRef event, void *dat
     EventHotKeyID key;
     if (!shortcut_callback ||
         GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr ||
-        key.signature != 'ScSh' || key.id >= 3)
+        key.signature != 'ScSh' || key.id >= ShortcutCount)
         return eventNotHandledErr;
     shortcut_callback((int)key.id);
     return noErr;
 }
 void ss_hotkeys_stop(void) {
-    for (int i = 0; i < 3; ++i) if (shortcuts[i]) { UnregisterEventHotKey(shortcuts[i]); shortcuts[i] = NULL; }
+    for (int i = 0; i < ShortcutCount; ++i) if (shortcuts[i]) { UnregisterEventHotKey(shortcuts[i]); shortcuts[i] = NULL; }
     if (handler) { RemoveEventHandler(handler); handler = NULL; }
     shortcut_callback = NULL;
 }
@@ -101,7 +246,7 @@ int ss_hotkeys_start(void (*callback)(int), const unsigned char *letters, const 
         kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z
     };
     int registered = 0;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < ShortcutCount; ++i) {
         EventHotKeyID identity = { 'ScSh', (UInt32)i };
         unsigned int letter = letters[i] - 'A';
         if (letter >= sizeof(keys) / sizeof(*keys)) continue;

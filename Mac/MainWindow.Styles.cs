@@ -105,6 +105,7 @@ public sealed partial class MainWindow
         var font = FormField("Font", family);
         font.ColumnDefinitions = new ColumnDefinitions("146,*");
         font.ColumnSpacing = 12;
+        var autoFit = new CheckBox { Content = Words.T("Auto-fit text") };
         var bold = new CheckBox { Content = Words.T("Bold") };
         var italic = new CheckBox { Content = Words.T("Italic") };
         var outline = new CheckBox { Content = Words.T("Outline") };
@@ -116,7 +117,7 @@ public sealed partial class MainWindow
         }
         var fontPanel = new StackPanel
         {
-            Spacing = 6, Children = { font, sizeControl, flags, outlineControl, softnessControl }
+            Spacing = 6, Children = { font, autoFit, sizeControl, flags, outlineControl, softnessControl }
         };
         Button save = null!;
 
@@ -138,7 +139,8 @@ public sealed partial class MainWindow
                 if (fontPanel.IsVisible)
                 {
                     mark.FontFamily = string.IsNullOrWhiteSpace(family.Text) ? "Helvetica" : family.Text.Trim();
-                    mark.FontSize = Read(size, 6, 600);
+                    mark.AutoFitText = editingTool == Tool.ProcessBlock && autoFit.IsChecked == true;
+                    if (!mark.AutoFitText) mark.FontSize = Read(size, 6, 600);
                     mark.Bold = bold.IsChecked == true;
                     mark.Italic = italic.IsChecked == true;
                     mark.TextOutline = outline.IsChecked == true;
@@ -199,6 +201,9 @@ public sealed partial class MainWindow
             bend.Text = Value(mark.ArrowCurve);
             family.Text = mark.FontFamily;
             size.Text = Value(mark.FontSize);
+            autoFit.IsVisible = editingTool == Tool.ProcessBlock;
+            autoFit.IsChecked = autoFit.IsVisible && mark.AutoFitText;
+            sizeControl.IsVisible = autoFit.IsChecked != true;
             bold.IsChecked = mark.Bold;
             italic.IsChecked = mark.Italic;
             outline.IsChecked = mark.TextOutline;
@@ -258,6 +263,11 @@ public sealed partial class MainWindow
         };
         foreach (var input in new[] { name, width, bend, family, size, outlineWidth, softness }.Concat(effects.Values.Select(e => e.Input)))
             input.TextChanged += (_, _) => PreviewStyle();
+        autoFit.IsCheckedChanged += (_, _) =>
+        {
+            sizeControl.IsVisible = autoFit.IsChecked != true;
+            PreviewStyle();
+        };
         foreach (var input in new[] { bold, italic, outline }) input.IsCheckedChanged += (_, _) => PreviewStyle();
         toolPicker.SelectionChanged += (_, _) =>
         {

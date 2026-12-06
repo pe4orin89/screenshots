@@ -3,8 +3,10 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using Avalonia.Media;
 using SkiaSharp;
@@ -16,6 +18,24 @@ namespace Screenshots.Mac;
 
 public sealed partial class MainWindow
 {
+    internal async Task CheckStitchFromEmptyWorkspace()
+    {
+        if (documents.Count != 0) return;
+        imageAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        var menu = imageAction.ContextMenu;
+        var stitch = menu?.Items.OfType<MenuItem>().SingleOrDefault(item => Equals(item.Header, Words.T("Stitch images")));
+        if (menu?.IsOpen != true || stitch?.IsEnabled != true)
+            throw new InvalidOperationException("Stitch images is unavailable in the empty editor’s Image menu.");
+        stitch.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        await Task.Delay(100);
+        var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+        var dialog = desktop.Windows.SingleOrDefault(candidate => candidate.IsVisible && candidate.Title == Words.T("Stitch images"));
+        if (dialog == null) throw new InvalidOperationException("The Image menu did not open the stitching dialog.");
+        dialog.Close();
+        Console.WriteLine("PASS Image menu opens stitching from an empty editor.");
+    }
+
     internal async Task CheckDialogLayouts(string report)
     {
         var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
@@ -51,6 +71,7 @@ public sealed partial class MainWindow
                     var buttonLocation = actions.TranslatePoint(default, dialog);
                     if (buttonLocation == null || buttonLocation.Value.Y + actions.Bounds.Height > dialog.ClientSize.Height + 1)
                         throw new InvalidOperationException($"Dialog {title} clips its actions in {theme}.");
+                    CheckCenteredButtons(dialog);
                     string path = $"{report}-{name}-{suffix}.png";
                     for (int attempt = 0; ; attempt++)
                     {
@@ -71,7 +92,7 @@ public sealed partial class MainWindow
                         sections.SelectedIndex = 1;
                         await Task.Delay(240);
                         dialog.UpdateLayout();
-                        if (dialog.GetVisualDescendants().OfType<TextBox>().Count(field => field.IsReadOnly && field.IsVisible) != 3)
+                        if (dialog.GetVisualDescendants().OfType<TextBox>().Count(field => field.IsReadOnly && field.IsVisible) != CaptureShortcuts.Length)
                             throw new InvalidOperationException("Capture settings lost a shortcut recorder.");
                         CaptureUi(dialog, $"{report}-settings-capture.png");
                         sections.SelectedIndex = 2;
@@ -91,6 +112,9 @@ public sealed partial class MainWindow
                 await Capture(CanvasSettings(), "Canvas", "canvas");
                 await Capture(Colour(this, "#FF537BBA"), "Colour", "colour");
                 await Capture(EditStyle(style, true), "Style card", "style");
+                await Capture(ShowHistory(), "Screenshot history", "history");
+                await Capture(StitchImages(), "Stitch images", "stitch");
+                await Capture(Help(), "Help", "help");
             }
         }
         finally
@@ -98,7 +122,48 @@ public sealed partial class MainWindow
             preferences.Theme = originalTheme;
             ApplyTheme();
         }
-        Console.WriteLine("PASS modal layout and visible actions for settings, text replacement, canvas, palette and styles in all three themes.");
+        await CheckHelpLanguages(desktop, report);
+        Console.WriteLine("PASS modal layout and centred buttons for settings, text replacement, canvas, palette, styles, history, stitching and help in all three themes.");
+    }
+
+    private async Task CheckHelpLanguages(IClassicDesktopStyleApplicationLifetime desktop, string report)
+    {
+        string originalLanguage = Words.Current;
+        var originalHotkeys = mainEditor.captureHotkeys;
+        const string customShortcut = "Option+Z";
+        mainEditor.captureHotkeys = ReadCaptureHotkeys([customShortcut, .. CaptureShortcuts.Skip(1).Select(item => item.DefaultGesture)]);
+        try
+        {
+            foreach (var (language, title, firstSentence) in new[]
+            {
+                ("en", "Help", "Use the arrow"), ("ru", "Справка", "Стрелка рядом"), ("es", "Ayuda", "Usa la flecha"),
+                ("fr", "Aide", "La flèche à côté"), ("de", "Hilfe", "Über den Pfeil")
+            })
+            {
+                Words.Current = language;
+                var shown = Help();
+                var window = desktop.Windows.Single(candidate => candidate.IsVisible && candidate.Title == title);
+                try
+                {
+                    window.UpdateLayout();
+                    if (!window.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Text?.StartsWith(firstSentence, StringComparison.Ordinal) == true))
+                        throw new InvalidOperationException($"Help instructions did not render in {language}.");
+                    window.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 1;
+                    window.UpdateLayout();
+                    if (!window.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Text == customShortcut))
+                        throw new InvalidOperationException($"Help did not show the current capture shortcut in {language}.");
+                    if (language == originalLanguage) CaptureUi(window, $"{report}-help-shortcuts.png");
+                }
+                finally { window.Close(); }
+                await shown;
+            }
+        }
+        finally
+        {
+            mainEditor.captureHotkeys = originalHotkeys;
+            Words.Current = originalLanguage;
+        }
+        Console.WriteLine("PASS Help uses all five interface languages and displays the current capture shortcuts.");
     }
 
     private static async Task CheckStyleCardFields(Window dialog, string report, string theme)
@@ -138,6 +203,7 @@ public sealed partial class MainWindow
         byte[] previewBefore = Sample();
         var fontSlider = dialog.GetVisualDescendants().OfType<Slider>().Single(slider =>
             AutomationProperties.GetName(slider) == Words.T("Font size"));
+        var autoFit = dialog.GetVisualDescendants().OfType<CheckBox>().Single(box => Equals(box.Content, Words.T("Auto-fit text")));
         fontSlider.Value = 41;
         await Task.Delay(70);
         if (previewBefore.SequenceEqual(Sample()))
@@ -157,6 +223,8 @@ public sealed partial class MainWindow
             byte[] sample = Sample();
             if (sample.SequenceEqual(previous ?? []) || noBackground.IsEffectivelyVisible != (tool == Tool.Text))
                 throw new InvalidOperationException($"The style card did not refresh its controls and preview for {tool}.");
+            if (autoFit.IsEffectivelyVisible != (tool == Tool.ProcessBlock))
+                throw new InvalidOperationException($"Auto-fit is shown in the wrong style card for {tool}.");
             previous = sample;
             using var pixels = SKBitmap.Decode(sample);
             if (tool == Tool.Ellipse)
@@ -241,6 +309,16 @@ public sealed partial class MainWindow
                 await Task.Delay(70);
                 CaptureUi(dialog, $"{report}-style-{tool.ToString().ToLowerInvariant()}.png");
             }
+            if (tool == Tool.ProcessBlock)
+            {
+                byte[] fixedSize = Sample();
+                autoFit.IsChecked = true;
+                dialog.UpdateLayout();
+                if (fontSlider.IsEffectivelyVisible || fixedSize.SequenceEqual(Sample()))
+                    throw new InvalidOperationException("Auto-fit did not update the block style preview.");
+                if (theme == "blue") CaptureUi(dialog, $"{report}-style-auto-fit.png");
+                autoFit.IsChecked = false;
+            }
         }
         if (overview != null)
         {
@@ -300,6 +378,7 @@ public sealed partial class MainWindow
                 Fit();
                 UpdateLayout();
                 CheckPlacement(fitted: true);
+                CheckCenteredButtons(this);
                 CaptureUi(this, $"{report}-island-{suffix}.png");
 
                 Width = MinWidth;
@@ -307,6 +386,7 @@ public sealed partial class MainWindow
                 Fit();
                 UpdateLayout();
                 CheckPlacement(fitted: true);
+                CheckCenteredButtons(this);
                 if (!toolOptionsAction.IsEffectivelyVisible || properties.IsEffectivelyVisible)
                     throw new InvalidOperationException("The window at minimum width must show one button for tool options.");
                 CaptureUi(this, $"{report}-island-compact-{suffix}.png");
@@ -363,12 +443,14 @@ public sealed partial class MainWindow
             imageAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
             var imageMenu = imageAction.ContextMenu;
             if (imageMenu == null || !imageMenu.IsOpen || imageMenu.Placement != PlacementMode.BottomEdgeAlignedRight ||
-                !imageMenu.Items.OfType<MenuItem>().Any(item =>
-                Equals(item.Header, Words.T("Canvas"))))
+                new[] { "Canvas", "Recognise text" }.Any(label =>
+                    !imageMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, Words.T(label)))))
                 throw new InvalidOperationException("The Image button did not open its canvas commands below the island.");
             await Task.Delay(90);
             if (imageMenu.PointToScreen(default).Y < imageAction.PointToScreen(new Point(0, imageAction.Bounds.Height)).Y - 2)
                 throw new InvalidOperationException("The Image menu appeared above its button.");
+            CheckMenuIcons(imageMenu);
+            CheckMenuIcons(scene.ContextMenu!);
             CaptureUi(imageMenu, $"{report}-image-menu.png");
             imageMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Words.T("New canvas")))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -386,6 +468,7 @@ public sealed partial class MainWindow
                 var tools = overflow.Items.OfType<MenuItem>().ToArray();
                 if (!overflow.IsOpen || tools.Length != AdditionalTools.Length)
                     throw new InvalidOperationException("The island menu did not reopen with all secondary tools.");
+                CheckMenuIcons(overflow);
                 var active = tools.Single(item => item.Classes.Contains("active-tool"));
                 if (!Equals(active.Header, Words.T(ToolName(scene.Tool))))
                     throw new InvalidOperationException("The menu highlighted the wrong tool.");
@@ -408,18 +491,34 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("The selected tool must preserve the three-dot menu button.");
             }
 
+            ChooseTool(Tool.Highlight);
+            if (!colour.IsVisible || form.IsVisible)
+                throw new InvalidOperationException("The highlighter must have colour and no shape options.");
+            foreach (var (tool, title) in new[] { (Tool.Highlight, "Colour"), (Tool.Blur, "Strength"), (Tool.Magnify, "Strength") })
+            {
+                ChooseTool(tool);
+                toolOptionsAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                if (toolOptionsAction.ContextMenu?.IsOpen == true || FlyoutBase.GetAttachedFlyout(toolOptionsAction) is not Flyout
+                    { IsOpen: true, Content: StackPanel panel } direct || ((DockPanel)panel.Children[0]).Children.OfType<TextBlock>().Single().Text != Words.T(title))
+                    throw new InvalidOperationException($"{tool} did not open {title} on its first click.");
+                direct.Hide();
+            }
+
             ChooseTool(Tool.ProcessBlock);
             toolOptionsAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
             var options = toolOptionsAction.ContextMenu!;
             var entries = options.Items.OfType<MenuItem>().Select(item => item.Header).ToArray();
             if (!options.IsOpen || new[] { "Colour", "Shape", "Text options" }.Any(label => !entries.Contains(Words.T(label))))
                 throw new InvalidOperationException("The compact options menu lost a tool command.");
+            CheckMenuIcons(options);
+            options.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Words.T("Text options")))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             options.Close();
-            var flyout = ShowTextOptions(toolOptionsAction);
             await Task.Delay(200);
-            if (flyout.Content is not Control panel || !panel.GetVisualDescendants().OfType<AutoCompleteBox>().Any(field => field.IsVisible))
+            if (FlyoutBase.GetAttachedFlyout(toolOptionsAction) is not Flyout { Content: Control textPanel } flyout ||
+                !textPanel.GetVisualDescendants().OfType<AutoCompleteBox>().Any(field => field.IsVisible))
                 throw new InvalidOperationException("Text formatting popover does not show the font field.");
-            var presenter = panel.GetVisualAncestors().OfType<FlyoutPresenter>().First();
+            var presenter = textPanel.GetVisualAncestors().OfType<FlyoutPresenter>().First();
             CaptureUi(presenter, $"{report}-text-options.png");
             flyout.Hide();
         }
@@ -433,6 +532,35 @@ public sealed partial class MainWindow
             Fit();
         }
         Console.WriteLine("PASS floating island layout, repeated tool switching through the three-dot menu, canvas viewport and tab titles.");
+        Console.WriteLine("PASS centred editor buttons, menu command icons and no highlighter shape controls.");
+        Console.WriteLine("PASS a single tool option opens directly and multiple options use a menu.");
+    }
+
+    private static void CheckMenuIcons(ContextMenu menu)
+    {
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            if (item.Icon is not EditorIcon { Width: 16, Height: 16 })
+                throw new InvalidOperationException($"Menu command {item.Header} has no 16px icon.");
+        }
+    }
+
+    private static void CheckCenteredButtons(Control surface)
+    {
+        foreach (var button in surface.GetVisualDescendants().OfType<Button>().Where(button => button.GetType() == typeof(Button) && button.IsEffectivelyVisible))
+        {
+            var presenter = button.GetVisualDescendants().OfType<ContentPresenter>().FirstOrDefault(part =>
+                part.Name == "PART_ContentPresenter" && part.TemplatedParent == button);
+            if (presenter?.Child is not Control content || content.Bounds.Width <= 0 || content.Bounds.Height <= 0) continue;
+            Point center = new(content.Bounds.Width / 2, content.Bounds.Height / 2);
+            double textOffset = content is TextBlock ? EditorStyles.ButtonTextOffset : 0;
+            if (presenter.HorizontalContentAlignment != HorizontalAlignment.Center || presenter.VerticalContentAlignment != VerticalAlignment.Center ||
+                content.TranslatePoint(center, button) is not Point actual || Math.Abs(actual.X - button.Bounds.Width / 2) > 1 ||
+                Math.Abs(actual.Y - textOffset - button.Bounds.Height / 2) > 1 ||
+                content.GetSelfAndVisualDescendants().OfType<TextBlock>().Any(label =>
+                    label.RenderTransform is not TranslateTransform { Y: EditorStyles.ButtonTextOffset }))
+                throw new InvalidOperationException($"Button {button.Content} is not centred within its visible bounds.");
+        }
     }
 
     private static void CaptureUi(Control control, string path)

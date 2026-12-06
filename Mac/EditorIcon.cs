@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using SkiaSharp;
 
 namespace Screenshots.Mac;
 
@@ -21,6 +23,12 @@ internal sealed class EditorIcon : Control
         ["open"] = "M3,19 V6 H9 L11,9 H21 L18,19 Z M3,10 H21",
         ["paste"] = "M8,5 H5 V21 H19 V5 H16 M9,3 H15 V7 H9 Z M8,11 H16 M8,15 H14",
         ["image"] = "M3,4 H21 V20 H3 Z M3,16 L8,11 13,16 17,12 21,16 M16,7 A1,1 0 1 1 15.99,7",
+        ["stitch"] = "M3,3 H21 V21 H3 Z M3,12 H21 M6,9 L9,6 12,9 M12,18 L15,15 18,18",
+        ["clock"] = "M12,3 A9,9 0 1 1 11.99,3 M12,7 V12 L16,14",
+        ["window"] = "M3,4 H21 V20 H3 Z M3,9 H21 M6,6.5 H7",
+        ["monitor"] = "M3,4 H21 V16 H3 Z M12,16 V21 M7,21 H17",
+        ["pin"] = "M8,4 H16 M9,4 V9 L6,13 V15 H18 V13 L15,9 V4 M12,15 V21",
+        ["power"] = "M12,3 V11 M7,6 A8,8 0 1 0 17,6",
         ["theme"] = "M12,3 A9,9 0 1 1 11.99,3",
         ["more"] = "M5,11 A1,1 0 1 1 4.99,11 M12,11 A1,1 0 1 1 11.99,11 M19,11 A1,1 0 1 1 18.99,11",
         ["trash"] = "M4,6 H20 M9,6 V3 H15 V6 M6,6 L7,21 H17 L18,6 M10,10 V17 M14,10 V17",
@@ -65,7 +73,40 @@ internal sealed class EditorIcon : Control
     {
         Width = Height = size; IsHitTestVisible = false;
         half = kind == "theme";
-        geometry = Geometry.Parse(Paths.TryGetValue(kind, out var data) ? data : Paths["image"]);
+        geometry = Geometry.Parse(PathData(kind));
+    }
+
+    private static string PathData(string kind) => Paths.GetValueOrDefault(kind, Paths["image"]);
+
+    internal static Bitmap NativeMenuIcon(string kind)
+    {
+        using var data = RenderBitmap(kind, 16, SKColors.Gray);
+        using var stream = data.AsStream();
+        return new Bitmap(stream);
+    }
+
+    internal static WindowIcon StatusIcon()
+    {
+        using var data = RenderBitmap("capture", 48, SKColors.Black);
+        using var stream = data.AsStream();
+        return new WindowIcon(stream);
+    }
+
+    private static SKData RenderBitmap(string kind, int size, SKColor colour)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(size, size));
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Transparent);
+        canvas.Scale(size / 24f);
+        using var path = SKPath.ParseSvgPathData(PathData(kind));
+        using var stroke = new SKPaint
+        {
+            Color = colour, Style = SKPaintStyle.Stroke, StrokeWidth = 1.65f,
+            StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, IsAntialias = true
+        };
+        canvas.DrawPath(path, stroke);
+        using var image = surface.Snapshot();
+        return image.Encode(SKEncodedImageFormat.Png, 100);
     }
     public override void Render(DrawingContext context)
     {

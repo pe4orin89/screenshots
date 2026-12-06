@@ -23,6 +23,7 @@ public static class Appearance
     {
         target.Color = source.Color; target.Fill = source.Fill; target.ConnectorColor = source.ConnectorColor;
         target.Thickness = source.Thickness; target.FontFamily = source.FontFamily; target.FontSize = source.FontSize;
+        target.AutoFitText = target.Tool == Tool.ProcessBlock && source.AutoFitText;
         target.Bold = source.Bold; target.Italic = source.Italic; target.TextOutline = source.TextOutline;
         target.TextOutlineColor = source.TextOutlineColor; target.TextOutlineWidth = source.TextOutlineWidth; target.TextBlurRadius = source.TextBlurRadius;
         target.PixelSize = source.PixelSize; target.BlurRadius = source.BlurRadius; target.Magnification = source.Magnification;

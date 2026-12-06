@@ -15,7 +15,7 @@ namespace Screenshots.Mac;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly Preferences preferences = Preferences.Load(PlatformServices.SettingsPath);
+    private readonly Preferences preferences;
     private readonly List<Document> documents = new();
     private readonly SceneSurface scene = new();
     private readonly ScrollViewer viewport = new()
@@ -38,11 +38,12 @@ public sealed partial class MainWindow : Window
     {
         ("region", "Region", "Ctrl+Option+S"),
         ("window", "Window", "Ctrl+Option+W"),
-        ("monitor", "Main display", "Ctrl+Option+M")
+        ("monitor", "Main display", "Ctrl+Option+M"),
+        ("last", "Repeat last area", "Ctrl+Option+R")
     };
 
     private void CaptureWithShortcut(int index) => Run(() => Capture(CaptureShortcuts[index].Mode, true));
-    private bool IsGlobalShortcut(int index) => (registeredHotkeys & (1 << index)) != 0;
+    private bool IsGlobalShortcut(int index) => (mainEditor.registeredHotkeys & (1 << index)) != 0;
 
     private Document Active => scene.Document;
     private string captureMode = "region";
@@ -50,10 +51,14 @@ public sealed partial class MainWindow : Window
     private Button colour = null!;
     private bool updating, busy, restoring, initialized;
 
-    public MainWindow()
+    public MainWindow() : this(null) { }
+
+    private MainWindow(MainWindow? parent)
     {
+        mainEditor = parent ?? this;
+        preferences = parent?.preferences ?? Preferences.Load(PlatformServices.SettingsPath);
         Words.Current = Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage);
-        Title = "Screenshots 0.13.0 Preview 3 — Apple Silicon";
+        Title = "Screenshots 0.13.0 Preview 4 — Apple Silicon";
         Width = 1320; Height = 860; MinWidth = 850; MinHeight = 560; Topmost = preferences.AlwaysOnTop;
         scene.Defaults = tool => { var mark = preferences.For(tool); if (tool == Tool.ProcessBlock) mark.Text = Words.T("Process step"); return mark; };
         scene.Changed = Changed;
@@ -81,17 +86,27 @@ public sealed partial class MainWindow : Window
         // Let the scrollable content fill the viewport while the canvas keeps its own size.
         viewport.Content = new Grid { Children = { canvasFrame } };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); SaveSession(); };
-        captureHotkeys = ParseCaptureHotkeys(preferences.CaptureHotkeys) ?? DefaultCaptureHotkeys();
+        if (IsMainEditor) captureHotkeys = ReadCaptureHotkeys(preferences.CaptureHotkeys);
         BuildUi(); ApplyTheme();
+        Activated += (_, _) => mainEditor.lastActiveEditor = this;
         Opened += (_, _) =>
         {
             if (initialized) return; initialized = true;
-            RestoreSession(); RefreshControls(); RebuildTabs();
-            RegisterCaptureHotkeys();
-            InitializeTray();
+            if (IsMainEditor)
+            {
+                RestoreSession();
+                RegisterCaptureHotkeys();
+                InitializeTray();
+            }
+            RefreshControls(); RebuildTabs();
             Dispatcher.UIThread.Post(Fit);
         };
-        Closing += (_, e) => { if (!exiting && (!StartupCheck.Active || checkingLifetime)) { e.Cancel = true; HideEditor(); } else PrepareToQuit(); };
+        Closing += (_, e) =>
+        {
+            if (!IsMainEditor) RejoinMainWindow();
+            else if (!exiting && (!StartupCheck.Active || checkingLifetime)) { e.Cancel = true; HideEditor(); }
+            else PrepareToQuit();
+        };
         KeyDown += OnKey;
     }
 
@@ -148,16 +163,28 @@ public sealed partial class MainWindow : Window
 
     private async Task Capture(string? mode = null, bool shortcut = false)
     {
-        if (busy) return; scene.FinishText(true); busy = true; bool wasVisible = IsVisible, captured = false; var state = WindowState;
+        if (busy || mainEditor.capturing) return;
+        scene.FinishText(true); busy = mainEditor.capturing = true;
+        bool wasVisible = IsVisible, captured = false; var state = WindowState;
         try
         {
             // A shortcut captures the desktop as seen, including this editor. Button capture hides it.
             if (!shortcut) { Hide(); await Task.Delay(180); }
             int seconds = captureDelay;
-            byte[]? png = await PlatformServices.Capture(mode ?? captureMode, seconds);
-            if (png != null) { AddImage(png, TimedTabTitle("Screenshot"), true); captured = true; }
+            var result = await PlatformServices.Capture(mode ?? captureMode, seconds, preferences.LastRegion);
+            if (result != null)
+            {
+                AddImage(result.Png, TimedTabTitle("Screenshot"), true);
+                captured = true;
+                if (result.SelectedRegion != null)
+                {
+                    preferences.LastRegion = result.SelectedRegion;
+                    preferences.Save(PlatformServices.SettingsPath);
+                    mainEditor.RefreshTrayMenu();
+                }
+            }
         }
-        finally { if (wasVisible || captured) { Show(); WindowState = state == WindowState.Minimized ? WindowState.Normal : state; Activate(); } busy = false; }
+        finally { if (wasVisible || captured) { Show(); WindowState = state == WindowState.Minimized ? WindowState.Normal : state; Activate(); } busy = mainEditor.capturing = false; }
     }
     private static readonly FilePickerFileType ProjectType = new("Screenshots project") { Patterns = new[] { "*.shot" } };
     private async Task Open()
@@ -171,12 +198,13 @@ public sealed partial class MainWindow : Window
         if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase)) AddDocument(ShotFile.Load(path, RenderEngine.ImageSize));
         else AddImage(File.ReadAllBytes(path), Path.GetFileName(path), true);
     }
-    private void AddImage(byte[] png, string title, bool newTab)
+    private void AddImage(byte[] png, string title, bool newTab, bool addToHistory = true)
     {
         var size = RenderEngine.ImageSize(png); Document.ValidateSize(size.Width, size.Height);
         if (newTab || documents.Count == 0) AddDocument(new() { Title = title, Width = size.Width, Height = size.Height, CanvasColor = null, ImagePng = png });
         else if (Active.ImagePng == null && Active.Objects.Count == 0) { Active.Remember(); Active.ImagePng = png; Active.CanvasColor = null; Active.Width = size.Width; Active.Height = size.Height; Active.Title = title; Rebuild(); RebuildTabs(); Fit(); }
         else { Active.Remember(); double scale = Math.Min(1, Math.Min(Active.Width / (double)size.Width, Active.Height / (double)size.Height)); var mark = new Mark { Tool = Tool.Image, ImagePng = png, X = 20, Y = 20, EndX = 20 + size.Width * scale, EndY = 20 + size.Height * scale }; Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
+        if (addToHistory) RecordImage(png, size.Width, size.Height);
     }
     private Task Paste(bool newTab)
     {
@@ -277,40 +305,18 @@ public sealed partial class MainWindow : Window
     }
     private Task Layers() { ShowLayers(layersAction); return Task.CompletedTask; }
     private void Reorder(int direction) { if (Active.Selected is not Mark m) return; int index = Active.Objects.IndexOf(m), next = Math.Clamp(index + direction, 0, Active.Objects.Count - 1); Active.Remember(); Active.Objects.RemoveAt(index); Active.Objects.Insert(next, m); Rebuild(); }
-    private Task Help() => Message(this, "Help", """
-Screenshots · Apple Silicon preview
-
-⌘N  New canvas
-⌘O  Open an image or project
-⌘V / ⌘⇧V  Paste / paste into a new tab
-⌘C / ⌘S  Copy / save
-⌘Z / ⌘⇧Z  Undo / redo
-⌘D  Duplicate the selected object
-⌘Q  Quit completely
-
-Click with Text or double-click text or a process block to edit it on the canvas.
-Enter starts a new line; ⌘Enter finishes editing; Esc cancels the edit.
-Existing text reopens with the caret at the end.
-
-Styles stores separate colours, fills, widths, effects and font settings for every tool.
-Select a style and Apply; Edit opens its card; Update from tools replaces its saved settings.
-
-Layers lists objects from front to back. Select a row to select the object.
-Use the separate controls below the list to reorder or delete the selection.
-
-See Settings for your capture shortcuts. Escape cancels capture.
-Closing the editor hides it. Use the menu-bar icon to return or choose Quit.
-Minimising keeps the app running in the Dock. ⌘Q exits completely.
-
-⌘ + mouse wheel zooms around the pointer. Shift + drag draws a square or circle.
-The checkerboard marks transparency and is not exported.
-""");
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.Handled) return;
+        if (e.Key == Key.Escape && tabDrag is { Started: true })
+        {
+            CancelTabDrag();
+            e.Handled = true;
+            return;
+        }
         if (e.KeyModifiers != KeyModifiers.None)
         {
-            int index = Array.FindIndex(captureHotkeys, shortcut => shortcut.Key == e.PhysicalKey && shortcut.Modifiers == e.KeyModifiers);
+            int index = Array.FindIndex(mainEditor.captureHotkeys, shortcut => shortcut.Key == e.PhysicalKey && shortcut.Modifiers == e.KeyModifiers);
             if (index >= 0 && !IsGlobalShortcut(index))
             {
                 CaptureWithShortcut(index);
@@ -329,6 +335,7 @@ The checkerboard marks transparency and is not exported.
             switch (e.Key)
             {
                 case Key.Q: Quit(); break;
+                case Key.A: scene.SelectAllObjects(); break;
                 case Key.N: NewCanvas(); break;
                 case Key.O: Run(Open); break;
                 case Key.V: Run(() => Paste(shift)); break;
@@ -347,13 +354,15 @@ The checkerboard marks transparency and is not exported.
     }
     private void SaveSession()
     {
+        if (!IsMainEditor) { mainEditor.SaveSession(); return; }
         if (restoring) return;
         try
         {
             string folder = Path.Combine(PlatformServices.Profile, "session"); Directory.CreateDirectory(folder);
-            foreach (var doc in documents) ShotFile.Save(Path.Combine(folder, doc.Id + ".shot"), doc, RenderEngine.Background(doc));
-            string manifest = Path.Combine(folder, "tabs.json"); string temp = manifest + ".tmp"; File.WriteAllText(temp, JsonSerializer.Serialize(documents.Select(d => new SessionTab(d.Id, d.Title)).ToArray())); File.Move(temp, manifest, true);
-            var keep = documents.Select(d => d.Id + ".shot").ToHashSet(); foreach (string path in Directory.EnumerateFiles(folder, "*.shot")) if (!keep.Contains(Path.GetFileName(path))) File.Delete(path);
+            var openDocuments = Editors.SelectMany(editor => editor.documents).ToArray();
+            foreach (var doc in openDocuments) ShotFile.Save(Path.Combine(folder, doc.Id + ".shot"), doc, RenderEngine.Background(doc));
+            string manifest = Path.Combine(folder, "tabs.json"); string temp = manifest + ".tmp"; File.WriteAllText(temp, JsonSerializer.Serialize(openDocuments.Select(d => new SessionTab(d.Id, d.Title)).ToArray())); File.Move(temp, manifest, true);
+            var keep = openDocuments.Select(d => d.Id + ".shot").ToHashSet(); foreach (string path in Directory.EnumerateFiles(folder, "*.shot")) if (!keep.Contains(Path.GetFileName(path))) File.Delete(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("Session could not be saved: " + e.Message); }
     }

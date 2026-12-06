@@ -25,13 +25,20 @@ public sealed partial class MainWindow
             SelectedIndex = Math.Max(0, Array.IndexOf(codes, preferences.InterfaceLanguage))
         };
         var topmost = new CheckBox { Content = Words.T("Always on top"), IsChecked = preferences.AlwaysOnTop };
+        var loginState = Native.LoginStatus();
+        bool loginEnabled = loginState is Native.LoginItemStatus.Enabled or Native.LoginItemStatus.RequiresApproval;
+        var login = new CheckBox { Content = Words.T("Open at login"), IsChecked = loginEnabled, IsEnabled = !StartupCheck.Active };
+        var loginHint = Hint("Approve Screenshots in Login Items & Extensions.");
+        loginHint.IsVisible = loginState == Native.LoginItemStatus.RequiresApproval;
+        var loginError = InlineError();
+        login.IsCheckedChanged += (_, _) => loginError.IsVisible = false;
         var themePicker = new UniformGrid { Columns = ThemeChoices.Length };
         var themeCards = ThemeChoices.Select(choice => ThemeCard(choice.Id, choice.Label)).ToArray();
         foreach (var card in themeCards) themePicker.Children.Add(card);
         var appearance = new StackPanel { Spacing = 8 };
         appearance.Children.Add(Label("Theme"));
         appearance.Children.Add(themePicker);
-        var general = new StackPanel { Spacing = 12, Children = { FormField("Interface language", language), topmost, appearance } };
+        var general = new StackPanel { Spacing = 12, Children = { FormField("Interface language", language), topmost, login, loginHint, loginError, appearance } };
 
         var shortcutError = InlineError();
         var shortcutInputs = new TextBox[CaptureShortcuts.Length];
@@ -40,7 +47,7 @@ public sealed partial class MainWindow
         {
             string title = Words.T(CaptureShortcuts[i].Label);
             string scope = Words.T(IsGlobalShortcut(i) ? "Global" : "In editor only");
-            var input = ShortcutRecorder(title, captureHotkeys[i].Text, () => shortcutError.IsVisible = false);
+            var input = ShortcutRecorder(title, mainEditor.captureHotkeys[i].Text, () => shortcutError.IsVisible = false);
             shortcutInputs[i] = input;
             var field = FormField(title, input);
             var caption = field.Children[0];
@@ -73,6 +80,17 @@ public sealed partial class MainWindow
             Children = { FormField("OCR language", ocr), Hint("Used for recognising and replacing text. Recognition runs offline.") }
         };
 
+        var keepHistory = new CheckBox { Content = Words.T("Keep screenshot history"), IsChecked = preferences.KeepHistory };
+        var historyLimit = Number(Math.Clamp(preferences.HistoryLimit, 1, 1000));
+        var historyError = InlineError();
+        historyLimit.TextChanged += (_, _) => historyError.IsVisible = false;
+        var historyOptions = new StackPanel
+        {
+            Spacing = 10,
+            Children = { keepHistory, FormField("History limit", historyLimit),
+                Hint("The history limit applies to 1–1000 screenshots. Open tabs are saved separately."), historyError }
+        };
+
         TabItem Page(string title, Control page) => new()
         {
             Header = Words.T(title),
@@ -80,7 +98,7 @@ public sealed partial class MainWindow
         };
         var tabControl = new TabControl
         {
-            Items = { Page("General", general), Page("Capture settings", capture), Page("Recognition", recognition) },
+            Items = { Page("General", general), Page("Capture settings", capture), Page("Recognition", recognition), Page("History", historyOptions) },
             SelectedIndex = 0
         };
         tabControl.Classes.Add("settings-tabs");
@@ -94,15 +112,35 @@ public sealed partial class MainWindow
                 ShowError(shortcutError, "Use different shortcuts with Ctrl, Option or Command and a letter A–Z. Example: Ctrl+Option+S.");
                 return;
             }
+            if (!TryRead(historyLimit, 1, 1000, out double limit) || limit != Math.Truncate(limit))
+            {
+                tabControl.SelectedIndex = 3;
+                ShowError(historyError, "Enter a whole number from 1 to 1000.");
+                return;
+            }
+            bool startAtLogin = login.IsChecked == true;
+            if (!StartupCheck.Active && startAtLogin != loginEnabled)
+            {
+                if (Native.SetLoginItem(startAtLogin) is string failure)
+                {
+                    tabControl.SelectedIndex = 0;
+                    ShowError(loginError, failure);
+                    return;
+                }
+                loginEnabled = startAtLogin;
+                if (Native.LoginStatus() == Native.LoginItemStatus.RequiresApproval)
+                    Run(() => Message(this, "Open at login", Words.T("Approve Screenshots in Login Items & Extensions.")));
+            }
             preferences.CaptureHotkeys = parsed.Select(shortcut => shortcut.Text).ToArray();
             preferences.InterfaceLanguage = codes[Math.Max(0, language.SelectedIndex)];
             preferences.Theme = (string?)themeCards.FirstOrDefault(card => card.IsChecked == true)?.Tag ?? preferences.Theme;
             preferences.OcrLanguage = ocrCodes[Math.Max(0, ocr.SelectedIndex)];
             preferences.AlwaysOnTop = topmost.IsChecked == true;
+            preferences.KeepHistory = keepHistory.IsChecked == true;
+            preferences.HistoryLimit = (int)limit;
             preferences.Save(PlatformServices.SettingsPath);
-            Topmost = preferences.AlwaysOnTop;
-            captureHotkeys = parsed;
-            ApplyTheme();
+            mainEditor.captureHotkeys = parsed;
+            ApplyEditorAppearance();
             window.Close();
             if (Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage) != Words.Current)
                 Run(() => Message(this, "Interface language", "Restart Screenshots to apply the interface language."));
@@ -114,7 +152,7 @@ public sealed partial class MainWindow
         finally
         {
             RegisterCaptureHotkeys();
-            if (tray != null) tray.Menu = BuildTrayMenu();
+            mainEditor.RefreshTrayMenu();
         }
     }
 
@@ -144,9 +182,16 @@ public sealed partial class MainWindow
         var card = new RadioButton
         {
             Tag = id, GroupName = "editor-theme", IsChecked = preferences.Theme == id,
-            Content = new StackPanel { Spacing = 5, Children = { preview, new TextBlock { Text = Words.T(label) } } },
-            VerticalContentAlignment = VerticalAlignment.Bottom,
-            Padding = new Thickness(0, 0, 4, 0)
+            Content = new StackPanel
+            {
+                Spacing = 5, Children = { preview, new TextBlock
+                {
+                    Text = Words.T(label), TextAlignment = TextAlignment.Center,
+                    RenderTransform = new TranslateTransform(0, EditorStyles.ButtonTextOffset)
+                } }
+            },
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(2, 0)
         };
         AutomationProperties.SetName(card, Words.T(label));
         return card;

@@ -6,7 +6,6 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Screenshots.Mac.Core;
-using SkiaSharp;
 
 namespace Screenshots.Mac;
 
@@ -65,20 +64,28 @@ public sealed partial class SceneSurface
     {
         if (inline == null || editing == null) return;
         var mark = editing.Mark;
+        double textScale = mark.Transform is Affine transform ? Math.Max(.01, Math.Sqrt(transform.M21 * transform.M21 + transform.M22 * transform.M22)) : 1;
+        var (size, lineHeight) = RenderEngine.TextEditorMetrics(mark);
         inline.FontFamily = new FontFamily(mark.FontFamily);
-        inline.FontSize = mark.FontSize * Zoom;
+        inline.FontSize = size * Zoom * textScale;
         inline.FontWeight = mark.Bold ? FontWeight.Bold : FontWeight.Normal;
         inline.FontStyle = mark.Italic ? FontStyle.Italic : FontStyle.Normal;
         inline.Foreground = new SolidColorBrush(Avalonia.Media.Color.Parse(mark.Color));
-        using var type = SKTypeface.FromFamilyName(mark.FontFamily, new SKFontStyle(mark.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal, mark.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
-        using var paint = new SKPaint { Typeface = type, TextSize = (float)mark.FontSize };
-        inline.LineHeight = paint.FontSpacing * Zoom;
+        inline.LineHeight = lineHeight * Zoom * textScale;
     }
+
+    private static Box InlineBlockFrame(Mark mark)
+    {
+        var box = mark.CanvasBounds();
+        return mark.AutoFitText ? RenderEngine.ProcessTextFrame(mark, box) :
+            new(box.X + 10, box.Y + 4, Math.Max(1, box.Width - 20), Math.Max(1, box.Height - 8));
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         if (inline != null && editing != null) {
             var mark = editing.Mark;
-            double width = Math.Max(1, (mark.Tool == Tool.ProcessBlock ? mark.Bounds().Width - 20 : Document.Width - mark.X) * Zoom);
+            double width = Math.Max(1, (mark.Tool == Tool.ProcessBlock ? InlineBlockFrame(mark).Width : Document.Width - mark.CanvasBounds().X) * Zoom);
             inline.Measure(new Size(width, double.PositiveInfinity));
         }
         return new Size(Document.Width * Zoom, Document.Height * Zoom);
@@ -88,10 +95,15 @@ public sealed partial class SceneSurface
         if (inline != null && editing != null) {
             var mark = editing.Mark;
             Rect bounds;
-            if (mark.Tool == Tool.ProcessBlock) { var box = mark.Bounds(); bounds = new Rect((box.X + 10) * Zoom, (box.Y + 4) * Zoom, Math.Max(1, box.Width - 20) * Zoom, Math.Max(1, box.Height - 8) * Zoom); }
+            if (mark.Tool == Tool.ProcessBlock)
+            {
+                var box = InlineBlockFrame(mark);
+                bounds = new Rect(box.X * Zoom, box.Y * Zoom, box.Width * Zoom, box.Height * Zoom);
+            }
             else {
-                double width = Math.Min(Math.Max(40 * Zoom, inline.DesiredSize.Width + 3), Math.Max(1, (Document.Width - mark.X) * Zoom));
-                bounds = new Rect(mark.X * Zoom, mark.Y * Zoom, width, Math.Max(inline.LineHeight, inline.DesiredSize.Height));
+                Pt origin = mark.ToCanvas(new(mark.X, mark.Y));
+                double width = Math.Min(Math.Max(40 * Zoom, inline.DesiredSize.Width + 3), Math.Max(1, (Document.Width - origin.X) * Zoom));
+                bounds = new Rect(origin.X * Zoom, origin.Y * Zoom, width, Math.Max(inline.LineHeight, inline.DesiredSize.Height));
             }
             inline.Arrange(bounds);
         }

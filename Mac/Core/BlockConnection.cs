@@ -12,20 +12,30 @@ public static class BlockConnection
         _ => new(1, 0)
     };
 
+    private static Pt Outward(Mark mark, int port)
+    {
+        if (mark.Transform == null && mark.Angle == 0) return Outward(port);
+        var bounds = mark.Bounds();
+        var center = mark.ToCanvas(new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+        var delta = mark.BlockPort(port) - center;
+        if (delta.Length < 1e-6) return Outward(port);
+        return Math.Abs(delta.X) >= Math.Abs(delta.Y) ? new(Math.Sign(delta.X), 0) : new(0, Math.Sign(delta.Y));
+    }
+
     public static IReadOnlyList<Pt> Route(Mark source, int sourcePort, Mark? target, int targetPort, Pt pointer = default)
     {
         var start = source.BlockPort(sourcePort);
         var end = target?.BlockPort(targetPort) ?? pointer;
-        var sourceDirection = Outward(sourcePort);
-        var targetDirection = Outward(targetPort);
+        var sourceDirection = Outward(source, sourcePort);
+        var targetDirection = target == null ? Outward(targetPort) : Outward(target, targetPort);
         double lead = Clearance;
         double gap = Along(end - start, sourceDirection);
         if (target != null && sourceDirection + targetDirection == default && gap > 0)
             lead = Math.Min(lead, gap / 2);
         var exit = start + sourceDirection * lead;
         var entry = target == null ? end : end + targetDirection * lead;
-        var sourceBox = source.Bounds();
-        var targetBox = target?.Bounds() ?? new Box(end.X, end.Y, 0, 0);
+        var sourceBox = source.CanvasBounds();
+        var targetBox = target?.CanvasBounds() ?? new Box(end.X, end.Y, 0, 0);
         double left = Math.Min(sourceBox.X, targetBox.X) - Clearance;
         double right = Math.Max(sourceBox.X + sourceBox.Width, targetBox.X + targetBox.Width) + Clearance;
         double top = Math.Min(sourceBox.Y, targetBox.Y) - Clearance;

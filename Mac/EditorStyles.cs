@@ -8,11 +8,13 @@ using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 
 namespace Screenshots.Mac;
 
 internal static class EditorStyles
 {
+    internal const double ButtonTextOffset = 1;
     private static Styles? installed;
     internal static EditorPalette Current { get; private set; } = new("Blue");
     internal static void Apply(string theme)
@@ -32,10 +34,19 @@ internal static class EditorStyles
             new Setter(Window.BackgroundProperty, p["Background"]) } });
         var template = new FuncControlTemplate<Button>((button, scope) =>
         {
-            var content = new ContentPresenter { Name = "PART_ContentPresenter", Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var content = new ContentPresenter { Name = "PART_ContentPresenter", Background = Brushes.Transparent, TextAlignment = TextAlignment.Center };
             scope.Register(content.Name, content);
+            content.PropertyChanged += (_, change) =>
+            {
+                if (change.Property != ContentPresenter.ChildProperty || content.Child == null) return;
+                // Align the visible letters with the button centre while keeping icons in place.
+                foreach (var label in content.Child.GetSelfAndVisualDescendants().OfType<TextBlock>())
+                    label.RenderTransform = new TranslateTransform(0, ButtonTextOffset);
+            };
             content.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty), BindingPriority.Template);
             content.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty), BindingPriority.Template);
+            content.Bind(ContentPresenter.HorizontalContentAlignmentProperty, new TemplateBinding(ContentControl.HorizontalContentAlignmentProperty), BindingPriority.Template);
+            content.Bind(ContentPresenter.VerticalContentAlignmentProperty, new TemplateBinding(ContentControl.VerticalContentAlignmentProperty), BindingPriority.Template);
             content.Bind(TextElement.ForegroundProperty, new TemplateBinding(TemplatedControl.ForegroundProperty), BindingPriority.Template);
             var border = new Border { Child = content };
             border.Bind(Border.BackgroundProperty, new TemplateBinding(TemplatedControl.BackgroundProperty), BindingPriority.Template);
@@ -53,6 +64,8 @@ internal static class EditorStyles
             new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
             new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)),
             new Setter(TemplatedControl.FontSizeProperty, 12d),
+            new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center),
+            new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center),
             new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 4)) } });
         foreach (var (name, background, foreground) in new[] {
             ("primary", "SaveButton", "SaveButtonText"), ("capture", "CaptureButton", "CaptureButtonText"), ("open", "OpenButton", "OpenButtonText"),

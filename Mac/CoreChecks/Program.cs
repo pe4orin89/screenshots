@@ -83,6 +83,46 @@ try
     Check("Unsupported language falls back to English", () => Require(Language.Resolve("ja-JP") == "en" && Language.Resolve(null) == "en"));
     Check("Saved interface language has priority", () => Require(Language.Resolve("ru-RU", "de") == "de"));
     Check("Settings survive a restart", () => { string path = Path.Combine(folder, "settings.json"); var p = new Preferences { InterfaceLanguage = "fr" }; p.For(Tool.Arrow); p.Tools[Tool.Arrow].Thickness = 11; p.Save(path); var next = Preferences.Load(path); Require(next.InterfaceLanguage == "fr" && next.For(Tool.Arrow).Thickness == 11); });
+    Check("Last region and history settings survive a restart", () =>
+    {
+        string path = Path.Combine(folder, "capture-settings.json");
+        var preferences = new Preferences { LastRegion = new(-80, 12, 240, 140), KeepHistory = false, HistoryLimit = 25 };
+        preferences.Save(path);
+        var loaded = Preferences.Load(path);
+        Require(loaded.LastRegion == preferences.LastRegion && !loaded.KeepHistory && loaded.HistoryLimit == 25);
+    });
+    Check("Capture history keeps the newest entries independently of open tabs", () =>
+    {
+        string path = Path.Combine(folder, "history");
+        var history = new CaptureHistory(path);
+        Require(history.List().Length == 0);
+        history.Add([1], 2); history.Add([2], 2); history.Add([3], 2);
+        File.WriteAllBytes(Path.Combine(path, "unrelated.png"), [4]);
+        var reloaded = new CaptureHistory(path);
+        var items = reloaded.List();
+        Require(items.Length == 2);
+        using (var latest = reloaded.Open(items[0])) Require(latest.ReadByte() == 3);
+        reloaded.Remove(items[1]);
+        Require(reloaded.List().Length == 1 && File.Exists(Path.Combine(path, "unrelated.png")));
+        reloaded.Clear();
+        Require(reloaded.List().Length == 0 && File.Exists(Path.Combine(path, "unrelated.png")));
+    });
+    Check("OCR word bounds are mapped back to the original selection", () =>
+    {
+        var decoded = RecognizedText.FromTsv("5\t1\t1\t1\t1\t1\t30\t20\t60\t20\t90\tTwo\n" +
+            "5\t1\t1\t1\t1\t2\t100\t20\t50\t25\t95\twords\n5\t1\t1\t1\t2\t1\t30\t50\t70\t20\t95\tNext", 2, 2);
+        Require(decoded.Text == "Two words\nNext" && decoded.Bounds == new Box(15, 10, 60, 25));
+    });
+    Check("Transforming separate marks does not share mutable geometry", () =>
+    {
+        var rotation = Affine.Rotate(new(10, 20), 90);
+        var first = new Mark { X = 10, Y = 20, EndX = 20, EndY = 40, Transform = rotation.After(null) };
+        var second = new Mark { X = 10, Y = 20, EndX = 20, EndY = 40, Transform = rotation.After(null) };
+        var point = first.ToCanvas(new(20, 20));
+        Require((point - new Pt(10, 30)).Length < .001 && (first.FromCanvas(point) - new Pt(20, 20)).Length < .001);
+        first.Move(10, 0);
+        Require((second.ToCanvas(new(20, 20)) - point).Length < .001);
+    });
     Check("Invalid settings recover to defaults", () => { string path = Path.Combine(folder, "bad.json"); File.WriteAllText(path, "{"); Require(Preferences.Load(path).Theme == "Blue"); });
     Check("Shot project round-trip keeps assets, alpha and transforms", () => { string path = Path.Combine(folder, "roundtrip.shot"); var mark = new Mark { Tool = Tool.Image, ImagePng = new byte[] { 1, 2, 3 }, Transform = new() { OffsetX = 12 }, ArrowControl1 = new(4, 5) }; var d = new Document { CanvasColor = null, Objects = new() { mark } }; ShotFile.Save(path, d, new byte[] { 9 }); var restored = ShotFile.Load(path, _ => (30, 40)); Require(restored.CanvasColor == null && restored.Width == 30 && restored.Height == 40 && restored.Objects[0].ImagePng!.SequenceEqual(mark.ImagePng) && restored.Objects[0].Transform!.OffsetX == 12 && restored.Objects[0].ArrowControl1 == new Pt(4, 5)); });
     Check("Repeated project save replaces the old file", () => { string path = Path.Combine(folder, "repeat.shot"); var d = new Document(); ShotFile.Save(path, d, new byte[] { 1 }); d.CanvasColor = "#FF112233"; ShotFile.Save(path, d, new byte[] { 2 }); Require(ShotFile.Load(path, _ => (10, 10)).CanvasColor == "#FF112233"); });

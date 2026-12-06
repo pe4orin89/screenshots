@@ -8,7 +8,7 @@ namespace Screenshots.Mac;
 public sealed partial class MainWindow
 {
     private record CaptureHotkey(string Text, byte Letter, KeyModifiers Modifiers, PhysicalKey Key);
-    private CaptureHotkey[] captureHotkeys;
+    private CaptureHotkey[] captureHotkeys = [];
     private static readonly (string Name, KeyModifiers Flag)[] HotkeyModifiers =
     {
         ("Ctrl", KeyModifiers.Control), ("Option", KeyModifiers.Alt),
@@ -17,6 +17,15 @@ public sealed partial class MainWindow
 
     private static CaptureHotkey[] DefaultCaptureHotkeys() =>
         ParseCaptureHotkeys(CaptureShortcuts.Select(action => action.DefaultGesture).ToArray())!;
+
+    private static CaptureHotkey[] ReadCaptureHotkeys(string?[]? saved)
+    {
+        // A saved Preview 3 profile has three entries. Preserve those bindings.
+        if (saved is { Length: 3 })
+            foreach (string repeat in new[] { CaptureShortcuts[3].DefaultGesture, "Ctrl+Option+Shift+R", "Ctrl+Option+Command+R", "Ctrl+Option+Shift+Command+R" })
+                if (ParseCaptureHotkeys([.. saved, repeat]) is { } migrated) return migrated;
+        return ParseCaptureHotkeys(saved) ?? DefaultCaptureHotkeys();
+    }
 
     private static CaptureHotkey[]? ParseCaptureHotkeys(string?[]? values)
     {
@@ -65,8 +74,9 @@ public sealed partial class MainWindow
 
     private void RegisterCaptureHotkeys()
     {
+        if (!IsMainEditor) { mainEditor.RegisterCaptureHotkeys(); return; }
         if (StartupCheck.Active) return;
-        nativeShortcut ??= index => Dispatcher.UIThread.Post(() => CaptureWithShortcut(index));
+        nativeShortcut ??= index => Dispatcher.UIThread.Post(() => CaptureInActiveEditor(index));
         byte[] letters = captureHotkeys.Select(shortcut => shortcut.Letter).ToArray();
         byte[] flags = captureHotkeys.Select(shortcut =>
         {

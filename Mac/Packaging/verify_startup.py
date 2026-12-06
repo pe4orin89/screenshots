@@ -24,7 +24,7 @@ def verify_launch(app, report):
     # the build. A successful console/OCR smoke test does not prove GUI startup.
     result = subprocess.run(['/usr/bin/open', '-W', '-n', '-a', str(app), '--args',
                              '--startup-test', str(report)],
-                            cwd='/', capture_output=True, text=True, timeout=45)
+                            cwd='/', capture_output=True, text=True, timeout=75)
     report.with_suffix('.launch.log').write_text(result.stdout + result.stderr, encoding='utf-8')
     if result.returncode:
         raise RuntimeError('Launch Services rejected the installed app: ' + result.stderr.strip())
