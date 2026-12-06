@@ -32,7 +32,7 @@
   "Вкладки очищены · Ctrl+Shift+T — вернуть": "Pestañas vaciadas · Ctrl+Mayús+T para restaurar",
   "Вкладки с разметкой сохраняются автоматически. Закрытые вкладки можно вернуть в текущем запуске: Ctrl+Shift+T.": "Las pestañas y las anotaciones se guardan automáticamente. Restaura pestañas cerradas en esta sesión con Ctrl+Mayús+T.",
   "Вкладки сохранены: {0}": "Pestañas guardadas: {0}",
-  "Восемь маркеров меняют размер. Круглый маркер над рамкой поворачивает объект. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Los ocho tiradores cambian el tamaño. El tirador circular superior gira el objeto. Mayús conserva las proporciones y ajusta el giro en pasos de 15°.",
+  "Точки на краях снимка меняют его размер. Значок внутри снимка поворачивает его. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Arrastra los tiradores de los bordes para cambiar el tamaño de la imagen. Arrastra el icono interior para girarla. Mayús conserva las proporciones y ajusta el giro en pasos de 15°.",
   "Восстановить": "Restaurar",
   "Восстановленный снимок": "Captura recuperada",
   "Восстановленный черновик": "Borrador recuperado",
@@ -213,7 +213,7 @@
   "Показать или скрыть свойства инструмента": "Mostrar u ocultar propiedades de la herramienta",
   "Понятно": "Aceptar",
   "После сохранения перезапустите приложение, чтобы изменить язык интерфейса. Распознавание русского и английского работает при любом языке интерфейса.": "Después de guardar, reinicia la aplicación para cambiar el idioma. El OCR en ruso e inglés funciona con cualquier idioma de la interfaz.",
-  "Потяните круглые точки, чтобы задать изгибы. Квадратные точки меняют начало и конец стрелки.": "Arrastra los tiradores circulares para curvar la flecha. Los cuadrados mueven el inicio y el final.",
+  "Точки между концами стрелки меняют изгиб. Крайние точки перемещают начало и конец.": "Arrastra los puntos interiores para curvar la flecha. Los puntos de los extremos mueven el inicio y la punta.",
   "Предпросмотр": "Vista previa",
   "При закрытии окна продолжать работу в трее": "Seguir en la bandeja al cerrar la ventana",
   "Применить": "Aplicar",
@@ -604,6 +604,8 @@
   "Параметры текста": "Opciones de texto",
   "Подогнать текст под блок": "Ajustar texto al bloque",
   "Потяните маркеры снимка. Shift сохраняет пропорции.": "Arrastra los tiradores de la captura. Mayús mantiene las proporciones.",
+  "Потяните, чтобы переместить панель. Двойной щелчок возвращает её на место.": "Arrastra para mover la barra de herramientas. Haz doble clic para devolverla a su posición original.",
+  "Переместить панель": "Mover barra de herramientas",
   "Очистить историю": "Borrar historial",
   "Удалить все снимки из истории?": "¿Borrar todas las capturas del historial?"
 }

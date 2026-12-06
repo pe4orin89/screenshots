@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Screenshots.Services;
 
 namespace Screenshots;
@@ -46,7 +47,7 @@ public partial class MainWindow
             var pointer = PointFromScreen(Native.CursorPosition);
             var stripBottom = TabsStrip.TranslatePoint(new Point(0, TabsStrip.ActualHeight), this).Y;
             if (!new Rect(RenderSize).Contains(pointer) || pointer.Y > stripBottom + 28)
-                DetachTab(id);
+                Dispatcher.InvokeAsync(() => DetachTab(id), DispatcherPriority.ContextIdle);
         }
         finally { button.QueryContinueDrag -= Continue; }
     }
@@ -77,7 +78,8 @@ public partial class MainWindow
         {
             if (_workspace.Move(drag.Id, index)) { RenderTabs(); QueueWorkspaceSave(); }
         }
-        else _windowSession.Move(drag.Source, this, new[] { drag.Id }, index);
+        else if (_windowSession.Move(drag.Source, this, new[] { drag.Id }, index))
+            Dispatcher.InvokeAsync(FocusActiveTabWindow, DispatcherPriority.ContextIdle);
         e.Effects = DragDropEffects.Move;
         e.Handled = true;
     }

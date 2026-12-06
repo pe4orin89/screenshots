@@ -32,7 +32,7 @@
   "Вкладки очищены · Ctrl+Shift+T — вернуть": "Tabs cleared · Ctrl+Shift+T to restore",
   "Вкладки с разметкой сохраняются автоматически. Закрытые вкладки можно вернуть в текущем запуске: Ctrl+Shift+T.": "Tabs and annotations are saved automatically. Restore closed tabs during this session with Ctrl+Shift+T.",
   "Вкладки сохранены: {0}": "Tabs saved: {0}",
-  "Восемь маркеров меняют размер. Круглый маркер над рамкой поворачивает объект. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Eight handles resize the object. The round handle above it rotates the object. Shift preserves proportions and snaps rotation to 15° steps.",
+  "Точки на краях снимка меняют его размер. Значок внутри снимка поворачивает его. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Drag the handles on the image edges to resize it. Drag the rotation icon inside the image to turn it. Shift keeps proportions and snaps rotation to 15°.",
   "Восстановить": "Restore",
   "Восстановленный снимок": "Recovered screenshot",
   "Восстановленный черновик": "Recovered draft",
@@ -213,7 +213,7 @@
   "Показать или скрыть свойства инструмента": "Show or hide tool properties",
   "Понятно": "OK",
   "После сохранения перезапустите приложение, чтобы изменить язык интерфейса. Распознавание русского и английского работает при любом языке интерфейса.": "After saving, restart the application to change its interface language. Russian and English OCR work with either interface language.",
-  "Потяните круглые точки, чтобы задать изгибы. Квадратные точки меняют начало и конец стрелки.": "Drag the round handles to bend the arrow. The square handles move its start and end.",
+  "Точки между концами стрелки меняют изгиб. Крайние точки перемещают начало и конец.": "Drag the inner points to bend the arrow. Drag the end points to move its start or tip.",
   "Предпросмотр": "Preview",
   "При закрытии окна продолжать работу в трее": "Keep running in the tray when the window closes",
   "Применить": "Apply",
@@ -604,6 +604,8 @@
   "Параметры текста": "Text options",
   "Подогнать текст под блок": "Auto-fit text",
   "Потяните маркеры снимка. Shift сохраняет пропорции.": "Drag the screenshot handles. Shift keeps proportions.",
+  "Потяните, чтобы переместить панель. Двойной щелчок возвращает её на место.": "Drag to move the toolbar. Double-click to reset its position.",
+  "Переместить панель": "Move toolbar",
   "Очистить историю": "Clear history",
   "Удалить все снимки из истории?": "Delete all screenshots from history?"
 }

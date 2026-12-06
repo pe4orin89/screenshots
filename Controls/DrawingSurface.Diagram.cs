@@ -208,8 +208,8 @@ public sealed partial class DrawingSurface
         if (Selected?.Tool == EditorTool.ProcessConnector)
         {
             var from = Block(Selected.SourceBlockId); var to = Block(Selected.TargetBlockId);
-            if (from != null) dc.DrawEllipse(Brushes.White, new Pen(accent, 1.5 * line), PortPosition(from, Selected.SourcePort), 5 * line, 5 * line);
-            if (to != null) dc.DrawEllipse(Brushes.White, new Pen(accent, 1.5 * line), PortPosition(to, Selected.TargetPort), 5 * line, 5 * line);
+            if (from != null) DrawTransformPoint(dc, PortPosition(from, Selected.SourcePort), line, 4.5);
+            if (to != null) DrawTransformPoint(dc, PortPosition(to, Selected.TargetPort), line, 4.5);
         }
         var block = Block(_linkTarget ?? _linkSource ?? _hoverBlock) ?? (Selected?.Tool == EditorTool.ProcessBlock ? Selected : null);
         if (block != null && Tool is EditorTool.Select or EditorTool.ProcessBlock or EditorTool.ProcessConnector)

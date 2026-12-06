@@ -150,25 +150,26 @@ public sealed partial class DrawingSurface
         if (_arrowHandle != 0 && _active != null)
         {
             var inverse = AnnotationTransforms.Full(_active); if (inverse.HasInverse) { inverse.Invert(); point = inverse.Transform(point); }
-            var controls = AnnotationGeometry.ArrowControls(_active);
-            Point current = _arrowHandle switch { 1 => new Point(_active.X, _active.Y), 2 => new Point(_active.EndX, _active.EndY), 3 => controls.First, _ => controls.Second };
-            if ((point - current).Length < .000001) return;
+            point -= _pathGripOffset;
+            Vector delta = point - LocalPathHandle(_active, _arrowHandle);
+            if (delta.Length < .000001) return;
             if (_arrowHandle == 1)
             {
-                Vector move = point - new Point(_active.X, _active.Y);
-                if (_active.ArrowControl1 is Point control) _active.ArrowControl1 = control + move;
+                if (_active.ArrowControl1 is Point control) _active.ArrowControl1 = control + delta;
                 _active.X = point.X; _active.Y = point.Y;
             }
             else if (_arrowHandle == 2)
             {
-                Vector move = point - new Point(_active.EndX, _active.EndY);
-                if (_active.ArrowControl2 is Point control) _active.ArrowControl2 = control + move;
+                if (_active.ArrowControl2 is Point control) _active.ArrowControl2 = control + delta;
                 _active.EndX = point.X; _active.EndY = point.Y;
             }
             else
             {
-                _active.ArrowControl1 = _arrowHandle == 3 ? point : controls.First;
-                _active.ArrowControl2 = _arrowHandle == 4 ? point : controls.Second;
+                var (first, second) = AnnotationGeometry.ArrowControls(_active);
+                // A control point contributes 4/9 of its displacement at its corresponding grip.
+                Vector controlDelta = delta * (9d / 4);
+                _active.ArrowControl1 = _arrowHandle == 3 ? first + controlDelta : first;
+                _active.ArrowControl2 = _arrowHandle == 4 ? second + controlDelta : second;
             }
             _gestureChanged = true;
         }

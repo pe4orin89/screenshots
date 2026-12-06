@@ -30,6 +30,11 @@ public static class AnnotationGeometry
         Vector offset = new(-chord.Y * a.ArrowCurve, chord.X * a.ArrowCurve);
         return (a.ArrowControl1 ?? start + chord / 3 + offset, a.ArrowControl2 ?? start + chord * (2.0 / 3) + offset);
     }
+    public static Point ArrowPoint(Annotation arrow, double fraction)
+    {
+        var (first, second) = ArrowControls(arrow);
+        return Bezier(new Point(arrow.X, arrow.Y), first, second, new Point(arrow.EndX, arrow.EndY), fraction);
+    }
     private static Point Bezier(Point p0, Point p1, Point p2, Point p3, double t)
     {
         double u = 1 - t;

@@ -53,7 +53,9 @@ public sealed partial class StyleEditorDialog : Window
         fields.Children.Add(nameLabel); fields.Children.Add(toolLabel);
         _name.Text = draft.Name;
         _name.VerticalContentAlignment = _toolPicker.VerticalContentAlignment = VerticalAlignment.Center;
-        _name.MinHeight = _toolPicker.MinHeight = 32;
+        _name.Height = _toolPicker.Height = 28;
+        _toolPicker.MinHeight = 0;
+        _name.Padding = new Thickness(9, 3, 9, 3);
         _toolPicker.Margin = new Thickness(0);
         Grid.SetRow(_name, 1);
         Grid.SetRow(_toolPicker, 1); Grid.SetColumn(_toolPicker, 2);

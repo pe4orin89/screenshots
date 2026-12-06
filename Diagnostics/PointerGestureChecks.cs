@@ -113,7 +113,51 @@ public static class PointerGestureChecks
             Click(s, s.PortPosition(a, BlockPort.Right)); Require(s.Objects.Count == 3 && !s.CanUndo && !s.IsGestureActive, "Clicking a port created a connection without a drag"); Drag(s, s.PortPosition(a, BlockPort.Right), s.PortPosition(b, BlockPort.Left)); var edge = s.Objects.Single(x => x.Tool == EditorTool.ProcessConnector); Require(edge.SourceBlockId == a.Id && edge.TargetBlockId == b.Id && s.ExportSession().Undo.Count == 1 && s.Tool == EditorTool.ProcessBlock, "Port dragging created a block or an unbound connection");
             s.Tool = EditorTool.Ellipse; s.Select(null); Click(s, new Point(290, 130)); Require(s.Selected?.Id == edge.Id, "A connection cannot be selected with a shape tool active"); Drag(s, s.PortPosition(a, BlockPort.Right), s.PortPosition(c, BlockPort.Left)); Require(edge.SourceBlockId == c.Id && edge.TargetBlockId == b.Id && s.Objects.Count == 4 && s.ExportSession().Undo.Count == 2 && s.Tool == EditorTool.Ellipse, "Endpoint dragging cannot reconnect with a drawing tool active");
             var resize = Scene(true); resize.Tool = EditorTool.Blur; resize.Select(resize.Objects[0]); var grip = resize.SelectionHandle(4); Drag(resize, grip, grip + new Vector(60, 35)); Require(resize.Objects.Count == 1 && resize.ExportSession().Undo.Count == 1 && resize.SelectionSize.Width > 195 && resize.SelectionSize.Height > 130 && resize.Tool == EditorTool.Blur, "A visible resize grip drew a blur area");
-            var arrowSurface = Scene(); var arrow = new Annotation { Tool = EditorTool.Arrow, X = 80, Y = 80, EndX = 320, EndY = 160, ArrowControl1 = new Point(120, 220), ArrowControl2 = new Point(260, 20), Thickness = 6 }; arrowSurface.SetDocument(arrowSurface.Image!, new[] { arrow }); arrow = arrowSurface.Objects[0]; arrowSurface.Tool = EditorTool.Rectangle; arrowSurface.Select(arrow); Click(arrowSurface, new Point(120, 220)); Require(!arrowSurface.CanUndo && arrow.ArrowControl1 == new Point(120, 220), "Clicking an arrow control created an empty undo step"); Drag(arrowSurface, new Point(120, 220), new Point(140, 235)); Require(arrow.ArrowControl1 == new Point(140, 235) && arrowSurface.Objects.Count == 1 && arrowSurface.ExportSession().Undo.Count == 1 && arrowSurface.Tool == EditorTool.Rectangle, "A visible arrow control created a rectangle instead of bending");
+            var arrowSurface = Scene();
+            var arrow = new Annotation { Tool = EditorTool.Arrow, X = 80, Y = 80, EndX = 320, EndY = 160, ArrowControl1 = new Point(120, 220), ArrowControl2 = new Point(260, 20), Thickness = 6 };
+            arrowSurface.SetDocument(arrowSurface.Image!, new[] { arrow });
+            arrow = arrowSurface.Objects[0]; arrowSurface.Tool = EditorTool.Rectangle; arrowSurface.Select(arrow);
+            var bend = AnnotationGeometry.ArrowPoint(arrow, 1d / 3);
+            Click(arrowSurface, bend);
+            Require(!arrowSurface.CanUndo && arrow.ArrowControl1 == new Point(120, 220), "Clicking an arrow grip changed the curve");
+            var target = bend + new Vector(20, 15);
+            Drag(arrowSurface, bend, target);
+            Require(Near(AnnotationGeometry.ArrowPoint(arrow, 1d / 3), target) && arrow.ArrowControl2 == new Point(260, 20) &&
+                arrowSurface.Objects.Count == 1 && arrowSurface.ExportSession().Undo.Count == 1 && arrowSurface.Tool == EditorTool.Rectangle,
+                "The on-curve grip did not follow the pointer or bent the wrong part of the arrow");
+        });
+        check("Screenshot grips follow the rotated image edges and Shift resizes from the opposite corner", () =>
+        {
+            var surface = Scene();
+            var screenshot = new Annotation
+            {
+                Tool = EditorTool.Image, IsScreenshotLayer = true, Angle = 24,
+                X = 120, Y = 90, EndX = 320, EndY = 210,
+                ImagePng = AnnotationAssets.Encode(SelfTest.MakeSample(200, 120))
+            };
+            surface.SetDocument(surface.Image!, new[] { screenshot });
+            surface.Zoom = 2;
+            screenshot = surface.Objects.Single();
+            surface.Tool = EditorTool.Select;
+            surface.Select(screenshot);
+            var matrix = AnnotationTransforms.Full(screenshot);
+            Point[] edge = [new(120, 90), new(220, 90), new(320, 90), new(320, 150),
+                new(320, 210), new(220, 210), new(120, 210), new(120, 150)];
+            Require(edge.Select(matrix.Transform).Select((point, i) => Near(surface.SelectionHandle(i), point)).All(value => value),
+                "An image grip was offset from its rotated edge");
+            matrix.Invert();
+            Require(new Rect(120, 90, 200, 120).Contains(matrix.Transform(surface.SelectionHandle(8))),
+                "The rotation grip was outside the screenshot");
+
+            var anchor = surface.SelectionHandle(0);
+            var grip = surface.SelectionHandle(4);
+            var target = anchor + 1.25 * (grip - anchor);
+            Drag(surface, grip, target, ModifierKeys.Shift);
+            Require(Near(surface.SelectionHandle(0), anchor) && Near(surface.SelectionHandle(4), target) &&
+                Math.Abs(surface.SelectionSize.Width / surface.SelectionSize.Height - 200d / 120) < .001 &&
+                surface.ExportSession().Undo.Count == 1, "Shift resize lost the opposite anchor, proportions, or undo");
+            surface.Undo();
+            Require(Near(surface.SelectionHandle(4), grip), "Undo did not restore the image grips");
         });
     }
 }

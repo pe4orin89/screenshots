@@ -46,12 +46,16 @@ public sealed partial class DrawingSurface
         if ((long)width * height > 90_000_000) { InvalidateVisual(); return; }
         ResizeCanvas(width, height, -left, -top);
     }
-    private void DrawCanvasOverlay(DrawingContext dc, Brush accent, double line)
+    private void DrawCanvasOverlay(DrawingContext dc, double line)
     {
         if (Tool != EditorTool.CanvasResize) return;
         Rect rectangle = _canvasPreview.IsEmpty ? new Rect(0, 0, Width, Height) : _canvasPreview;
-        dc.DrawRectangle(null, new Pen(accent, 1.5 * line) { DashStyle = DashStyles.Dash }, rectangle);
-        for (int i = 0; i < 8; i++) { var point = Grip(rectangle, i); dc.DrawRectangle(Brushes.White, new Pen(accent, line), new Rect(point.X - 4 * line, point.Y - 4 * line, 8 * line, 8 * line)); }
+        if (_canvasGrip >= 0)
+        {
+            dc.DrawRectangle(null, new Pen(Brushes.White, 2 * line), rectangle);
+            dc.DrawRectangle(null, new Pen(HandleStroke, line) { DashStyle = DashStyles.Dash }, rectangle);
+        }
+        for (int i = 0; i < 8; i++) DrawTransformPoint(dc, Grip(rectangle, i), line);
     }
     internal void PreviewCanvasBackground(string? colour)
     {

@@ -244,7 +244,7 @@ public sealed partial class DrawingSurface : FrameworkElement
         var accent = (Brush?)TryFindResource("AccentBrush") ?? new SolidColorBrush(Color.FromRgb(38, 222, 208));
         DrawSelection(dc, accent, line);
         DrawDiagramOverlay(dc, accent, line);
-        DrawCanvasOverlay(dc, accent, line);
+        DrawCanvasOverlay(dc, line);
         if (!_dragRect.IsEmpty)
         {
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(35, 38, 222, 208)), new Pen(accent, 1.5 * line), _dragRect);

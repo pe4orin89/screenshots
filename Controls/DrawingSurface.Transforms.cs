@@ -18,10 +18,16 @@ public sealed partial class DrawingSurface
     private bool _frameValid, _releasingCapture;
     private enum ObjectGesture { None, Move, Resize, Rotate, Marquee }
     private ObjectGesture _objectGesture;
-    private Point _objectStart, _objectCurrent, _gripOffset;
+    private Point _objectStart, _objectCurrent, _resizeStart, _resizeAnchor;
+    private Vector _gripOffset, _pathGripOffset;
     private Rect _sourceFrameRect;
     private Matrix _sourceFrameMatrix;
-    private int _resizeGrip;
+    private static readonly int[] EdgeGrips = [0, 1, 2, 3, 4, 5, 6, 7];
+    private static readonly int[] CornerGrips = [0, 2, 4, 6];
+    private static readonly int[] EndGrips = [0, 4];
+    private static readonly int[] MarkingGrip = [4];
+    private static readonly Brush HandleStroke = new SolidColorBrush(Color.FromRgb(47, 61, 80));
+    private static readonly Geometry RotateGlyph = Geometry.Parse("M-2,1 A2.5,2.5 0 1 1 2,1 M-3,-0.5 L-2.7,1.5 -0.8,1.3");
     private HashSet<Guid> _marqueeBase = new();
     private HashSet<Guid> _marqueeSelectionBefore = new();
     public int SelectionCount => _selectedIds.Count;
@@ -65,11 +71,6 @@ public sealed partial class DrawingSurface
     {
         if (SelectionCount > 0 && state?.IsValid == true) { _frameRect = state.Bounds; _frameMatrix = state.Transform.ToMatrix(); _frameValid = true; }
     }
-    private Rect VisualFrameRect()
-    {
-        var rect = _frameRect; double gap = SelectionCount == 1 && Selected?.Tool == EditorTool.ProcessBlock ? 18 : 6;
-        rect.Inflate(gap / Math.Max(0.05, Zoom) / XScale(_frameMatrix), gap / Math.Max(0.05, Zoom) / YScale(_frameMatrix)); return rect;
-    }
     private static Point Grip(Rect rect, int index) => index switch
     {
         0 => rect.TopLeft, 1 => new Point(rect.X + rect.Width / 2, rect.Top), 2 => rect.TopRight,
@@ -79,46 +80,100 @@ public sealed partial class DrawingSurface
     public Point SelectionHandle(int index)
     {
         if (!EnsureSelectionFrame()) return new Point();
-        if (index < 8) return _frameMatrix.Transform(Grip(VisualFrameRect(), index));
-        var top = _frameMatrix.Transform(Grip(VisualFrameRect(), 1));
-        var normal = new Vector(-_frameMatrix.M21, -_frameMatrix.M22); normal.Normalize(); return top + normal * (25 / Math.Max(0.05, Zoom));
+        if (index < 8) return _frameMatrix.Transform(LocalResizeGrip(index));
+        var top = _frameMatrix.Transform(LocalResizeGrip(1));
+        var centre = _frameMatrix.Transform(new Point(_frameRect.X + _frameRect.Width / 2, _frameRect.Y + _frameRect.Height / 2));
+        var inward = centre - top;
+        double depth = inward.Length;
+        if (depth < .001) return top;
+        inward.Normalize();
+        return SelectionCount > 1 ? top - inward * (22 / Math.Max(.05, Zoom)) : top + inward * Math.Min(depth * .8, 17 / Math.Max(.05, Zoom));
+    }
+    private int[] VisibleResizeGrips()
+    {
+        if (SelectionCount != 1) return EdgeGrips;
+        if (HighlightDrawingHandleOnly) return MarkingGrip;
+        return Selected?.Tool switch
+        {
+            EditorTool.Arrow or EditorTool.Line or EditorTool.ProcessConnector => [],
+            EditorTool.Pen => EndGrips,
+            EditorTool.ProcessBlock => CornerGrips,
+            _ => EdgeGrips
+        };
+    }
+    private bool ShowsRotationGrip => SelectionCount > 1 || SelectionCount == 1 && !HighlightDrawingHandleOnly &&
+        Selected?.Tool is not (EditorTool.Arrow or EditorTool.Line or EditorTool.ProcessConnector or EditorTool.Pen) &&
+        _frameRect.Height * YScale(_frameMatrix) * Zoom >= 30;
+
+    private Point LocalResizeGrip(int index)
+    {
+        if (SelectionCount != 1 || Selected is not { } selected) return Grip(_frameRect, index);
+        if (selected.Tool == EditorTool.Pen && selected.Points.Count > 1 && index is 0 or 4)
+        {
+            var start = selected.Points[0];
+            if (index == 0) return start;
+            var end = selected.Points[^1];
+            return (end - start).LengthSquared >= 1 ? end : selected.Points.MaxBy(point => (point - start).LengthSquared);
+        }
+        Rect bounds = PrimitiveBounds(selected);
+        if (bounds.IsEmpty) return Grip(_frameRect, index);
+        Point handle = Grip(bounds, index);
+        if (index % 2 != 0) return handle;
+        const double diagonal = .7071067811865476;
+        var centre = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+        if (selected.Tool is EditorTool.Ellipse or EditorTool.Step) return centre + (handle - centre) * diagonal;
+        if (selected.Tool == EditorTool.ProcessBlock)
+            return handle + new Vector(Math.Sign(centre.X - handle.X) * Math.Min(10, bounds.Width / 8),
+                Math.Sign(centre.Y - handle.Y) * Math.Min(10, bounds.Height / 8)) * (1 - diagonal);
+        return handle;
     }
     private int HitFrameHandle(Point point)
     {
-        if (SelectionCount == 1 && Selected?.Tool == EditorTool.ProcessConnector) return -1;
         if (!EnsureSelectionFrame()) return -1;
-        if (HighlightDrawingHandleOnly) return (point - SelectionHandle(4)).Length <= 6 / Math.Max(0.05, Zoom) ? 4 : -1;
-        if ((point - SelectionHandle(8)).Length <= 8 / Math.Max(0.05, Zoom)) return 8;
-        for (int i = 0; i < 8; i++) if ((point - SelectionHandle(i)).Length <= 6 / Math.Max(0.05, Zoom)) return i;
-        return -1;
+        double zoom = Math.Max(.05, Zoom);
+        double nearest = 6 / zoom;
+        int hit = -1;
+        foreach (int grip in VisibleResizeGrips())
+        {
+            double distance = (point - SelectionHandle(grip)).Length;
+            if (distance > nearest) continue;
+            nearest = distance;
+            hit = grip;
+        }
+        if (ShowsRotationGrip && (point - SelectionHandle(8)).Length <= (hit == -1 ? 7 / zoom : nearest)) return 8;
+        return hit;
     }
     private bool HighlightDrawingHandleOnly => Tool == EditorTool.Highlight && SelectionCount == 1 && Selected?.Tool == EditorTool.Highlight;
 
     private void DrawSelection(DrawingContext dc, Brush accent, double line)
     {
-        if (SelectionCount == 1 && Selected?.Tool == EditorTool.ProcessConnector) { dc.DrawGeometry(null, new Pen(accent, 2 * line) { DashStyle = DashStyles.Dash }, ConnectorGeometry(Selected)); return; }
-        if (EnsureSelectionFrame())
+        if (!_drawing && !IsTextEditing && EnsureSelectionFrame())
         {
-            if (HighlightDrawingHandleOnly)
-            {
-                if (!_drawing) dc.DrawEllipse(Brushes.White, new Pen(accent, line), SelectionHandle(4), 3.5 * line, 3.5 * line);
-                return;
-            }
             if (SelectionCount > 1)
-                foreach (var annotation in SelectedObjects) dc.DrawRectangle(null, new Pen(accent, line * 0.6) { DashStyle = DashStyles.Dot }, Bounds(annotation));
-            var rect = VisualFrameRect();
-            var points = new[] { rect.TopLeft, rect.TopRight, rect.BottomRight, rect.BottomLeft }.Select(_frameMatrix.Transform).ToArray();
-            var path = new StreamGeometry(); using (var context = path.Open()) { context.BeginFigure(points[0], false, true); context.PolyLineTo(points.Skip(1).ToArray(), true, false); }
-            if (SelectionCount != 1 || Selected?.Tool != EditorTool.Highlight)
-                dc.DrawGeometry(null, new Pen(accent, line) { DashStyle = DashStyles.Dash }, path);
-            var rotation = SelectionHandle(8); dc.DrawLine(new Pen(accent, line), _frameMatrix.Transform(Grip(rect, 1)), rotation);
-            dc.DrawEllipse(Brushes.White, new Pen(accent, line * 1.4), rotation, line * 4.5, line * 4.5);
-            for (int i = 0; i < 8; i++) { var point = SelectionHandle(i); dc.DrawRectangle(Brushes.White, new Pen(accent, line * 1.1), new Rect(point.X - line * 3.5, point.Y - line * 3.5, line * 7, line * 7)); }
-            if (SelectionCount == 1 && Selected?.Tool == EditorTool.Arrow) DrawArrowHandlesWorld(dc, Selected, accent, line);
+            {
+                var points = new[] { _frameRect.TopLeft, _frameRect.TopRight, _frameRect.BottomRight, _frameRect.BottomLeft }.Select(_frameMatrix.Transform).ToArray();
+                var path = new StreamGeometry();
+                using (var context = path.Open()) { context.BeginFigure(points[0], false, true); context.PolyLineTo(points.Skip(1).ToArray(), true, false); }
+                dc.DrawGeometry(null, new Pen(Brushes.White, 2 * line), path);
+                dc.DrawGeometry(null, new Pen(HandleStroke, line) { DashStyle = DashStyles.Dash }, path);
+            }
+            foreach (int grip in VisibleResizeGrips()) DrawTransformPoint(dc, SelectionHandle(grip), line);
+            if (SelectionCount == 1 && Selected is { Tool: EditorTool.Line or EditorTool.Arrow } pathObject)
+                DrawPathHandles(dc, pathObject, line);
+            if (ShowsRotationGrip)
+            {
+                var rotation = SelectionHandle(8);
+                DrawTransformPoint(dc, rotation, line, 5.5);
+                dc.PushTransform(new MatrixTransform(new Matrix(line, 0, 0, line, rotation.X, rotation.Y)));
+                dc.DrawGeometry(null, new Pen(HandleStroke, 1.05) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, RotateGlyph);
+                dc.Pop();
+            }
         }
         if (_objectGesture == ObjectGesture.Marquee)
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, 38, 222, 208)), new Pen(accent, line), new Rect(_objectStart, _objectCurrent));
     }
+    private static void DrawTransformPoint(DrawingContext dc, Point point, double line, double radius = 3.5) =>
+        dc.DrawEllipse(Brushes.White, new Pen(HandleStroke, 1.2 * line), point, radius * line, radius * line);
     private Annotation? HitObject(Point world)
     {
         return _objects.LastOrDefault(a =>
@@ -168,11 +223,28 @@ public sealed partial class DrawingSurface
     {
         if ((modifiers & ModifierKeys.Control) != 0 || SelectionCount == 0 || !universal && Tool is EditorTool.RegionSelect or EditorTool.Crop or EditorTool.RemoveStrip) return false;
         int grip = HitFrameHandle(point);
-        if (grip >= 0) { BeginObjectGesture(grip == 8 ? ObjectGesture.Rotate : ObjectGesture.Resize, point, capture); _resizeGrip = grip; var inverse = _sourceFrameMatrix; inverse.Invert(); _gripOffset = inverse.Transform(point) - (Vector)Grip(_sourceFrameRect, grip % 8); return true; }
-        if (SelectionCount == 1 && Selected?.Tool == EditorTool.Arrow && (universal || Tool is EditorTool.Select or EditorTool.Arrow))
+        if (grip >= 0)
         {
-            int arrow = HitArrowHandleWorld(Selected, point);
-            if (arrow != 0) { _before = Snapshot(); _active = Selected; _arrowHandle = arrow; _gestureChanged = false; if (capture) { Focus(); CaptureMouse(); } return true; }
+            BeginObjectGesture(grip == 8 ? ObjectGesture.Rotate : ObjectGesture.Resize, point, capture);
+            if (grip != 8)
+            {
+                _resizeStart = LocalResizeGrip(grip);
+                _resizeAnchor = LocalResizeGrip((grip + 4) % 8);
+                var inverse = _sourceFrameMatrix; inverse.Invert();
+                _gripOffset = inverse.Transform(point) - _resizeStart;
+            }
+            return true;
+        }
+        if (SelectionCount == 1 && Selected is { Tool: EditorTool.Arrow or EditorTool.Line } pathObject &&
+            (universal || Tool is EditorTool.Select or EditorTool.Arrow or EditorTool.Line))
+        {
+            int handle = HitPathHandle(pathObject, point);
+            if (handle == 0) return false;
+            var inverse = AnnotationTransforms.Full(pathObject); inverse.Invert();
+            _pathGripOffset = inverse.Transform(point) - LocalPathHandle(pathObject, handle);
+            _before = Snapshot(); _active = pathObject; _arrowHandle = handle; _gestureChanged = false;
+            if (capture) { Focus(); CaptureMouse(); }
+            return true;
         }
         return false;
     }
@@ -200,9 +272,9 @@ public sealed partial class DrawingSurface
         }
         else
         {
-            var inverse = _sourceFrameMatrix; inverse.Invert(); Point local = inverse.Transform(point) - (Vector)_gripOffset;
-            Point anchor = Grip(_sourceFrameRect, (_resizeGrip + 4) % 8), original = Grip(_sourceFrameRect, _resizeGrip);
-            Vector source = original - anchor, desired = local - anchor;
+            var inverse = _sourceFrameMatrix; inverse.Invert(); Point local = inverse.Transform(point) - _gripOffset;
+            Point anchor = _resizeAnchor;
+            Vector source = _resizeStart - anchor, desired = local - anchor;
             double sx = Math.Abs(source.X) < 0.001 ? 1 : desired.X / source.X, sy = Math.Abs(source.Y) < 0.001 ? 1 : desired.Y / source.Y;
             if ((modifiers & ModifierKeys.Shift) != 0)
             { double factor = (desired.X * source.X + desired.Y * source.Y) / Math.Max(0.001, source.LengthSquared); sx = sy = factor; }
@@ -251,25 +323,38 @@ public sealed partial class DrawingSurface
             int direction = ((int)Math.Round((SelectionAngle + handle * 45 - 135) / 45) % 4 + 4) % 4;
             return direction switch { 0 => Cursors.SizeWE, 1 => Cursors.SizeNWSE, 2 => Cursors.SizeNS, _ => Cursors.SizeNESW };
         }
-        if (Selected?.Tool == EditorTool.Arrow && HitArrowHandleWorld(Selected, point) != 0) return Cursors.Hand;
+        if (SelectionCount == 1 && Selected is { Tool: EditorTool.Arrow or EditorTool.Line } path && HitPathHandle(path, point) != 0) return Cursors.Hand;
         var hit = HitObject(point);
         if (Tool is not (EditorTool.Text or EditorTool.Step or EditorTool.Eyedropper or EditorTool.CanvasResize) && (hit != null && (Tool == EditorTool.Select || IsSelected(hit)) || hit == null && SelectionCount > 1 && PointInsideFrame(point))) return Cursors.SizeAll;
         return Tool == EditorTool.Select ? Cursors.Arrow : Tool == EditorTool.Text ? Cursors.IBeam : Cursors.Cross;
     }
-    private static Point[] ArrowHandlesWorld(Annotation arrow)
+    private static Point LocalPathHandle(Annotation path, int handle) => handle switch
     {
-        var controls = AnnotationGeometry.ArrowControls(arrow); var matrix = AnnotationTransforms.Full(arrow);
-        return new[] { new Point(arrow.X, arrow.Y), new Point(arrow.EndX, arrow.EndY), controls.First, controls.Second }.Select(matrix.Transform).ToArray();
+        1 => new Point(path.X, path.Y),
+        2 => new Point(path.EndX, path.EndY),
+        3 => AnnotationGeometry.ArrowPoint(path, 1d / 3),
+        _ => AnnotationGeometry.ArrowPoint(path, 2d / 3)
+    };
+    private int HitPathHandle(Annotation path, Point point)
+    {
+        var transform = AnnotationTransforms.Full(path);
+        if (!transform.HasInverse) return 0;
+        int count = path.Tool == EditorTool.Arrow ? 4 : 2;
+        double nearest = 6 / Math.Max(.05, Zoom);
+        int hit = 0;
+        for (int handle = 1; handle <= count; handle++)
+        {
+            double distance = (point - transform.Transform(LocalPathHandle(path, handle))).Length;
+            if (distance >= nearest) continue;
+            nearest = distance; hit = handle;
+        }
+        return hit;
     }
-    private int HitArrowHandleWorld(Annotation arrow, Point point)
-    { var handles = ArrowHandlesWorld(arrow); for (int i = 0; i < handles.Length; i++) if ((point - handles[i]).Length <= 6 / Math.Max(0.05, Zoom)) return i + 1; return 0; }
-    private static void DrawArrowHandlesWorld(DrawingContext dc, Annotation arrow, Brush accent, double line)
+    private static void DrawPathHandles(DrawingContext dc, Annotation path, double line)
     {
-        var points = ArrowHandlesWorld(arrow); var pen = new Pen(accent, line) { DashStyle = DashStyles.Dot };
-        dc.DrawLine(pen, points[0], points[2]); dc.DrawLine(pen, points[1], points[3]);
-        for (int i = 0; i < points.Length; i++)
-            if (i < 2) dc.DrawRectangle(accent, new Pen(Brushes.White, line), new Rect(points[i].X - line * 3, points[i].Y - line * 3, line * 6, line * 6));
-            else dc.DrawEllipse(Brushes.White, new Pen(accent, line * 1.3), points[i], line * 4, line * 4);
+        var transform = AnnotationTransforms.Full(path);
+        for (int handle = 1; handle <= (path.Tool == EditorTool.Arrow ? 4 : 2); handle++)
+            DrawTransformPoint(dc, transform.Transform(LocalPathHandle(path, handle)), line, handle <= 2 ? 4 : 3);
     }
     public void TransformSelection(double width, double height, double angle)
     {

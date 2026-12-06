@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         Height = Math.Min(Height, Math.Max(MinHeight, SystemParameters.WorkArea.Height - 28));
         InitializeTools();
         CommandsBar.SizeChanged += (_, _) => UpdateCommandDensity();
+        OptionsBar.SizeChanged += (_, _) => PositionToolIsland();
         FontInput.ItemsSource = Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(f => f).ToList();
         FontInput.SelectedItem = "Segoe UI";
         InitializeTextStyles();
@@ -442,7 +443,8 @@ public partial class MainWindow : Window
     }
     private void WorkspaceSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (Surface?.Image == null || _viewportChanging) return;
+        if (_viewportChanging) return;
+        if (Surface?.Image == null) { PositionToolIsland(); return; }
         if (_fit) FitImage(); else ApplyZoom(_zoom);
     }
     private void ZoomChanged(object sender, SelectionChangedEventArgs e)

@@ -32,7 +32,7 @@
   "Вкладки очищены · Ctrl+Shift+T — вернуть": "Onglets fermés · Ctrl+Maj+T pour les restaurer",
   "Вкладки с разметкой сохраняются автоматически. Закрытые вкладки можно вернуть в текущем запуске: Ctrl+Shift+T.": "Les onglets et annotations sont enregistrés automatiquement. Ctrl+Maj+T rouvre les onglets fermés pendant cette session.",
   "Вкладки сохранены: {0}": "Onglets enregistrés : {0}",
-  "Восемь маркеров меняют размер. Круглый маркер над рамкой поворачивает объект. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Huit poignées redimensionnent l’objet. La poignée ronde au-dessus le fait pivoter. Maj conserve les proportions et règle la rotation par pas de 15°.",
+  "Точки на краях снимка меняют его размер. Значок внутри снимка поворачивает его. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Faites glisser les poignées sur les bords pour redimensionner l’image. Faites glisser l’icône à l’intérieur de l’image pour la faire pivoter. Maj conserve les proportions et règle la rotation par pas de 15°.",
   "Восстановить": "Restaurer",
   "Восстановленный снимок": "Capture restaurée",
   "Восстановленный черновик": "Brouillon restauré",
@@ -213,7 +213,7 @@
   "Показать или скрыть свойства инструмента": "Afficher ou masquer les propriétés de l’outil",
   "Понятно": "OK",
   "После сохранения перезапустите приложение, чтобы изменить язык интерфейса. Распознавание русского и английского работает при любом языке интерфейса.": "Après l’enregistrement, redémarrez l’application pour changer la langue de l’interface. L’OCR russe et anglais fonctionne avec les deux langues d’interface.",
-  "Потяните круглые точки, чтобы задать изгибы. Квадратные точки меняют начало и конец стрелки.": "Tirez les poignées rondes pour courber la flèche. Les poignées carrées déplacent son début et sa fin.",
+  "Точки между концами стрелки меняют изгиб. Крайние точки перемещают начало и конец.": "Faites glisser les points intérieurs pour courber la flèche. Les points aux extrémités déplacent le début et la pointe.",
   "Предпросмотр": "Aperçu",
   "При закрытии окна продолжать работу в трее": "Continuer dans la zone de notification à la fermeture de la fenêtre",
   "Применить": "Appliquer",
@@ -604,6 +604,8 @@
   "Параметры текста": "Options du texte",
   "Подогнать текст под блок": "Ajuster le texte au bloc",
   "Потяните маркеры снимка. Shift сохраняет пропорции.": "Faites glisser les poignées de la capture. Maj conserve les proportions.",
+  "Потяните, чтобы переместить панель. Двойной щелчок возвращает её на место.": "Faites glisser la barre d’outils pour la déplacer. Double-cliquez pour la remettre à sa place.",
+  "Переместить панель": "Déplacer la barre d’outils",
   "Очистить историю": "Effacer l’historique",
   "Удалить все снимки из истории?": "Supprimer toutes les captures de l’historique ?"
 }

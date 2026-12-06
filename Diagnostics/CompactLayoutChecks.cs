@@ -94,6 +94,24 @@ public static class CompactLayoutChecks
                 Require(beside != null && scroll.IsAncestorOf(beside),
                     "The island intercepts the canvas outside its buttons: " + beside?.GetType().Name);
                 Require(middle != null && (middle == island || island.IsAncestorOf(middle)), "Canvas input passes through the tool buttons");
+
+                var grip = (Thumb)editor.FindName("ToolIslandGrip");
+                Require(grip.Visibility == Visibility.Visible && grip.ActualWidth >= 18,
+                    $"The tool island drag grip is not laid out: {grip.Visibility}, width {grip.ActualWidth}");
+                editor.PlaceToolIsland(new Point(8, 150));
+                Layout(content, new Size(600, 440));
+                var origin = island.TranslatePoint(new Point(), workspace);
+                var revealed = VisualTreeHelper.HitTest(workspace, centre)?.VisualHit;
+                Require((origin - new Point(8, 150)).Length < 1 && revealed != null && scroll.IsAncestorOf(revealed),
+                    "Moving the island did not reveal the canvas underneath");
+                editor.PlaceToolIsland(new Point(900, 700));
+                var options = (FrameworkElement)editor.FindName("OptionsBar");
+                var optionsRight = options.TranslatePoint(new Point(options.ActualWidth, 0), workspace).X;
+                var islandBottom = island.TranslatePoint(new Point(0, island.ActualHeight), workspace).Y;
+                Require(optionsRight <= workspace.ActualWidth - 7 && islandBottom <= workspace.ActualHeight - 7,
+                    "Dragging left part of the island or its options outside the viewport");
+                editor.PlaceToolIsland(null);
+                VerifyIslandOverCanvas(editor);
             }
             finally { editor.DisposeRenderPreview(); }
         });

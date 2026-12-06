@@ -50,6 +50,10 @@ public static class StyleLifecycleChecks
                 foreach (string theme in new[] { "blue", "graphite", "light" }) foreach (double font in new[] { 13.0, 18.0 }) foreach (var size in new[] { new Size(540, 400), new Size(670, 650) })
                 {
                     ThemeService.Apply(theme); dialog.FontSize = font; Layout(content, size); var d = delete.TransformToAncestor(content).TransformBounds(new Rect(delete.RenderSize)); var c = cancel.TransformToAncestor(content).TransformBounds(new Rect(cancel.RenderSize)); var b = save.TransformToAncestor(content).TransformBounds(new Rect(save.RenderSize)); Require(d.Left >= 0 && d.Bottom <= size.Height && d.Right + 8 <= c.Left && c.Right + 5 <= b.Left && b.Bottom <= size.Height && b.Right <= size.Width && delete.ActualHeight >= 28, "Delete, Cancel and Save overlap or are clipped");
+                    var name = nodes.OfType<TextBox>().Single(n => n.Name == "StyleNameInput");
+                    var tool = nodes.OfType<ComboBox>().Single(n => n.Name == "StyleToolInput");
+                    Require(Math.Abs(name.ActualHeight - tool.ActualHeight) < .5 && name.ActualHeight is >= 27 and <= 29,
+                        $"Unexpected field heights with {theme} at font size {font}: name {name.ActualHeight}, tool {tool.ActualHeight}");
                 }
                 ThemeService.Apply("blue"); dialog.FontSize = 13; Layout(content, new Size(670, 650)); var image = new RenderTargetBitmap(670, 650, 96, 96, PixelFormats.Pbgra32); image.Render(content); Storage.SaveImage(image, Path.Combine(root, "style-delete-card.png"));
                 Require(dialog.TryDelete() && dialog.DeletedStyle?.Id == removed.Id && dialog.SavedStyle == null, "The card cannot delete its original preset"); var loaded = App.Store.LoadSettings(); Require(loaded.TextStyles.Single().Name == "Keep this" && loaded.LastSelectedStyleId == null, "Deleting the remembered preset left a dangling selection or removed another preset");

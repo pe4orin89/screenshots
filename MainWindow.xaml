@@ -164,6 +164,18 @@
        <Border Grid.Column="1" x:Name="AnnotationBar" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="4,3">
         <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.28" /></Border.Effect>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+         <Thumb x:Name="ToolIslandGrip" Width="19" Height="30" Margin="0,0,3,0" Cursor="SizeAll" Focusable="False"
+                ToolTip="{editor:Localize N153}" AutomationProperties.Name="{editor:Localize N154}"
+                DragStarted="ToolIslandDragStarted" DragDelta="ToolIslandDragDelta" PreviewMouseDoubleClick="ResetToolIsland">
+          <Thumb.Template>
+           <ControlTemplate TargetType="Thumb">
+            <Border Background="Transparent">
+             <Path Fill="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Data="M2,3 A1,1 0 1 0 4,3 A1,1 0 1 0 2,3 M7,3 A1,1 0 1 0 9,3 A1,1 0 1 0 7,3 M2,8 A1,1 0 1 0 4,8 A1,1 0 1 0 2,8 M7,8 A1,1 0 1 0 9,8 A1,1 0 1 0 7,8 M2,13 A1,1 0 1 0 4,13 A1,1 0 1 0 2,13 M7,13 A1,1 0 1 0 9,13 A1,1 0 1 0 7,13" />
+            </Border>
+           </ControlTemplate>
+          </Thumb.Template>
+         </Thumb>
          <StackPanel x:Name="ToolsPanel" Orientation="Horizontal" />
          <ToggleButton x:Name="MoreToolsButton" Width="30" Height="30" Padding="4" Margin="1,0" Click="MoreToolsClick" AutomationProperties.Name="{editor:Localize N145}">
           <editor:ActionIcon Kind="more" />

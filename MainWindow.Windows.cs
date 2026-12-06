@@ -88,8 +88,18 @@ public partial class MainWindow
         if (_windowSession.Exiting || _workspace.Tabs.All(t => t.Id != id)) return null;
         var child = new MainWindow(false, _renderPreview, _windowSession);
         if (!_windowSession.Move(this, child, new[] { id })) { child.DisposeUnusedWindow(); child.Close(); _windowSession.Remove(child); return null; }
-        if (show && !_renderPreview) child.Show();
+        if (show && !_renderPreview)
+        {
+            child.Show();
+            child.FocusActiveTabWindow();
+        }
         return child;
+    }
+    private void FocusActiveTabWindow()
+    {
+        if (_windowSession.Exiting || !IsVisible) return;
+        Activate();
+        Surface.Focus();
     }
     private void DetachClick(object sender, RoutedEventArgs e) { if (_workspace.Active != null) DetachTab(_workspace.Active.Id); }
     private void ReturnWindowClick(object sender, RoutedEventArgs e) => Close();

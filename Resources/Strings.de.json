@@ -32,7 +32,7 @@
   "Вкладки очищены · Ctrl+Shift+T — вернуть": "Tabs geleert · Strg+Umschalt+T zum Wiederherstellen",
   "Вкладки с разметкой сохраняются автоматически. Закрытые вкладки можно вернуть в текущем запуске: Ctrl+Shift+T.": "Tabs und Markierungen werden automatisch gespeichert. Geschlossene Tabs lassen sich in dieser Sitzung mit Strg+Umschalt+T wiederherstellen.",
   "Вкладки сохранены: {0}": "Gespeicherte Tabs: {0}",
-  "Восемь маркеров меняют размер. Круглый маркер над рамкой поворачивает объект. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Acht Griffe ändern die Objektgröße. Der runde Griff darüber dreht es. Umschalt erhält die Proportionen und rastet die Drehung in 15°-Schritten ein.",
+  "Точки на краях снимка меняют его размер. Значок внутри снимка поворачивает его. Shift сохраняет пропорции и задаёт поворот с шагом 15°.": "Ziehen Sie an den Griffen am Bildrand, um die Größe zu ändern. Ziehen Sie am Drehsymbol im Bild, um es zu drehen. Umschalt behält die Proportionen bei und rastet die Drehung in 15°-Schritten ein.",
   "Восстановить": "Wiederherstellen",
   "Восстановленный снимок": "Wiederhergestellte Aufnahme",
   "Восстановленный черновик": "Wiederhergestellter Entwurf",
@@ -213,7 +213,7 @@
   "Показать или скрыть свойства инструмента": "Werkzeugeigenschaften ein- oder ausblenden",
   "Понятно": "OK",
   "После сохранения перезапустите приложение, чтобы изменить язык интерфейса. Распознавание русского и английского работает при любом языке интерфейса.": "Starten Sie die Anwendung nach dem Speichern neu, um die Oberflächensprache zu ändern. Russische und englische OCR funktioniert mit beiden Oberflächensprachen.",
-  "Потяните круглые точки, чтобы задать изгибы. Квадратные точки меняют начало и конец стрелки.": "Ziehen Sie die runden Griffe, um den Pfeil zu biegen. Die quadratischen Griffe verschieben Anfang und Ende.",
+  "Точки между концами стрелки меняют изгиб. Крайние точки перемещают начало и конец.": "Ziehen Sie an den inneren Punkten, um den Pfeil zu biegen. Die Endpunkte verschieben Anfang und Spitze.",
   "Предпросмотр": "Vorschau",
   "При закрытии окна продолжать работу в трее": "Beim Schließen des Fensters im Infobereich weiterlaufen",
   "Применить": "Anwenden",
@@ -604,6 +604,8 @@
   "Параметры текста": "Textoptionen",
   "Подогнать текст под блок": "Text an den Block anpassen",
   "Потяните маркеры снимка. Shift сохраняет пропорции.": "Ziehen Sie an den Griffen des Screenshots. Umschalt behält die Proportionen bei.",
+  "Потяните, чтобы переместить панель. Двойной щелчок возвращает её на место.": "Ziehen Sie, um die Werkzeugleiste zu verschieben. Ein Doppelklick setzt ihre Position zurück.",
+  "Переместить панель": "Werkzeugleiste verschieben",
   "Очистить историю": "Verlauf leeren",
   "Удалить все снимки из истории?": "Alle Screenshots aus dem Verlauf löschen?"
 }
