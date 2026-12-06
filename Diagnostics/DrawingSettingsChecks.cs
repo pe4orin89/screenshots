@@ -164,6 +164,14 @@ public static class DrawingSettingsChecks
                 void Layout() { content.Measure(new Size(670, 720)); content.Arrange(new Rect(0, 0, 670, 720)); content.UpdateLayout(); }
                 Layout(); var picker = Descendants(content).OfType<ComboBox>().Single(n => n.Name == "StyleToolInput");
                 var font = Descendants(content).OfType<TextBox>().Single(n => n.Name == "StyleFontSizeInput"); font.Text = "37";
+                var name = Descendants(content).OfType<TextBox>().Single(n => n.Name == "StyleNameInput");
+                foreach (double size in new[] { 13d, 18d })
+                {
+                    dialog.FontSize = size; Layout();
+                    Require(Math.Abs(name.ActualHeight - picker.ActualHeight) < .5 &&
+                        Math.Abs(name.TranslatePoint(new Point(), content).Y - picker.TranslatePoint(new Point(), content).Y) < .5,
+                        "The style name and tool fields have different vertical bounds");
+                }
                 picker.SelectedValue = EditorTool.ProcessBlock; font.Text = "19"; picker.SelectedValue = EditorTool.Text;
                 Require(font.Text == "37", "Changing a block font overwrote the text font");
                 picker.SelectedValue = EditorTool.Blur; Layout(); var effect = Descendants(content).OfType<TextBox>().Single(n => n.Name == "StyleEffectInput"); effect.Text = "51";
@@ -171,12 +179,65 @@ public static class DrawingSettingsChecks
                 Require(shared.IsChecked == false && !dialog.TrySave(), "Invalid effect toggled common mode or was saved");
                 effect.Text = "51"; picker.SelectedValue = EditorTool.ProcessBlock; Layout();
                 var image = new RenderTargetBitmap(670, 720, 96, 96, PixelFormats.Pbgra32); image.Render(content); Storage.SaveImage(image, Path.Combine(root, "independent-style-card.png"));
+                picker.SelectedValue = EditorTool.Highlight;
+                var outline = Descendants(content).OfType<CheckBox>().Single(n => n.Name == "StyleOutlineToggle");
+                var preview = Descendants(content).OfType<Image>().Single(n => n.Name == "StylePreview");
+                var before = PrototypeService.Pixels((BitmapSource)preview.Source);
+                Require(VisualTreeHelper.GetParent(outline) is Panel { Visibility: Visibility.Visible } && outline.IsChecked == false,
+                    "Marker outline is missing or enabled by default");
+                outline.IsChecked = true;
+                var outlineWidth = Descendants(content).OfType<TextBox>().Single(n => n.Name == "StyleOutlineWidthInput");
+                outlineWidth.Text = "5";
+                Require(!before.SequenceEqual(PrototypeService.Pixels((BitmapSource)preview.Source)), "The optional marker outline is missing from the style preview");
                 Require(dialog.TrySave(), "Valid per-tool card cannot save");
                 var result = dialog.SavedStyle!.ToolSettings!;
                 Require(result.For(EditorTool.Text).FontSize == 37 && result.For(EditorTool.ProcessBlock).FontSize == 19 && result.For(EditorTool.Blur).BlurRadius == 51 && result.For(EditorTool.Text).Color == "#FFFF0000" && result.For(EditorTool.ProcessBlock).Color == "#FF0000FF", "Card merged profiles or lost colour/effect settings");
+                var stored = App.Store.LoadSettings().TextStyles.Single().ToolSettings!.For(EditorTool.Highlight);
+                Require(stored.HighlightOutline && stored.OutlineWidth == 5, "Saved style lost the marker contour");
             }
             finally { dialog.Close(); }
         }));
+        check("Marker outline previews live, cancels cleanly and persists in an editable project", () =>
+        {
+            var window = new MainWindow(true, true);
+            try
+            {
+                var white = ImageOperations.Render(320, 190, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 320, 190)));
+                window.PrepareRenderPreview(white, EditorTool.Highlight);
+                var surface = (DrawingSurface)window.FindName("Surface");
+                surface.Add(new Annotation { Tool = EditorTool.Highlight, X = 40, Y = 40, EndX = 200, EndY = 125,
+                    TextOutline = true, TextOutlineColor = "#FF1133CC", TextOutlineWidth = 5 });
+                var pixels = PrototypeService.Pixels(surface.RenderBitmap());
+                int before = surface.ExportSession().Undo.Count;
+                int edge = (75 * white.PixelWidth + 38) * 4;
+                Require(pixels[edge] == 255 && pixels[edge + 2] == 255, "A legacy marker acquired an outline");
+                void Click(string name) => ((ButtonBase)window.FindName(name)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var toggle = (CheckBox)window.FindName("HighlightOutlineInput");
+                var width = (Slider)window.FindName("HighlightOutlineWidthSlider");
+                var popup = (Popup)window.FindName("ColorPopup");
+                Click("ToolOptionsButton");
+                Require(Equals(popup.ReadLocalValue(Popup.IsOpenProperty), true) && toggle.IsChecked == false, "The marker palette no longer opens in one click");
+                toggle.IsChecked = true; width.Value = 7;
+                var previewed = PrototypeService.Pixels(surface.RenderBitmap());
+                Require(previewed[edge] == 204 && previewed[edge + 2] == 17 && surface.ExportSession().Undo.Count == before,
+                    "The marker outline did not preview at the chosen colour and width");
+                Click("CancelHighlightOptionsButton");
+                Require(surface.Selected?.HighlightOutline == false && pixels.SequenceEqual(PrototypeService.Pixels(surface.RenderBitmap())),
+                    "Cancel kept the outline on the marker");
+                Click("ToolOptionsButton");
+                toggle.IsChecked = true; width.Value = 7;
+                Click("ApplyHighlightOptionsButton");
+                Require(surface.ExportSession().Undo.Count == before + 1, "Marker outline edits did not commit as a single undo step");
+                var path = Path.Combine(root, "marker-outline.shot");
+                ProjectFile.Save(path, surface.Snapshot());
+                var restored = ProjectFile.Load(path).Objects.Single();
+                Require(restored.HighlightOutline && restored.TextOutlineColor == "#FF1133CC" && restored.TextOutlineWidth == 7,
+                    "Reopening the project lost the marker outline");
+                surface.Undo();
+                Require(pixels.SequenceEqual(PrototypeService.Pixels(surface.RenderBitmap())), "Undo did not restore the marker");
+            }
+            finally { window.DisposeRenderPreview(); }
+        });
         check("Style sliders update pixels with an invalid name, and the full geometry stays in the preview", () => Isolated(() =>
         {
             var defaults = DrawingDefaults.Create();

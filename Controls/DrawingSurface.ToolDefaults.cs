@@ -51,6 +51,10 @@ public sealed partial class DrawingSurface
             if (CurrentStyle.ConnectorColor != oldConnector) _drawingDefaults.CommonConnectorColor = CurrentStyle.ConnectorColor;
         }
         StoreCurrentDefaults(); LoadCurrentDefaults();
+        NotifyDrawingDefaultsChanged();
+    }
+    private void NotifyDrawingDefaultsChanged()
+    {
         if (_propertyDefaultsBefore == null) DrawingDefaultsChanged?.Invoke();
         else _propertyDefaultsChanged = true;
         SelectionChanged?.Invoke();
@@ -69,7 +73,7 @@ public sealed partial class DrawingSurface
             _drawingDefaults.CommonColor = CurrentStyle.Color; _drawingDefaults.CommonFill = CurrentStyle.Fill;
             _drawingDefaults.CommonConnectorColor = CurrentStyle.ConnectorColor ?? _drawingDefaults.For(EditorTool.ProcessConnector, false).Color;
         }
-        _drawingDefaults.SharedColors = enabled; LoadCurrentDefaults(); DrawingDefaultsChanged?.Invoke(); SelectionChanged?.Invoke();
+        _drawingDefaults.SharedColors = enabled; LoadCurrentDefaults(); NotifyDrawingDefaultsChanged();
     }
     internal Annotation AppearanceFor(EditorTool tool)
     {

@@ -18,6 +18,7 @@ namespace Screenshots;
 public partial class MainWindow
 {
     private Popup[] OptionPopups => new[] { ColorPopup, ShapePopup, StylesPopup, TransformPopup, LayersPopup, CanvasPopup, TextOptionsPopup };
+    private ColorChoice[] ColorPickers => [ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput, HighlightOutlineColorInput];
     private readonly List<(string Label, Popup Popup)> _toolOptions = new();
     private Point? _canvasViewAnchor;
     private bool _optionPreviewActive;
@@ -43,7 +44,7 @@ public partial class MainWindow
         };
         Deactivated += (_, _) =>
         {
-            if (!new[] { ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput }.Any(choice => choice.IsPickingColor))
+            if (!ColorPickers.Any(choice => choice.IsPickingColor))
                 CloseOptions();
         };
         Surface.CanvasResizeStarting += () => { _canvasViewAnchor = ImageViewport.Center; _fit = false; };
@@ -55,7 +56,7 @@ public partial class MainWindow
     }
     private void RefreshCanvasPalette()
     {
-        foreach (var picker in new[] { ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput })
+        foreach (var picker in ColorPickers)
         { picker.PickerOwner = this; picker.ReloadPalette(); }
         ConnectorColorInput.Caption = L.T("Цвет стрелок");
     }
@@ -89,7 +90,7 @@ public partial class MainWindow
                 CanvasHeightInput.Text = Surface.Image.PixelHeight.ToString(CultureInfo.InvariantCulture);
                 CanvasColourInput.ColorHex = Surface.CanvasColor ?? "#00000000";
             }
-            if (popup == ShapePopup || popup == TextOptionsPopup)
+            if (popup == ShapePopup || popup == TextOptionsPopup || popup == ColorPopup && HighlightOptions.Visibility == Visibility.Visible)
             {
                 Surface.BeginPropertyEdit(previewDefaults: true);
                 _optionPreviewActive = true;
@@ -140,8 +141,19 @@ public partial class MainWindow
         FontSizeControls.Visibility = context == EditorTool.ProcessBlock && annotation.AutoFitText ? Visibility.Collapsed : Visibility.Visible;
         OutlineControls.Visibility = OutlineInput.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         OutlineColorInput.ColorHex = annotation.TextOutlineColor;
-        OutlineWidthSlider.Value = Math.Clamp(annotation.TextOutlineWidth <= 0 ? 1 : annotation.TextOutlineWidth, .25, 12);
-        OutlineWidthValue.Text = OutlineWidthSlider.Value.ToString("0.##", CultureInfo.CurrentCulture) + " px";
+        double outlineWidth = Math.Clamp(annotation.TextOutlineWidth > 0 && double.IsFinite(annotation.TextOutlineWidth) ? annotation.TextOutlineWidth : 1, .25, 12);
+        OutlineWidthSlider.Value = outlineWidth;
+        OutlineWidthValue.Text = outlineWidth.ToString("0.##", CultureInfo.CurrentCulture) + " px";
+        bool highlight = loaded && single && context == EditorTool.Highlight;
+        HighlightOptions.Visibility = highlight ? Visibility.Visible : Visibility.Collapsed;
+        HighlightOutlineInput.IsChecked = highlight && annotation.HighlightOutline;
+        HighlightOutlineControls.Visibility = HighlightOutlineInput.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (highlight)
+        {
+            HighlightOutlineColorInput.ColorHex = annotation.TextOutlineColor;
+            HighlightOutlineWidthSlider.Value = outlineWidth;
+            HighlightOutlineWidthValue.Text = OutlineWidthValue.Text;
+        }
         TransparentTextButton.Visibility = context == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
 
         _toolOptions.Clear();
@@ -166,7 +178,12 @@ public partial class MainWindow
     }
     private void OutlineColorSelected(object sender, RoutedEventArgs e)
     {
-        if (!_sync) Surface.UpdateSelected(a => a.TextOutlineColor = OutlineColorInput.ColorHex);
+        if (!_sync && sender is ColorChoice picker) Surface.UpdateSelected(a => a.TextOutlineColor = picker.ColorHex);
+    }
+    private void HighlightOutlineChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_sync && IsInitialized)
+            Surface.UpdateSelected(a => a.HighlightOutline = HighlightOutlineInput.IsChecked == true);
     }
     private void OutlineWidthChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {

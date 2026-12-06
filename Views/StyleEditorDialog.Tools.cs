@@ -24,11 +24,11 @@ public sealed partial class StyleEditorDialog
     private readonly Slider _effectSlider = MetricSlider(0, 200, 1);
     private readonly TextBox _effectValue = Number("StyleEffectInput");
     private sealed record ToolChoice(EditorTool Tool, string Name) { public override string ToString() => Name; }
-    private void InitializeToolEditor(Panel header, Panel body)
+    private void InitializeToolEditor(Panel body)
     {
         _sharedColors.Content = L.T("Общие цвета инструментов"); _sharedColors.ToolTip = L.T("Общие цвет и заливка для новых объектов. Индивидуальные цвета сохраняются отдельно."); _sharedColors.IsChecked = _toolSettings.SharedColors;
-        body.Children.Add(_sharedColors); header.Children.Add(DialogUi.Label(L.T("Инструмент")));
-        _toolPicker.ItemsSource = DrawingDefaults.EditableTools.Select(t => new ToolChoice(t, ToolName(t))).ToArray(); _toolPicker.SelectedValue = _editingTool; _toolPicker.Margin = new Thickness(0); header.Children.Add(_toolPicker);
+        body.Children.Add(_sharedColors);
+        _toolPicker.ItemsSource = DrawingDefaults.EditableTools.Select(t => new ToolChoice(t, ToolName(t))).ToArray(); _toolPicker.SelectedValue = _editingTool;
         _toolPicker.ToolTip = L.T("Параметры каждого инструмента сохраняются отдельно. Общие цвета объединяют только цвет и заливку.");
         _toolPicker.SelectionChanged += (_, _) =>
         {
@@ -41,7 +41,7 @@ public sealed partial class StyleEditorDialog
     }
     private void InitializeToolEffectEditor(Panel body)
     {
-        _fontControls.AddRange(body.Children.OfType<FrameworkElement>().Where(c => c != _colorsPanel));
+        _fontControls.AddRange(body.Children.OfType<FrameworkElement>().Where(c => c != _colorsPanel && c != _flags));
         _strokeRow = NumberRow(MetricLabel(L.T("Толщина, px")), _thickness, MetricSlider(1, 80, .5));
         _bendRow = NumberRow(MetricLabel(L.T("Изгиб")), _bend, MetricSlider(-1, 1, .02));
         _effectRow = NumberRow(_effectCaption, _effectValue, _effectSlider);
@@ -66,7 +66,12 @@ public sealed partial class StyleEditorDialog
             var value = _toolSettings.For(_editingTool);
             _color = value.Color; _fill = value.Fill; _connectorColor = value.ConnectorColor ?? _toolSettings.For(EditorTool.ProcessConnector).Color; _outlineColor = value.OutlineColor;
             _font.Text = value.FontFamily; _size.Text = Format(value.FontSize); _bold.IsChecked = value.Bold; _italic.IsChecked = value.Italic;
-            _outline.IsChecked = _editingTool == EditorTool.Step ? value.StepOutlineEnabled == true : value.Outline;
+            _outline.IsChecked = _editingTool switch
+            {
+                EditorTool.Highlight => value.HighlightOutline,
+                EditorTool.Step => value.StepOutlineEnabled == true,
+                _ => value.Outline
+            };
             _autoFit.IsChecked = value.AutoFitText;
             _outlineWidth.Text = Format(value.OutlineWidth > 0 ? value.OutlineWidth : 1); _softness.Text = Format(value.TextBlurRadius);
             bool textTool = UsesFont(_editingTool);
@@ -85,11 +90,14 @@ public sealed partial class StyleEditorDialog
         finally { _initializing = wasInitializing; }
     }
     private static bool UsesFont(EditorTool tool) => tool is EditorTool.Text or EditorTool.ProcessBlock or EditorTool.Step;
+    private static bool SupportsOutline(EditorTool tool) => UsesFont(tool) || tool == EditorTool.Highlight;
 
     private void UpdateStyleControls()
     {
         bool text = UsesFont(_editingTool);
-        bool outline = text && _outline.IsChecked == true;
+        bool supportsOutline = SupportsOutline(_editingTool);
+        bool outline = supportsOutline && _outline.IsChecked == true;
+        _flags.Visibility = supportsOutline ? Visibility.Visible : Visibility.Collapsed;
         _autoFit.Visibility = _editingTool == EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
         _bold.Visibility = _italic.Visibility = text && _editingTool != EditorTool.Step ? Visibility.Visible : Visibility.Collapsed;
         _sizeRow.Visibility = text && _autoFit.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
@@ -160,13 +168,23 @@ public sealed partial class StyleEditorDialog
             value.FontFamily = string.IsNullOrWhiteSpace(_font.Text) ? "Segoe UI" : _font.Text.Trim();
             value.AutoFitText = _editingTool == EditorTool.ProcessBlock && _autoFit.IsChecked == true;
             if (!value.AutoFitText) Read(_size, 6, 600, number => value.FontSize = number);
+            if (_editingTool != EditorTool.Step)
+            {
+                value.Bold = _bold.IsChecked == true;
+                value.Italic = _italic.IsChecked == true;
+                Read(_softness, 0, 4, number => value.TextBlurRadius = number);
+            }
+        }
+        if (SupportsOutline(_editingTool))
+        {
             bool outlined = _outline.IsChecked == true;
             if (outlined)
             {
                 Read(_outlineWidth, .25, 12, number => value.OutlineWidth = number);
                 value.OutlineColor = _outlineColor;
             }
-            if (_editingTool == EditorTool.Step)
+            if (_editingTool == EditorTool.Highlight) value.HighlightOutline = outlined;
+            else if (_editingTool == EditorTool.Step)
             {
                 if (outlined != (value.StepOutlineEnabled == true))
                 {
@@ -174,13 +192,7 @@ public sealed partial class StyleEditorDialog
                     value.Outline = outlined;
                 }
             }
-            else
-            {
-                value.Outline = outlined;
-                value.Bold = _bold.IsChecked == true;
-                value.Italic = _italic.IsChecked == true;
-                Read(_softness, 0, 4, number => value.TextBlurRadius = number);
-            }
+            else value.Outline = outlined;
         }
         _toolSettings.Tools[_editingTool] = value;
         error = invalid;

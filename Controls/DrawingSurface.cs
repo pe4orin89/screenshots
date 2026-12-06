@@ -276,8 +276,17 @@ public sealed partial class DrawingSurface : FrameworkElement
     {
         Rect bounds = PrimitiveBounds(a);
         if (!bounds.IsEmpty && a.Tool is EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.Line or EditorTool.Pen or EditorTool.Magnify) bounds.Inflate(Math.Clamp(a.Thickness, 1, 80) / 2, Math.Clamp(a.Thickness, 1, 80) / 2);
+        if (!bounds.IsEmpty && a.Tool == EditorTool.Highlight && a.HighlightOutline)
+        {
+            double margin = ObjectOutlineWidth(a) / 2;
+            bounds.Inflate(margin, margin);
+        }
         return bounds;
     }
+    private static double ObjectOutlineWidth(Annotation a) =>
+        a.TextOutlineWidth > 0 && double.IsFinite(a.TextOutlineWidth) ? Math.Clamp(a.TextOutlineWidth, .25, 12) : 1;
+    private static Pen ObjectOutlinePen(Annotation a) =>
+        new(Brush(a.TextOutlineColor), ObjectOutlineWidth(a)) { LineJoin = PenLineJoin.Round };
     private Rect PrimitiveBounds(Annotation a)
     {
         if (a.Tool == EditorTool.Image)
@@ -341,7 +350,9 @@ public sealed partial class DrawingSurface : FrameworkElement
                 using (var g = path.Open()) { g.BeginFigure(a.Points[0], false, false); g.PolyLineTo(a.Points.Skip(1).ToList(), true, false); }
                 dc.DrawGeometry(null, pen, path); break;
             case EditorTool.Highlight:
-                dc.PushOpacity(0.32); dc.DrawRectangle(color, null, rect); dc.Pop(); break;
+                dc.PushOpacity(0.32); dc.DrawRectangle(color, null, rect); dc.Pop();
+                if (a.HighlightOutline) dc.DrawRectangle(null, ObjectOutlinePen(a), rect);
+                break;
             case EditorTool.Text:
                 var formatted = FormatText(a);
                 dc.PushTransform(new RotateTransform(a.Angle, a.X, a.Y));
@@ -350,9 +361,7 @@ public sealed partial class DrawingSurface : FrameworkElement
                 dc.Pop(); break;
             case EditorTool.Step:
                 double radius = Math.Max(14, a.FontSize * 0.7);
-                Pen? outline = a.StepOutlineEnabled == true
-                    ? new Pen(Brush(a.TextOutlineColor), a.TextOutlineWidth > 0 && double.IsFinite(a.TextOutlineWidth) ? Math.Clamp(a.TextOutlineWidth, .25, 12) : 1) { LineJoin = PenLineJoin.Round }
-                    : null;
+                Pen? outline = a.StepOutlineEnabled == true ? ObjectOutlinePen(a) : null;
                 var circle = Brush(a.StepColorsSeparated ? a.Fill : a.Color);
                 dc.DrawEllipse(circle, a.StepOutlineEnabled == null ? new Pen(Brushes.White, 2) : null, start, radius, radius);
                 if (outline != null) dc.DrawEllipse(null, outline, start, radius - outline.Thickness / 2, radius - outline.Thickness / 2);

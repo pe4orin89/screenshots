@@ -32,6 +32,8 @@ public sealed class Annotation
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? StepOutlineEnabled { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HighlightOutline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AutoFitText { get; set; }
     public string TextOutlineColor { get; set; } = "#FF000000";
     public double TextOutlineWidth { get; set; }
@@ -61,7 +63,7 @@ public sealed class Annotation
         Id = Id, Tool = Tool, X = X, Y = Y, EndX = EndX, EndY = EndY,
         Color = Color, Fill = Fill, StepColorsSeparated = StepColorsSeparated, ConnectorColor = ConnectorColor, Thickness = Thickness, Text = Text, FontFamily = FontFamily,
         FontSize = FontSize, Bold = Bold, Italic = Italic, TextOutline = TextOutline, TextOutlineColor = TextOutlineColor, TextOutlineWidth = TextOutlineWidth, TextBlurRadius = TextBlurRadius, PixelSize = PixelSize, BlurRadius = BlurRadius,
-        StepOutlineEnabled = StepOutlineEnabled, AutoFitText = AutoFitText,
+        StepOutlineEnabled = StepOutlineEnabled, HighlightOutline = HighlightOutline, AutoFitText = AutoFitText,
         Angle = Angle, Transform = Transform?.Clone(), Number = Number, Magnification = Magnification, Points = Points.ToList(),
         ArrowCurve = ArrowCurve, ArrowRoundness = ArrowRoundness, ArrowControl1 = ArrowControl1, ArrowControl2 = ArrowControl2,
         ImageAsset = ImageAsset, ImagePng = ImagePng, ReplacesUnderlay = ReplacesUnderlay, IsScreenshotLayer = IsScreenshotLayer,

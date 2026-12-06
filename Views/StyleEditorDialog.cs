@@ -18,6 +18,7 @@ public sealed partial class StyleEditorDialog : Window
     private readonly TextBox _name = new() { Name = "StyleNameInput" }, _size = Number("StyleFontSizeInput"), _outlineWidth = Number("StyleOutlineWidthInput"), _softness = Number("StyleSoftnessInput");
     private readonly ComboBox _font = new() { Name = "StyleFontInput", IsEditable = true };
     private readonly CheckBox _bold = new(), _italic = new(), _outline = new() { Name = "StyleOutlineToggle" }, _autoFit = new();
+    private readonly WrapPanel _flags = new() { Margin = new Thickness(0, 9, 0, 3) };
     private readonly TextBox _thickness = Number("StyleThicknessInput"), _bend = Number("StyleArrowBendInput");
     private readonly Button _transparentFill = new() { Content = L.Key("N149"), Margin = new Thickness(0, 3, 7, 8), MinHeight = 32 };
     private Grid _sizeRow = null!, _softnessRow = null!, _outlineRow = null!, _strokeRow = null!, _bendRow = null!;
@@ -42,13 +43,23 @@ public sealed partial class StyleEditorDialog : Window
         Content = DialogUi.Container(layout);
         var fields = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         fields.ColumnDefinitions.Add(new ColumnDefinition());
+        fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
         fields.ColumnDefinitions.Add(new ColumnDefinition());
-        var name = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
-        name.Children.Add(DialogUi.Label(L.T("Название стиля")));
-        _name.Text = draft.Name; name.Children.Add(_name);
-        fields.Children.Add(name);
-        var tool = new StackPanel();
-        Grid.SetColumn(tool, 1); fields.Children.Add(tool);
+        fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var nameLabel = DialogUi.Label(L.T("Название стиля"));
+        var toolLabel = DialogUi.Label(L.T("Инструмент"));
+        Grid.SetColumn(toolLabel, 2);
+        fields.Children.Add(nameLabel); fields.Children.Add(toolLabel);
+        _name.Text = draft.Name;
+        _name.VerticalContentAlignment = _toolPicker.VerticalContentAlignment = VerticalAlignment.Center;
+        _name.MinHeight = _toolPicker.MinHeight = 32;
+        _toolPicker.Margin = new Thickness(0);
+        Grid.SetRow(_name, 1);
+        Grid.SetRow(_toolPicker, 1); Grid.SetColumn(_toolPicker, 2);
+        System.Windows.Automation.AutomationProperties.SetLabeledBy(_name, nameLabel);
+        System.Windows.Automation.AutomationProperties.SetLabeledBy(_toolPicker, toolLabel);
+        fields.Children.Add(_name); fields.Children.Add(_toolPicker);
         layout.Children.Add(fields);
 
         var previewBorder = new Border { Child = _preview, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), ClipToBounds = true, Margin = new Thickness(0, 0, 0, 8) };
@@ -58,7 +69,7 @@ public sealed partial class StyleEditorDialog : Window
         var body = new StackPanel { Margin = new Thickness(0, 0, 9, 0) };
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 2); layout.Children.Add(scroll);
-        InitializeToolEditor(tool, body);
+        InitializeToolEditor(body);
         var text = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         body.Children.Add(text);
         text.Children.Add(DialogUi.Label(L.T("Шрифт")));
@@ -70,11 +81,10 @@ public sealed partial class StyleEditorDialog : Window
         text.Children.Add(_sizeRow);
         _softnessRow = NumberRow(MetricLabel(L.T("Мягкость текста, px")), _softness, MetricSlider(0, 4, .1));
         text.Children.Add(_softnessRow);
-        var flags = new WrapPanel { Margin = new Thickness(0, 9, 0, 3) };
         _bold.Content = L.T("Жирный"); _italic.Content = L.T("Курсив"); _outline.Content = L.T("Обводка");
         foreach (var flag in new[] { _bold, _italic, _outline })
-        { flag.Margin = new Thickness(0, 0, 14, 0); flags.Children.Add(flag); flag.Checked += (_, _) => Refresh(); flag.Unchecked += (_, _) => Refresh(); }
-        text.Children.Add(flags);
+        { flag.Margin = new Thickness(0, 0, 14, 0); _flags.Children.Add(flag); flag.Checked += (_, _) => Refresh(); flag.Unchecked += (_, _) => Refresh(); }
+        text.Children.Add(_flags);
         _outlineRow = NumberRow(MetricLabel(L.T("Толщина обводки, px")), _outlineWidth, MetricSlider(.25, 12, .25));
         text.Children.Add(_outlineRow);
         var colors = new WrapPanel();

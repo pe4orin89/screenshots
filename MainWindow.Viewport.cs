@@ -58,6 +58,7 @@ public partial class MainWindow
         double left = Math.Max(viewTopLeft.X, imageTopLeft.X);
         double right = Math.Min(viewTopLeft.X + viewport.ActualWidth, imageTopLeft.X + CanvasFrame.ActualWidth);
         ToolIslandOffset.X = right > left ? (left + right - Workspace.ActualWidth) / 2 : 0;
-        ToolIslandOffset.Y = Math.Max(0, imageTopLeft.Y - viewTopLeft.Y);
+        double islandClearance = ToolIslandRow.Margin.Top + ToolIslandRow.ActualHeight + ToolIslandRow.Margin.Bottom;
+        ToolIslandOffset.Y = Math.Max(0, imageTopLeft.Y - viewTopLeft.Y - islandClearance);
     }
 }

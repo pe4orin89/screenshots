@@ -20,6 +20,8 @@ public sealed class ToolAppearance
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? StepOutlineEnabled { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HighlightOutline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AutoFitText { get; set; }
     public string OutlineColor { get; set; } = "#FF000000";
     public double OutlineWidth { get; set; } = 1;
@@ -38,7 +40,7 @@ public sealed class ToolAppearance
         ConnectorColor = a.ConnectorColor, Thickness = a.Thickness * (displaySize ? AnnotationTransforms.Scale(a) : 1),
         FontFamily = a.FontFamily, FontSize = a.FontSize * (displaySize ? AnnotationTransforms.FontScale(a) : 1), Bold = a.Bold, Italic = a.Italic,
         Outline = a.TextOutline, OutlineColor = a.TextOutlineColor, OutlineWidth = a.TextOutlineWidth, TextBlurRadius = a.TextBlurRadius,
-        StepOutlineEnabled = a.StepOutlineEnabled, AutoFitText = a.AutoFitText,
+        StepOutlineEnabled = a.StepOutlineEnabled, HighlightOutline = a.Tool == EditorTool.Highlight && a.HighlightOutline, AutoFitText = a.AutoFitText,
         PixelSize = a.PixelSize, BlurRadius = a.BlurRadius, Magnification = a.Magnification,
         ArrowCurve = a.Tool == EditorTool.Arrow ? a.ArrowCurve : null, ArrowRoundness = a.ArrowRoundness
     };
@@ -50,6 +52,7 @@ public sealed class ToolAppearance
         a.FontFamily = FontFamily; a.FontSize = FontSize / (displaySize ? AnnotationTransforms.FontScale(a) : 1);
         a.Bold = Bold; a.Italic = Italic; a.TextOutline = Outline; a.TextOutlineColor = OutlineColor; a.TextOutlineWidth = OutlineWidth; a.TextBlurRadius = TextBlurRadius;
         a.StepOutlineEnabled = a.Tool == EditorTool.Step ? StepOutlineEnabled : null;
+        a.HighlightOutline = a.Tool == EditorTool.Highlight && HighlightOutline;
         a.AutoFitText = a.Tool == EditorTool.ProcessBlock && AutoFitText;
         a.PixelSize = PixelSize; a.BlurRadius = BlurRadius; a.Magnification = Magnification; a.ArrowRoundness = ArrowRoundness;
         if (a.Tool == EditorTool.Arrow && ArrowCurve is double bend && double.IsFinite(bend)) a.ArrowCurve = Math.Clamp(bend, -1, 1);

@@ -67,7 +67,7 @@ public static class CompactLayoutChecks
             }
             finally { App.Settings = previous; ThemeService.Apply("blue"); }
         });
-        check("The island follows a small canvas and stays just above the visible canvas at high zoom", () =>
+        check("The island follows a small canvas and floats over the full viewport at 400%", () =>
         {
             var editor = new MainWindow(true, true);
             try
@@ -85,6 +85,15 @@ public static class CompactLayoutChecks
                 scroll.ScrollToVerticalOffset(scroll.ScrollableHeight);
                 Layout(content, new Size(600, 440));
                 VerifyIslandOverCanvas(editor);
+                var workspace = (FrameworkElement)editor.FindName("Workspace");
+                var island = (FrameworkElement)editor.FindName("AnnotationBar");
+                var centre = island.TranslatePoint(new Point(island.ActualWidth / 2, island.ActualHeight / 2), workspace);
+                Save(content, new Size(600, 440), Path.Combine(root, "canvas-under-island-400.png"));
+                var beside = VisualTreeHelper.HitTest(workspace, new Point(12, centre.Y))?.VisualHit;
+                var middle = VisualTreeHelper.HitTest(workspace, centre)?.VisualHit;
+                Require(beside != null && scroll.IsAncestorOf(beside),
+                    "The island intercepts the canvas outside its buttons: " + beside?.GetType().Name);
+                Require(middle != null && (middle == island || island.IsAncestorOf(middle)), "Canvas input passes through the tool buttons");
             }
             finally { editor.DisposeRenderPreview(); }
         });
@@ -155,10 +164,14 @@ public static class CompactLayoutChecks
         var scroll = (ScrollViewer)editor.FindName("CanvasScroll");
         var viewport = (FrameworkElement)scroll.Template.FindName("PART_ScrollContentPresenter", scroll);
         var view = viewport.TransformToAncestor(workspace).TransformBounds(new Rect(viewport.RenderSize));
+        var scrollBounds = scroll.TransformToAncestor(workspace).TransformBounds(new Rect(scroll.RenderSize));
         var bounds = canvas.TransformToAncestor(workspace).TransformBounds(new Rect(canvas.RenderSize));
         bounds.Intersect(view);
         var bar = island.TransformToAncestor(workspace).TransformBounds(new Rect(island.RenderSize));
-        Require(!bounds.IsEmpty && Math.Abs(bar.Bottom + 6 - bounds.Top) < 1.5 &&
+        Require(Math.Abs(scrollBounds.Top) < .5 && Math.Abs(scrollBounds.Height - workspace.ActualHeight) < .5,
+            "The island takes vertical space away from the canvas");
+        double islandTop = Math.Max(view.Top + 8, bounds.Top - bar.Height - 6);
+        Require(!bounds.IsEmpty && Math.Abs(bar.Top - islandTop) < 1.5 &&
             Math.Abs((bar.Left + bar.Right - bounds.Left - bounds.Right) / 2) < 1.5,
             $"Island was detached from the visible canvas: {bar}, {bounds}");
     }
