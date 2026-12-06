@@ -17,7 +17,8 @@ namespace Screenshots;
 public partial class MainWindow
 {
     private static readonly EditorTool[] PrimaryTools =
-        [EditorTool.Select, EditorTool.Arrow, EditorTool.Rectangle, EditorTool.Text, EditorTool.Step, EditorTool.ProcessBlock];
+        [EditorTool.Select, EditorTool.RegionSelect, EditorTool.Arrow, EditorTool.Rectangle,
+            EditorTool.Text, EditorTool.Step, EditorTool.ProcessBlock];
 
     private bool _focusMode;
     private int _captureDelaySeconds;

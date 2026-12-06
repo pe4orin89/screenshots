@@ -41,9 +41,13 @@ public static class CompactLayoutChecks
                             var tools = (StackPanel)editor.FindName("ToolsPanel");
                             var extra = (ToggleButton)editor.FindName("MoreToolsButton");
                             var island = (FrameworkElement)editor.FindName("AnnotationBar");
-                            var required = new[] { EditorTool.Select, EditorTool.Arrow, EditorTool.Rectangle, EditorTool.Text, EditorTool.Step, EditorTool.ProcessBlock };
-                            Require(tools.Children.OfType<ToggleButton>().Select(button => (EditorTool)button.Tag).SequenceEqual(required), "The primary tool order changed");
+                            var required = new[] { EditorTool.Select, EditorTool.RegionSelect, EditorTool.Arrow, EditorTool.Rectangle,
+                                EditorTool.Text, EditorTool.Step, EditorTool.ProcessBlock };
+                            var buttons = tools.Children.OfType<ToggleButton>().ToArray();
+                            Require(buttons.Select(button => (EditorTool)button.Tag).SequenceEqual(required), "The primary tool order changed");
                             Require(extra.ContextMenu.Items.Count + required.Length == MainWindow.EditorTools.Count, "A tool is missing from the island or its menu");
+                            Require(!extra.ContextMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Tag, EditorTool.RegionSelect)),
+                                "Region selection is duplicated in the overflow menu");
                             Require(island.ActualWidth < size.Width && Math.Abs(island.TranslatePoint(new Point(island.ActualWidth / 2, 0), workspace).X - size.Width / 2) <= 1,
                                 "The island is clipped or off-centre at the minimum window width");
                             var imageButton = (Button)editor.FindName("ImageMenuButton");
@@ -59,6 +63,15 @@ public static class CompactLayoutChecks
                             var bounds = frame.TransformToAncestor((FrameworkElement)editor.FindName("CanvasScroll")).TransformBounds(new Rect(frame.RenderSize));
                             Require(Math.Abs(bounds.Left + bounds.Width / 2 - workspace.ActualWidth / 2) < 2 && Math.Abs(bounds.Top + bounds.Height / 2 - ((FrameworkElement)editor.FindName("CanvasScroll")).ActualHeight / 2) < 2, "Fit image is no longer centred");
                             VerifyIslandOverCanvas(editor);
+                            if (size.Width == 600)
+                            {
+                                var region = buttons.Single(button => Equals(button.Tag, EditorTool.RegionSelect));
+                                region.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                                Require(region.IsChecked == true && extra.IsChecked == false &&
+                                    ((DrawingSurface)editor.FindName("Surface")).Tool == EditorTool.RegionSelect,
+                                    "The island button did not activate region copying");
+                                buttons[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                            }
                             if (size.Width == 1420) Save(content, size, Path.Combine(root, "compact-" + theme + "-preview.png"));
                         }
                     }
@@ -114,6 +127,60 @@ public static class CompactLayoutChecks
                 VerifyIslandOverCanvas(editor);
             }
             finally { editor.DisposeRenderPreview(); }
+        });
+        check("At 110% both scrollbars are thin, reach the image edges, and have a themed junction", () =>
+        {
+            var editor = new MainWindow(true, true);
+            string previousTheme = ThemeService.CurrentId;
+            try
+            {
+                editor.PrepareRenderPreview(SelfTest.MakeSample(960, 540), EditorTool.Select);
+                var content = (FrameworkElement)editor.Content;
+                var size = new Size(1000, 680);
+                Layout(content, size);
+                var zoom = (ComboBox)editor.FindName("ZoomCombo");
+                var zoom110 = new ComboBoxItem { Content = "110%" };
+                zoom.Items.Add(zoom110);
+                zoom.SelectedItem = zoom110;
+                Layout(content, size);
+                var scroll = (ScrollViewer)editor.FindName("CanvasScroll");
+                var vertical = (ScrollBar)scroll.Template.FindName("PART_VerticalScrollBar", scroll);
+                var horizontal = (ScrollBar)scroll.Template.FindName("PART_HorizontalScrollBar", scroll);
+                var viewport = (FrameworkElement)scroll.Template.FindName("PART_ScrollContentPresenter", scroll);
+                Require(zoom.Text == "110%" && vertical.Visibility == Visibility.Visible && horizontal.Visibility == Visibility.Visible,
+                    "The example does not overflow both sides of the viewport at 110%");
+                Require(Math.Abs(vertical.ActualWidth - 8) < .5 && Math.Abs(horizontal.ActualHeight - 8) < .5,
+                    $"Scrollbar thickness: vertical {vertical.ActualWidth}, horizontal {horizontal.ActualHeight}. Expected 8 each.");
+
+                ScrollBar.ScrollToHorizontalOffsetCommand.Execute(scroll.ScrollableWidth, horizontal);
+                ScrollBar.ScrollToVerticalOffsetCommand.Execute(scroll.ScrollableHeight, vertical);
+                Layout(content, size);
+                var frame = (FrameworkElement)editor.FindName("CanvasFrame");
+                var frameEnd = frame.TranslatePoint(new Point(frame.ActualWidth, frame.ActualHeight), viewport);
+                Require((frameEnd - new Point(viewport.ActualWidth, viewport.ActualHeight)).Length < 1.5,
+                    $"The scrollbars cannot reach the image edge. Image end {frameEnd}, viewport {viewport.RenderSize}, " +
+                    $"offsets {scroll.HorizontalOffset}/{scroll.ScrollableWidth}, {scroll.VerticalOffset}/{scroll.ScrollableHeight}.");
+
+                var right = vertical.TranslatePoint(new Point(vertical.ActualWidth / 2, 0), content).X;
+                var bottom = horizontal.TranslatePoint(new Point(0, horizontal.ActualHeight / 2), content).Y;
+                foreach (var theme in ThemeService.Choices)
+                {
+                    ThemeService.Apply(theme.Id);
+                    Layout(content, size);
+                    var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(content);
+                    var pixel = new byte[4];
+                    bitmap.CopyPixels(new Int32Rect((int)right, (int)bottom, 1, 1), pixel, 4, 0);
+                    var workspace = ThemeService.Color("WorkspaceBrush");
+                    Require(Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]) == workspace,
+                        $"The scrollbar junction differs from the workspace in {theme.Id}");
+                }
+                zoom.SelectedItem = zoom.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Content, "100%"));
+                Layout(content, size);
+                Require(vertical.Visibility == Visibility.Collapsed && horizontal.Visibility == Visibility.Collapsed,
+                    "The scrollbars reserve space when the image fits");
+            }
+            finally { editor.DisposeRenderPreview(); ThemeService.Apply(previousTheme); }
         });
         check("Top options and layers overlay never resize or move the screenshot; focus mode restores the view", () =>
         {
