@@ -57,12 +57,21 @@ public sealed partial class DrawingSurface : FrameworkElement
         Changed(); SelectionChanged?.Invoke();
     }
     public DocumentSnapshot Snapshot() => new() { Image = Image!, Objects = _objects.Select(a => a.Clone()).ToList(), CanvasColor = CanvasColor, SelectedIds = _selectedIds.ToList(), SelectionFrame = CaptureSelectionFrame() };
-    public EditorSessionState ExportSession() => new()
+    public EditorSessionState ExportSession() => ExportSession(includePreview: true);
+    internal EditorSessionState ExportSession(bool includePreview)
     {
-        Document = Image == null ? null : Snapshot(), Undo = _undo.ToList(), Redo = _redo.ToList(), SelectedId = Selected?.Id,
-        SelectedIds = _selectedIds.ToList(), SelectionFrame = CaptureSelectionFrame(),
-        Tool = Tool, Style = CurrentStyle.Clone(), ToolThickness = ToolStyleDefaults.StrokeTools.ToDictionary(t => t, t => _drawingDefaults.For(t).Thickness), ToolSettings = ExportDrawingDefaults()
-    };
+        var document = Image == null ? null : !includePreview && _propertyBefore != null ? _propertyBefore : Snapshot();
+        var defaults = !includePreview && _propertyDefaultsBefore != null ? _propertyDefaultsBefore.Clone() : ExportDrawingDefaults();
+        var style = CurrentStyle.Clone();
+        if (!includePreview && _propertyDefaultsBefore != null) defaults.For(Tool).Apply(style);
+        return new()
+        {
+            Document = document, Undo = _undo.ToList(), Redo = _redo.ToList(),
+            SelectedId = Selected?.Id, SelectedIds = document?.SelectedIds?.ToList(),
+            SelectionFrame = document?.SelectionFrame, Tool = Tool, Style = style,
+            ToolThickness = ToolStyleDefaults.StrokeTools.ToDictionary(t => t, t => defaults.For(t).Thickness), ToolSettings = defaults
+        };
+    }
     public void RestoreSession(EditorSessionState session)
     {
         EndPropertyEdit();
@@ -136,7 +145,10 @@ public sealed partial class DrawingSurface : FrameworkElement
             change(CurrentStyle); CommitCurrentDefaults(oldColor, oldFill, oldConnector); return;
         }
         if (_propertyBefore == null) Remember(); else _propertyChanged = true;
-        foreach (var selected in SelectedObjects) { selected.UpgradeStepColors(); change(selected); } InvalidateSelectionFrame(); Changed(); SelectionChanged?.Invoke();
+        foreach (var selected in SelectedObjects) { selected.UpgradeStepColors(); change(selected); }
+        InvalidateSelectionFrame();
+        Changed(publish: _propertyDefaultsBefore == null);
+        SelectionChanged?.Invoke();
     }
     public void DeleteSelected()
     {
@@ -212,14 +224,15 @@ public sealed partial class DrawingSurface : FrameworkElement
         if (Image == null) throw new InvalidOperationException(L.T("Сначала сделайте снимок или откройте изображение."));
         _exporting = true; try { return ImageOperations.Render(Image.PixelWidth, Image.PixelHeight, DrawDocument); } finally { _exporting = false; }
     }
-    private void Changed()
+    private void Changed(bool publish = true)
     {
         PruneConnections();
         ResetEffectPass();
         foreach (var id in _softText.Keys.Where(id => _objects.All(a => a.Id != id || a.Tool != EditorTool.Text)).ToList()) _softText.Remove(id);
         foreach (var bytes in _imageObjects.Keys.Where(bytes => _objects.All(a => !ReferenceEquals(a.ImagePng, bytes))).ToList()) _imageObjects.Remove(bytes);
         _selectedIds.IntersectWith(_objects.Select(a => a.Id));
-        InvalidateVisual(); DocumentChanged?.Invoke();
+        InvalidateVisual();
+        if (publish) DocumentChanged?.Invoke();
     }
     protected override void OnRender(DrawingContext dc)
     {
@@ -252,9 +265,11 @@ public sealed partial class DrawingSurface : FrameworkElement
         catch { return Brushes.Crimson; }
     }
     private FormattedText FormatText(Annotation a)
+        => FormatText(a, a.FontSize);
+    private static FormattedText FormatText(Annotation a, double size)
     {
         var typeface = new Typeface(new FontFamily(a.FontFamily), a.Italic ? FontStyles.Italic : FontStyles.Normal, a.Bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal);
-        return new FormattedText(string.IsNullOrEmpty(a.Text) ? " " : a.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, Math.Clamp(a.FontSize, 0.01, 6000), Brush(a.Color), 1);
+        return new FormattedText(string.IsNullOrEmpty(a.Text) ? " " : a.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, Math.Clamp(size, 0.01, 6000), Brush(a.Color), 1);
     }
     public Rect Bounds(Annotation a) => a.Tool == EditorTool.ProcessConnector ? ConnectorGeometry(a).GetRenderBounds(new Pen(Brush(a.Color), Math.Clamp(a.Thickness, 1, 20) + 8)) : new MatrixTransform(AnnotationTransforms.Full(a)).TransformBounds(LocalBounds(a));
     private Rect LocalBounds(Annotation a)
@@ -313,7 +328,16 @@ public sealed partial class DrawingSurface : FrameworkElement
             case EditorTool.Rectangle: dc.DrawRectangle(fill, pen, rect); break;
             case EditorTool.ProcessBlock:
                 dc.DrawRoundedRectangle(fill, pen, rect, Math.Min(10, rect.Width / 8), Math.Min(10, rect.Height / 8));
-                if (rect.Width > 24 && rect.Height > 16 && !HideEditingText(a))
+                if (a.AutoFitText && !HideEditingText(a) && rect.Width > 0 && rect.Height > 0)
+                {
+                    var frame = ProcessTextFrame(a, rect);
+                    var label = FormatText(a, FitProcessText(a, frame));
+                    label.MaxTextWidth = frame.Width; label.TextAlignment = TextAlignment.Center; label.Trimming = TextTrimming.None;
+                    dc.PushClip(new RectangleGeometry(frame));
+                    DrawSharpText(dc, a, label, new Point(frame.Left, frame.Top + (frame.Height - label.Height) / 2));
+                    dc.Pop();
+                }
+                else if (rect.Width > 24 && rect.Height > 16 && !HideEditingText(a))
                 {
                     var label = FormatText(a); label.MaxTextWidth = rect.Width - 24; label.MaxTextHeight = rect.Height - 16; label.TextAlignment = TextAlignment.Center; label.Trimming = TextTrimming.CharacterEllipsis;
                     dc.PushClip(new RectangleGeometry(new Rect(rect.Left + 12, rect.Top + 8, rect.Width - 24, rect.Height - 16)));
@@ -340,8 +364,16 @@ public sealed partial class DrawingSurface : FrameworkElement
                 dc.Pop(); break;
             case EditorTool.Step:
                 double radius = Math.Max(14, a.FontSize * 0.7);
-                dc.DrawEllipse(Brush(a.StepColorsSeparated ? a.Fill : a.Color), new Pen(Brushes.White, 2), start, radius, radius);
-                dc.DrawGeometry(a.StepColorsSeparated ? color : Brushes.White, null, AnnotationGeometry.StepNumber(a)); break;
+                Pen? outline = a.StepOutlineEnabled == true
+                    ? new Pen(Brush(a.TextOutlineColor), a.TextOutlineWidth > 0 && double.IsFinite(a.TextOutlineWidth) ? Math.Clamp(a.TextOutlineWidth, .25, 12) : 1) { LineJoin = PenLineJoin.Round }
+                    : null;
+                var circle = Brush(a.StepColorsSeparated ? a.Fill : a.Color);
+                dc.DrawEllipse(circle, a.StepOutlineEnabled == null ? new Pen(Brushes.White, 2) : null, start, radius, radius);
+                if (outline != null) dc.DrawEllipse(null, outline, start, radius - outline.Thickness / 2, radius - outline.Thickness / 2);
+                var number = AnnotationGeometry.StepNumber(a);
+                if (outline != null) dc.DrawGeometry(null, outline, number);
+                dc.DrawGeometry(a.StepColorsSeparated ? color : Brushes.White, null, number);
+                break;
             case EditorTool.Pixelate: case EditorTool.Blur:
                 DrawRedaction(dc, a, rect); break;
             case EditorTool.Spotlight:

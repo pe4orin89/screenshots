@@ -18,7 +18,7 @@ public sealed partial class DrawingSurface
         for (int i = 0; i < count; i++) if (ReplacesLowerPixels(layers[i])) { replacements = true; break; }
         if (!replacements)
         {
-            if (drawBase) dc.DrawImage(Image, new Rect(0, 0, Image!.PixelWidth, Image.PixelHeight));
+            if (drawBase) DrawBaseImage(dc);
             for (int i = 0; i < count; i++) DrawAnnotation(dc, layers[i]);
             return;
         }
@@ -37,7 +37,7 @@ public sealed partial class DrawingSurface
         if (drawBase)
         {
             var baseClip = clips[0]; if (baseClip != null) dc.PushClip(baseClip);
-            try { dc.DrawImage(Image, new Rect(0, 0, Image!.PixelWidth, Image.PixelHeight)); }
+            try { DrawBaseImage(dc); }
             finally { if (baseClip != null) dc.Pop(); }
         }
         for (int i = 0; i < count; i++)
@@ -46,5 +46,16 @@ public sealed partial class DrawingSurface
             try { DrawAnnotation(dc, layers[i]); }
             finally { if (clip != null) dc.Pop(); }
         }
+    }
+
+    private void DrawBaseImage(DrawingContext dc)
+    {
+        var bounds = new Rect(0, 0, Image!.PixelWidth, Image.PixelHeight);
+        if (!_exporting && _canvasBackgroundPreview != null)
+        {
+            dc.DrawRectangle(_canvasBackgroundPreview, null, bounds);
+            if (CanvasColor != null) return;
+        }
+        dc.DrawImage(Image, bounds);
     }
 }

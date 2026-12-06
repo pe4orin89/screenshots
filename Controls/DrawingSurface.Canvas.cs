@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using Screenshots.Models;
@@ -10,6 +11,7 @@ public sealed partial class DrawingSurface
 {
     private int _canvasGrip = -1;
     private Rect _canvasPreview = Rect.Empty;
+    private Brush? _canvasBackgroundPreview;
     public event Action? CanvasResizeStarting;
     public event Action<Vector>? CanvasResized;
     public Point CanvasHandle(int grip) => Grip(new Rect(0, 0, Width, Height), grip);
@@ -51,13 +53,51 @@ public sealed partial class DrawingSurface
         dc.DrawRectangle(null, new Pen(accent, 1.5 * line) { DashStyle = DashStyles.Dash }, rectangle);
         for (int i = 0; i < 8; i++) { var point = Grip(rectangle, i); dc.DrawRectangle(Brushes.White, new Pen(accent, line), new Rect(point.X - 4 * line, point.Y - 4 * line, 8 * line, 8 * line)); }
     }
+    internal void PreviewCanvasBackground(string? colour)
+    {
+        _canvasBackgroundPreview = colour == null ? null : Brush(colour);
+        ResetEffectPass();
+        InvalidateVisual();
+    }
+
+    internal bool SelectScreenshotLayer()
+    {
+        if (Image == null) return false;
+        if (_objects.FirstOrDefault(a => a.Tool == EditorTool.Image && a.IsScreenshotLayer) is { } screenshot)
+        {
+            Select(screenshot);
+            return true;
+        }
+        if (CanvasColor != null)
+        {
+            var image = _objects.LastOrDefault(a => a.Tool == EditorTool.Image);
+            if (image == null) return false;
+            Select(image);
+            return true;
+        }
+
+        var layer = new Annotation
+        {
+            Tool = EditorTool.Image, IsScreenshotLayer = true,
+            EndX = Image.PixelWidth, EndY = Image.PixelHeight, ImagePng = AnnotationAssets.Encode(Image)
+        };
+        var background = ImageOperations.Render(Image.PixelWidth, Image.PixelHeight, _ => { });
+        Remember();
+        Image = background;
+        _objects.Insert(0, layer);
+        Selected = layer;
+        Changed();
+        SelectionChanged?.Invoke();
+        return true;
+    }
+
     public void ResizeCanvas(int width, int height, int offsetX = 0, int offsetY = 0, string? colour = null)
     {
         FinishInlineText(true);
         if (Image == null) return;
         ImageOperations.ValidateSize(width, height);
         string background = colour ?? CanvasColor ?? "#00000000";
-        if (width == Image.PixelWidth && height == Image.PixelHeight && offsetX == 0 && offsetY == 0 && (CanvasColor == null || background == CanvasColor)) return;
+        if (width == Image.PixelWidth && height == Image.PixelHeight && offsetX == 0 && offsetY == 0 && (colour == null || background == (CanvasColor ?? "#00000000"))) return;
         var brush = Brush(background); var original = Image;
         var canvas = ImageOperations.Render(width, height, dc =>
         {

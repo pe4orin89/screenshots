@@ -67,7 +67,7 @@ public static class LocalizationChecks
                     var button = (Button)window.FindName(name);
                     foreach (var menu in button.ContextMenu.Items.OfType<MenuItem>()) if (menu.Header is string header) Require(!Russian(header), "Untranslated menu: " + header);
                 }
-                foreach (string name in new[] { "ColorPopup", "ShapePopup", "StylesPopup", "TransformPopup", "LayersPopup", "CanvasPopup", "FontSizePopup" })
+                foreach (string name in new[] { "ColorPopup", "ShapePopup", "StylesPopup", "TransformPopup", "LayersPopup", "CanvasPopup", "TextOptionsPopup" })
                 {
                     var popup = (System.Windows.Controls.Primitives.Popup)window.FindName(name); var child = (FrameworkElement)popup.Child;
                     Layout(child, new Size(310, 540)); Translated(child);

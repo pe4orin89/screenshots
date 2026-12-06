@@ -106,7 +106,7 @@ public sealed partial class DrawingSurface
                 FontStyle = annotation.Italic ? FontStyles.Italic : FontStyles.Normal,
                 Foreground = Brush(annotation.Color), CaretBrush = Brush(annotation.Color), Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0), Padding = new Thickness(0),
-                TextWrapping = annotation.Tool == EditorTool.ProcessBlock ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                TextWrapping = annotation.Tool == EditorTool.ProcessBlock && !annotation.AutoFitText ? TextWrapping.Wrap : TextWrapping.NoWrap,
                 TextAlignment = annotation.Tool == EditorTool.ProcessBlock ? TextAlignment.Center : TextAlignment.Left,
                 VerticalContentAlignment = annotation.Tool == EditorTool.ProcessBlock ? VerticalAlignment.Center : VerticalAlignment.Top,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
@@ -135,7 +135,11 @@ public sealed partial class DrawingSurface
             get
             {
                 if (_annotation.Tool == EditorTool.ProcessBlock)
-                { var rect = new Rect(new Point(_annotation.X, _annotation.Y), new Point(_annotation.EndX, _annotation.EndY)); return new Rect(rect.X + 12, rect.Y + 8, Math.Max(12, rect.Width - 24), Math.Max(12, rect.Height - 16)); }
+                {
+                    var rect = new Rect(new Point(_annotation.X, _annotation.Y), new Point(_annotation.EndX, _annotation.EndY));
+                    if (_annotation.AutoFitText) return ProcessTextFrame(_annotation, rect);
+                    return new Rect(rect.X + 12, rect.Y + 8, Math.Max(12, rect.Width - 24), Math.Max(12, rect.Height - 16));
+                }
                 var measure = _annotation.Clone(); measure.Text = (_anticipatedText ?? Editor.Text).Replace("\r\n", "\n").Replace('\r', '\n');
                 if (measure.Text.EndsWith('\n')) measure.Text += " ";
                 var text = _owner.FormatText(measure);
@@ -159,7 +163,13 @@ public sealed partial class DrawingSurface
         }
         protected override int VisualChildrenCount => 1;
         protected override Visual GetVisualChild(int index) => _visuals[index];
-        protected override Size MeasureOverride(Size constraint) { Rect rect = EditorRect; Editor.Measure(rect.Size); return _owner.RenderSize; }
+        protected override Size MeasureOverride(Size constraint)
+        {
+            Rect rect = EditorRect;
+            if (_annotation.Tool == EditorTool.ProcessBlock && _annotation.AutoFitText) Editor.FontSize = FitProcessText(_annotation, rect);
+            Editor.Measure(rect.Size);
+            return _owner.RenderSize;
+        }
         protected override Size ArrangeOverride(Size finalSize)
         {
             Rect rect = EditorRect; var transform = Matrix.Identity; transform.Translate(rect.X, rect.Y); transform.Append(AnnotationTransforms.Full(_annotation));

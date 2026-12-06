@@ -87,21 +87,30 @@ public sealed partial class DrawingSurface
     {
         if (SelectionCount == 1 && Selected?.Tool == EditorTool.ProcessConnector) return -1;
         if (!EnsureSelectionFrame()) return -1;
+        if (HighlightDrawingHandleOnly) return (point - SelectionHandle(4)).Length <= 6 / Math.Max(0.05, Zoom) ? 4 : -1;
         if ((point - SelectionHandle(8)).Length <= 8 / Math.Max(0.05, Zoom)) return 8;
         for (int i = 0; i < 8; i++) if ((point - SelectionHandle(i)).Length <= 6 / Math.Max(0.05, Zoom)) return i;
         return -1;
     }
+    private bool HighlightDrawingHandleOnly => Tool == EditorTool.Highlight && SelectionCount == 1 && Selected?.Tool == EditorTool.Highlight;
+
     private void DrawSelection(DrawingContext dc, Brush accent, double line)
     {
         if (SelectionCount == 1 && Selected?.Tool == EditorTool.ProcessConnector) { dc.DrawGeometry(null, new Pen(accent, 2 * line) { DashStyle = DashStyles.Dash }, ConnectorGeometry(Selected)); return; }
         if (EnsureSelectionFrame())
         {
+            if (HighlightDrawingHandleOnly)
+            {
+                if (!_drawing) dc.DrawEllipse(Brushes.White, new Pen(accent, line), SelectionHandle(4), 3.5 * line, 3.5 * line);
+                return;
+            }
             if (SelectionCount > 1)
                 foreach (var annotation in SelectedObjects) dc.DrawRectangle(null, new Pen(accent, line * 0.6) { DashStyle = DashStyles.Dot }, Bounds(annotation));
             var rect = VisualFrameRect();
             var points = new[] { rect.TopLeft, rect.TopRight, rect.BottomRight, rect.BottomLeft }.Select(_frameMatrix.Transform).ToArray();
             var path = new StreamGeometry(); using (var context = path.Open()) { context.BeginFigure(points[0], false, true); context.PolyLineTo(points.Skip(1).ToArray(), true, false); }
-            dc.DrawGeometry(null, new Pen(accent, line) { DashStyle = DashStyles.Dash }, path);
+            if (SelectionCount != 1 || Selected?.Tool != EditorTool.Highlight)
+                dc.DrawGeometry(null, new Pen(accent, line) { DashStyle = DashStyles.Dash }, path);
             var rotation = SelectionHandle(8); dc.DrawLine(new Pen(accent, line), _frameMatrix.Transform(Grip(rect, 1)), rotation);
             dc.DrawEllipse(Brushes.White, new Pen(accent, line * 1.4), rotation, line * 4.5, line * 4.5);
             for (int i = 0; i < 8; i++) { var point = SelectionHandle(i); dc.DrawRectangle(Brushes.White, new Pen(accent, line * 1.1), new Rect(point.X - line * 3.5, point.Y - line * 3.5, line * 7, line * 7)); }
@@ -114,6 +123,7 @@ public sealed partial class DrawingSurface
     {
         return _objects.LastOrDefault(a =>
         {
+            if (a.IsScreenshotLayer && !IsSelected(a)) return false;
             if (a.Tool == EditorTool.ProcessConnector) return ConnectorGeometry(a).StrokeContains(new Pen(Brushes.Black, Math.Max(10 / Math.Max(0.05, Zoom), a.Thickness + 6)), world);
             var matrix = AnnotationTransforms.Full(a); if (!matrix.HasInverse) return false; matrix.Invert(); Point local = matrix.Transform(world);
             double tolerance = 6 / Math.Max(0.05, Zoom) / Math.Min(XScale(AnnotationTransforms.Full(a)), YScale(AnnotationTransforms.Full(a)));

@@ -595,5 +595,15 @@
   "Цвет номера": "Number colour",
   "Цвет круга": "Circle colour",
   "Нумерация": "Step numbers",
-  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "The Colour popup has separate Number colour and Circle colour controls. Both are saved in tool settings and presets. When a number is selected, edits affect only that object; Remember for this tool copies its appearance to the numbering tool defaults."
+  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "The Colour popup has separate Number colour and Circle colour controls. Both are saved in tool settings and presets. When a number is selected, edits affect only that object; Remember for this tool copies its appearance to the numbering tool defaults.",
+  "Изменить границы холста": "Resize canvas",
+  "Трансформировать снимок": "Transform screenshot",
+  "Тема": "Theme",
+  "Другие инструменты": "More tools",
+  "Параметры инструмента": "Tool options",
+  "Параметры текста": "Text options",
+  "Подогнать текст под блок": "Auto-fit text",
+  "Потяните маркеры снимка. Shift сохраняет пропорции.": "Drag the screenshot handles. Shift keeps proportions.",
+  "Очистить историю": "Clear history",
+  "Удалить все снимки из истории?": "Delete all screenshots from history?"
 }

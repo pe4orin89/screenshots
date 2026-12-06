@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -97,8 +98,15 @@ public static class HelpAndEffectStrengthChecks
             var window = new MainWindow(true, true);
             try
             {
-                window.PrepareRenderPreview(SelfTest.MakeSample(640, 400), EditorTool.Pixelate); var surface = (DrawingSurface)window.FindName("Surface"); var slider = (Slider)window.FindName("RedactionStrengthSlider"); var button = (Button)window.FindName("ShapeButton");
-                Require(button.IsEnabled && Equals(button.Content, L.T("Сила")) && slider.Maximum == 200, "Pixel strength is inaccessible before drawing"); slider.Value = 60; Require(surface.CurrentStyle.PixelSize == 60 && !surface.CanUndo, "Default strength did not update or created an empty undo");
+                window.PrepareRenderPreview(SelfTest.MakeSample(640, 400), EditorTool.Pixelate); var surface = (DrawingSurface)window.FindName("Surface"); var slider = (Slider)window.FindName("RedactionStrengthSlider"); var button = (Button)window.FindName("ToolOptionsButton");
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var popup = (Popup)window.FindName("ShapePopup");
+                Require(Equals(popup.ReadLocalValue(Popup.IsOpenProperty), true) && slider.Maximum == 200, "A sole effect option did not open directly");
+                slider.Value = 80;
+                var cancel = (Button)window.FindName("CancelShapeOptionsButton");
+                cancel.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Require(Equals(popup.ReadLocalValue(Popup.IsOpenProperty), false) && surface.CurrentStyle.PixelSize == 14 && !surface.CanUndo, "Cancel kept the preview value");
+                slider.Value = 60; Require(surface.CurrentStyle.PixelSize == 60 && !surface.CanUndo, "Default strength did not update or created an empty undo");
                 surface.Add(new Annotation { Tool = EditorTool.Pixelate, X = 50, Y = 50, EndX = 300, EndY = 180 }); int before = surface.ExportSession().Undo.Count; var image = surface.RenderBitmap();
                 slider.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent }); slider.Value = 70; slider.Value = 90;
                 Require(!PrototypeService.Pixels(surface.RenderBitmap()).SequenceEqual(PrototypeService.Pixels(image)), "Strength slider did not update the image");

@@ -595,5 +595,15 @@
   "Цвет номера": "Color del número",
   "Цвет круга": "Color del círculo",
   "Нумерация": "Numeración",
-  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "La ventana Color incluye controles independientes para el color del número y del círculo. Ambos se guardan en los ajustes de la herramienta y en los estilos. Si hay un número seleccionado, solo cambia ese objeto; Recordar para esta herramienta copia su aspecto a los ajustes de numeración."
+  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "La ventana Color incluye controles independientes para el color del número y del círculo. Ambos se guardan en los ajustes de la herramienta y en los estilos. Si hay un número seleccionado, solo cambia ese objeto; Recordar para esta herramienta copia su aspecto a los ajustes de numeración.",
+  "Изменить границы холста": "Cambiar límites del lienzo",
+  "Трансформировать снимок": "Transformar captura",
+  "Тема": "Tema",
+  "Другие инструменты": "Más herramientas",
+  "Параметры инструмента": "Opciones de herramienta",
+  "Параметры текста": "Opciones de texto",
+  "Подогнать текст под блок": "Ajustar texto al bloque",
+  "Потяните маркеры снимка. Shift сохраняет пропорции.": "Arrastra los tiradores de la captura. Mayús mantiene las proporciones.",
+  "Очистить историю": "Borrar historial",
+  "Удалить все снимки из истории?": "¿Borrar todas las capturas del historial?"
 }

@@ -28,6 +28,24 @@ public sealed partial class DrawingSurface
         Vector normal = port switch { BlockPort.Left => new(-1, 0), BlockPort.Right => new(1, 0), BlockPort.Top => new(0, -1), _ => new(0, 1) };
         normal = AnnotationTransforms.Full(block).Transform(normal); if (normal.Length > 0) normal.Normalize(); return normal;
     }
+    private static Rect ProcessTextFrame(Annotation block, Rect bounds)
+    {
+        double stroke = Math.Clamp(block.Thickness, 1, 80) / 2;
+        double x = Math.Min(bounds.Width / 4, 10 + stroke);
+        double y = Math.Min(bounds.Height / 4, 6 + stroke);
+        return new Rect(bounds.X + x, bounds.Y + y, bounds.Width - 2 * x, bounds.Height - 2 * y);
+    }
+
+    internal static double FitProcessText(Annotation block, Rect frame)
+    {
+        if (string.IsNullOrWhiteSpace(block.Text)) return Math.Clamp(block.FontSize, 6, 600);
+        const double referenceSize = 64;
+        var text = FormatText(block, referenceSize);
+        double outline = OutlineWidth(block);
+        double widthScale = Math.Max(.01, frame.Width - outline) / Math.Max(1, text.WidthIncludingTrailingWhitespace + Math.Max(0, text.OverhangLeading) + Math.Max(0, text.OverhangTrailing));
+        double heightScale = Math.Max(.01, frame.Height - outline) / Math.Max(1, text.Height + Math.Max(0, text.OverhangAfter));
+        return Math.Clamp(referenceSize * Math.Min(widthScale, heightScale) * .99, .01, 600);
+    }
     private (Annotation Block, BlockPort Port)? HitPort(Point point)
     {
         foreach (var block in _objects.Where(a => a.Tool == EditorTool.ProcessBlock).Reverse())
@@ -45,8 +63,12 @@ public sealed partial class DrawingSurface
             _linkTargetPort = _rewireSource ? edge.SourcePort : edge.TargetPort; _linkPointer = point;
             if (capture) { Focus(); CaptureMouse(); } InvalidateVisual(); return true;
         }
-        if (Tool is not (EditorTool.Select or EditorTool.ProcessBlock)) return false;
-        if (HitPort(point) is not { } hit) return false;
+        if (Tool is not (EditorTool.Select or EditorTool.ProcessBlock or EditorTool.ProcessConnector)) return false;
+        var port = HitPort(point);
+        if (port == null && Tool == EditorTool.ProcessConnector &&
+            _objects.LastOrDefault(a => a.Tool == EditorTool.ProcessBlock && Bounds(a).Contains(point)) is { } block)
+            port = (block, NearestPort(block, point));
+        if (port is not { } hit) return false;
         _rewireConnection = null;
         _linkSource = hit.Block.Id; _linkSourcePort = hit.Port; _linkTarget = null; _linkPointer = point; Select(hit.Block);
         if (capture) { Focus(); CaptureMouse(); } InvalidateVisual(); return true;
@@ -58,9 +80,11 @@ public sealed partial class DrawingSurface
         var port = HitPort(point);
         var target = port.HasValue && port.Value.Block.Id != _linkSource ? port.Value.Block : _objects.LastOrDefault(a => a.Tool == EditorTool.ProcessBlock && a.Id != _linkSource && Bounds(a).Contains(point));
         _linkTarget = target?.Id;
-        if (target != null) _linkTargetPort = port.HasValue && port.Value.Block.Id == target.Id ? port.Value.Port : Enum.GetValues<BlockPort>().MinBy(p => (point - PortPosition(target, p)).LengthSquared);
+        if (target != null) _linkTargetPort = port.HasValue && port.Value.Block.Id == target.Id ? port.Value.Port : NearestPort(target, point);
         InvalidateVisual();
     }
+    private BlockPort NearestPort(Annotation block, Point point) =>
+        Enum.GetValues<BlockPort>().MinBy(port => (point - PortPosition(block, port)).LengthSquared);
     internal Annotation? CompleteDiagramInteraction()
     {
         if (_linkSource == null) return null;
@@ -171,7 +195,7 @@ public sealed partial class DrawingSurface
             if (to != null) dc.DrawEllipse(Brushes.White, new Pen(accent, 1.5 * line), PortPosition(to, Selected.TargetPort), 5 * line, 5 * line);
         }
         var block = Block(_linkTarget ?? _linkSource ?? _hoverBlock) ?? (Selected?.Tool == EditorTool.ProcessBlock ? Selected : null);
-        if (block != null && Tool is EditorTool.Select or EditorTool.ProcessBlock)
+        if (block != null && Tool is EditorTool.Select or EditorTool.ProcessBlock or EditorTool.ProcessConnector)
             foreach (BlockPort port in Enum.GetValues<BlockPort>()) dc.DrawEllipse(Brushes.White, new Pen(accent, 1.4 * line), PortPosition(block, port), 4.5 * line, 4.5 * line);
         if (_linkSource is Guid source && Block(source) is Annotation origin)
         {

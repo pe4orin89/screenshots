@@ -50,7 +50,10 @@ public sealed partial class DrawingSurface
             if (CurrentStyle.Fill != oldFill) _drawingDefaults.CommonFill = CurrentStyle.Fill;
             if (CurrentStyle.ConnectorColor != oldConnector) _drawingDefaults.CommonConnectorColor = CurrentStyle.ConnectorColor;
         }
-        StoreCurrentDefaults(); LoadCurrentDefaults(); DrawingDefaultsChanged?.Invoke(); SelectionChanged?.Invoke();
+        StoreCurrentDefaults(); LoadCurrentDefaults();
+        if (_propertyDefaultsBefore == null) DrawingDefaultsChanged?.Invoke();
+        else _propertyDefaultsChanged = true;
+        SelectionChanged?.Invoke();
     }
     internal DrawingDefaults ExportDrawingDefaults() { StoreCurrentDefaults(); return _drawingDefaults.Clone(); }
     internal void ImportDrawingDefaults(DrawingDefaults settings)

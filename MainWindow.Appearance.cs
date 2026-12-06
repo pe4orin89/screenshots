@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Screenshots.Controls;
 using Screenshots.Models;
 using Screenshots.Services;
 
@@ -15,7 +16,7 @@ public partial class MainWindow
     private void UpdateAppearance()
     {
         RefreshTextStyles();
-        ThemeButton.ToolTip = L.T("Тема: ") + ThemeService.CurrentName + L.T(" · нажмите, чтобы переключить");
+        ThemeButton.ToolTip = L.T("Тема: ") + ThemeService.CurrentName;
         if (_themeTrayItem != null) _themeTrayItem.Text = L.T("Тема: ") + ThemeService.CurrentName;
         if (_tray?.ContextMenuStrip is ThemedTrayMenu menu) menu.ApplyTheme();
         if (_hotkeys != null)
@@ -28,11 +29,26 @@ public partial class MainWindow
     }
     private void ToggleTheme()
     {
-        string next = ThemeService.NextId;
-        try { App.Settings.Theme = next; App.Store.SaveSettings(App.Settings); ThemeService.Apply(next); }
-        catch (Exception ex) { ReportError(ex); }
+        ApplyTheme(ThemeService.NextId);
     }
-    private void ThemeButtonClick(object sender, RoutedEventArgs e) => ToggleTheme();
+    private void ApplyTheme(string id)
+    {
+        string previous = App.Settings.Theme;
+        try { App.Settings.Theme = id; App.Store.SaveSettings(App.Settings); ThemeService.Apply(id); }
+        catch (Exception ex) { App.Settings.Theme = previous; ReportError(ex); }
+    }
+    private void ThemeButtonClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        foreach (var theme in ThemeService.Choices)
+        {
+            var item = new MenuItem { Header = theme.Name, IsCheckable = true, IsChecked = theme.Id == ThemeService.CurrentId, Icon = new ActionIcon { Kind = "theme", Width = 16, Height = 16 } };
+            item.Click += (_, _) => ApplyTheme(theme.Id);
+            menu.Items.Add(item);
+        }
+        ThemeButton.ContextMenu = menu;
+        OpenMenu(ThemeButton, alignRight: true);
+    }
     private void ArrowRoundnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!_sync && Surface != null) { double value = e.NewValue; Surface.UpdateSelected(a => a.ArrowRoundness = value); }
@@ -43,7 +59,7 @@ public partial class MainWindow
     }
     private void UpdatePropertySections(Annotation annotation)
     {
-        EditorTool context = Surface.Selected?.Tool ?? Surface.Tool;
+        EditorTool context = annotation.Tool;
         bool loaded = Surface.Image != null;
         Visibility Show(bool value) => loaded && value ? Visibility.Visible : Visibility.Collapsed;
         ColorCard.Visibility = Show(context is not (EditorTool.Select or EditorTool.Crop or EditorTool.Eyedropper or EditorTool.RemoveStrip or EditorTool.Pixelate or EditorTool.Blur or EditorTool.Image or EditorTool.RegionSelect));
@@ -54,18 +70,10 @@ public partial class MainWindow
         ConnectorColorOptions.Visibility = Show(context is EditorTool.ProcessBlock or EditorTool.ProcessConnector);
         ColorInput.Visibility = context == EditorTool.ProcessConnector ? Visibility.Collapsed : Visibility.Visible;
         ArrowOptions.Visibility = Show(context == EditorTool.Arrow);
-        TextOptionsCard.Visibility = Show(context == EditorTool.Text); FontOptionsCard.Visibility = Show(context is EditorTool.Text or EditorTool.Step);
         MagnificationOptions.Visibility = Show(context == EditorTool.Magnify); ObjectsCard.Visibility = Show(Surface.Objects.Count > 0);
         MagnificationValue.Text = "×" + annotation.Magnification.ToString("0.0", CultureInfo.InvariantCulture);
-        ObjectSummary.Text = context == EditorTool.Image ? L.T("Фрагмент изображения") : context == EditorTool.Select ? L.T("Выберите объект") : Array.Find(Tools, t => t.Tool == context).Label ?? L.T("Свойства");
-        ToolGuidanceText.Text = !loaded ? L.T("Сделайте снимок или откройте изображение. Каждый снимок появится в отдельной вкладке.") : ToolDescription(context);
         if (Surface.SelectionCount > 1)
-        {
-            ColorCard.Visibility = ArrowOptions.Visibility = TextOptionsCard.Visibility = FontOptionsCard.Visibility = MagnificationOptions.Visibility = Visibility.Collapsed;
-            ObjectSummary.Text = L.T("Выбрано: ") + Surface.SelectionCount;
-            ToolGuidanceText.Text = L.T("Общая рамка перемещает, масштабирует и поворачивает все выделенные объекты. Shift сохраняет пропорции или задаёт угол с шагом 15°. Ctrl+C / Ctrl+V и Ctrl+D копируют весь набор.");
-        }
-        UpdateInspector();
+            ColorCard.Visibility = ArrowOptions.Visibility = MagnificationOptions.Visibility = Visibility.Collapsed;
     }
     internal static string ToolDescription(EditorTool context) => context switch
         {

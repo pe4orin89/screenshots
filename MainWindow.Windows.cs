@@ -47,8 +47,9 @@ public partial class MainWindow
             }
             catch (Exception ex) { if (App.Store != null) App.Store.Log(ex); foreach (var window in _windows) window.SetStatus(L.T("Не удалось сохранить вкладки: ") + ex.Message); return false; }
         }
-        internal bool Move(MainWindow from, MainWindow to, IEnumerable<Guid> ids)
+        internal bool Move(MainWindow from, MainWindow to, IEnumerable<Guid> ids, int? insertionIndex = null)
         {
+            from.CloseOptions(); to.CloseOptions();
             from.Surface.EndPropertyEdit(); to.Surface.EndPropertyEdit(); from.Surface.FinishInlineText(true); to.Surface.FinishInlineText(true);
             from.EndPanning(); to.EndPanning(); from.Surface.CancelGesture(); to.Surface.CancelGesture();
             from.SaveActiveTabState(); to.SaveActiveTabState();
@@ -56,7 +57,9 @@ public partial class MainWindow
             if (moved.Count == 0) return true;
             var beforeFrom = from._workspace.Tabs.ToList(); var beforeTo = to._workspace.Tabs.ToList(); Guid? activeFrom = from._workspace.Active?.Id, activeTo = to._workspace.Active?.Id;
             foreach (var tab in moved) from._workspace.Close(tab.Id);
-            to._workspace.Restore(beforeTo.Concat(moved), moved.Last().Id);
+            var ordered = beforeTo.ToList();
+            ordered.InsertRange(Math.Clamp(insertionIndex ?? ordered.Count, 0, ordered.Count), moved);
+            to._workspace.Restore(ordered, moved.Last().Id);
             from._workspaceInitialized = to._workspaceInitialized = true; from.PresentActiveTab(); to.PresentActiveTab();
             if (Save()) return true;
             from._workspace.Restore(beforeFrom, activeFrom); to._workspace.Restore(beforeTo, activeTo); from.PresentActiveTab(); to.PresentActiveTab(); return false;
@@ -97,6 +100,7 @@ public partial class MainWindow
     }
     private void CloseEditor(CancelEventArgs args)
     {
+        CloseOptions();
         Surface.EndPropertyEdit(); Surface.FinishInlineText(true);
         if (_isDetached)
         {

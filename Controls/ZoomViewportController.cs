@@ -41,16 +41,21 @@ public sealed class ZoomViewportController
         _surface.LayoutTransform = new ScaleTransform(scale, scale);
         double imageWidth = Math.Max(1, _surface.Width * scale), imageHeight = Math.Max(1, _surface.Height * scale);
         double width = Math.Max(1, _viewer.ActualWidth), height = Math.Max(1, _viewer.ActualHeight);
-        _viewer.HorizontalScrollBarVisibility = imageWidth + 56 > width ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
-        _viewer.VerticalScrollBarVisibility = imageHeight + 56 > height ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
+        double frameWidth = imageWidth + _frame.BorderThickness.Left + _frame.BorderThickness.Right;
+        double frameHeight = imageHeight + _frame.BorderThickness.Top + _frame.BorderThickness.Bottom;
+        bool horizontal = frameWidth > width, vertical = frameHeight > height;
+        if (vertical) horizontal |= frameWidth > width - SystemParameters.VerticalScrollBarWidth;
+        if (horizontal) vertical |= frameHeight > height - SystemParameters.HorizontalScrollBarHeight;
+        _viewer.HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
+        _viewer.VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
         for (int pass = 0; pass < 3; pass++)
         {
             _viewer.UpdateLayout();
             width = Math.Max(1, Viewport.ActualWidth); height = Math.Max(1, Viewport.ActualHeight);
             // A viewport of space on every side lets the cursor stay anchored even for a small image.
             Canvas.SetLeft(_frame, width); Canvas.SetTop(_frame, height);
-            _stage.Width = imageWidth + _frame.BorderThickness.Left + _frame.BorderThickness.Right + width * 2;
-            _stage.Height = imageHeight + _frame.BorderThickness.Top + _frame.BorderThickness.Bottom + height * 2;
+            _stage.Width = frameWidth + width * 2;
+            _stage.Height = frameHeight + height * 2;
             _viewer.UpdateLayout();
         }
         Point anchor = documentAnchor ?? new Point(_surface.Width / 2, _surface.Height / 2);

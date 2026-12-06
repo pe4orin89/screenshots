@@ -120,8 +120,8 @@ public static class EditingChecks
                 window.PrepareRenderPreview(ImageOperations.Render(900, 600, dc => dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(244, 247, 251)), null, new Rect(0, 0, 900, 600))), EditorTool.Select); var surface = (DrawingSurface)window.FindName("Surface");
                 surface.Add(new Annotation { Tool = EditorTool.Rectangle, X = 140, Y = 130, EndX = 300, EndY = 240, Fill = "#4433BBCC" }); surface.Add(new Annotation { Tool = EditorTool.Text, X = 340, Y = 170, Text = "Группа", FontSize = 30 }); surface.SelectAll();
                 var content = (FrameworkElement)window.Content; content.Measure(new Size(1100, 760)); content.Arrange(new Rect(0, 0, 1100, 760)); content.UpdateLayout();
-                Require(((ListBox)window.FindName("ObjectsList")).SelectedItems.Count == 2 && ((TextBlock)window.FindName("ObjectSummary")).Text.Contains("2"), "Inspector shows only one selected object");
-                Require(((FrameworkElement)window.FindName("TextOptionsCard")).Visibility == Visibility.Collapsed, "Editing group text would overwrite different captions");
+                Require(((ListBox)window.FindName("ObjectsList")).SelectedItems.Count == 2, "Inspector shows only one selected object");
+                Require(!((ComboBox)window.FindName("FontInput")).IsEnabled, "Editing group text would overwrite different captions");
                 ((TextBox)window.FindName("ObjectWidthInput")).Text = "330"; ((TextBox)window.FindName("ObjectHeightInput")).Text = "180"; ((TextBox)window.FindName("ObjectAngleInput")).Text = "27";
                 var history = surface.ExportSession().Undo.Count; var options = (FrameworkElement)window.FindName("ObjectTransformOptions");
                 Descendants(options).OfType<Button>().Single(b => Equals(b.Content, "Применить")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

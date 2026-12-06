@@ -43,7 +43,8 @@ public partial class MainWindow : Window
         (EditorTool.Step, "①", L.T("Номера шагов"), "N"), (EditorTool.Spotlight, "◐", L.T("Затемнение"), ""),
         (EditorTool.Magnify, "⊕", L.T("Лупа"), ""), (EditorTool.Crop, "⌗", L.T("Обрезать"), "C"),
         (EditorTool.Eyedropper, "⌖", L.T("Пипетка"), "I"), (EditorTool.RemoveStrip, "⊟", L.T("Удалить полосу"), ""),
-        (EditorTool.ProcessBlock, "▤", L.T("Блок процесса"), "D")
+        (EditorTool.ProcessBlock, "▤", L.T("Блок процесса"), "D"),
+        (EditorTool.ProcessConnector, "↳", L.T("Связь блоков"), "")
     };
     internal static IReadOnlyList<(EditorTool Tool, string Symbol, string Label, string Key)> EditorTools => Tools;
 
@@ -58,14 +59,8 @@ public partial class MainWindow : Window
         Title = L.F("Скриншоты {0} — редактор снимков", App.DisplayVersion);
         Width = Math.Min(Width, Math.Max(MinWidth, SystemParameters.WorkArea.Width - 28));
         Height = Math.Min(Height, Math.Max(MinHeight, SystemParameters.WorkArea.Height - 28));
-        foreach (var item in Tools)
-        {
-            var icon = Controls.ToolIcon.Create(item.Tool); icon.Width = icon.Height = 18;
-            var button = new ToggleButton { Content = icon, Width = 30, Height = 32, Padding = new Thickness(4), Margin = new Thickness(1, 0, 1, 0), ToolTip = item.Label + (item.Key == "" ? "" : " · " + item.Key), Tag = item.Tool };
-            System.Windows.Automation.AutomationProperties.SetName(button, item.Label);
-            button.Click += (_, _) => SetTool(item.Tool);
-            ToolsPanel.Children.Add(button); _toolButtons[item.Tool] = button;
-        }
+        InitializeTools();
+        CommandsBar.SizeChanged += (_, _) => UpdateCommandDensity();
         FontInput.ItemsSource = Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(f => f).ToList();
         FontInput.SelectedItem = "Segoe UI";
         InitializeTextStyles();
@@ -112,7 +107,7 @@ public partial class MainWindow : Window
         CloseOptions(); Surface.CancelGesture(); Surface.Tool = tool;
         if (tool != EditorTool.RegionSelect) Surface.ClearRegionSelection();
         if (tool != EditorTool.Select && Surface.SelectionCount > 0) Surface.Select(null);
-        foreach (var pair in _toolButtons) pair.Value.IsChecked = pair.Key == tool;
+        UpdateActiveTool();
         Surface.Cursor = tool == EditorTool.Select ? Cursors.Arrow : Cursors.Cross;
         if (tool == EditorTool.RemoveStrip) SetStatus(L.T("Выделите удаляемую полосу. Результат объединит слои; действие можно отменить."));
         else if (tool != EditorTool.CanvasResize) SetStatus(tool == EditorTool.Select ? L.T("Ctrl+щелчок / рамка — несколько объектов · Пробел или средняя кнопка — двигать холст") : Tools.First(t => t.Tool == tool).Label + (tool == EditorTool.Text ? L.T(": нажмите на холст и печатайте · Ctrl+Enter — готово · Esc — отмена") : Controls.DrawingSurface.IsDragTool(tool) ? L.T(" · щелчок — выбрать, протягивание — рисовать") : ""));
@@ -181,7 +176,11 @@ public partial class MainWindow : Window
             Rect desktop = Native.VirtualDesktop;
             Rect rectangle;
             var screenshot = Native.Capture(desktop);
-            if (kind == "last") rectangle = App.Settings.LastRegion ?? throw new InvalidOperationException(L.T("Сначала выделите область экрана."));
+            Rect? last = kind == "last" ? App.Settings.LastRegion : null;
+            if (kind == "last" && (last is not Rect area || area.Width < 2 || area.Height < 2 || !desktop.Contains(area)
+                || !System.Windows.Forms.Screen.AllScreens.Any(screen => new Rect(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height).IntersectsWith(area))))
+                kind = "region";
+            if (kind == "last") rectangle = last!.Value;
             else if (kind == "monitor") { var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)cursor.X, (int)cursor.Y)).Bounds; rectangle = new Rect(screen.X, screen.Y, screen.Width, screen.Height); }
             else if (kind == "all") rectangle = desktop;
             else if (kind == "window" && fromHotkey) rectangle = Native.WindowBounds(foreground);
@@ -196,15 +195,13 @@ public partial class MainWindow : Window
             var crop = new Int32Rect((int)(rectangle.X - desktop.X), (int)(rectangle.Y - desktop.Y), (int)rectangle.Width, (int)rectangle.Height);
             BitmapSource image = new CroppedBitmap(screenshot, crop); image.Freeze();
             if (kind == "region") { App.Settings.LastRegion = rectangle; App.Store.SaveSettings(App.Settings); }
-            string caption = L.T("Снимок ") + DateTime.Now.ToString("HH:mm:ss"), title = caption;
-            for (int suffix = 2; _workspace.Tabs.Any(tab => tab.Title == title); suffix++) title = caption + " (" + suffix + ")";
-            LoadDocument(image, title, addHistory: true); completed = true;
+            LoadDocument(image, TimedTabTitle(L.T("Снимок "), DateTime.Now), addHistory: true); completed = true;
         }
         catch (Exception ex) { ReportError(ex); }
         finally { _capturing = false; if (!_exiting && (completed || hiddenForCapture)) RestoreWindow(); }
     }
     private async void CaptureClick(object sender, RoutedEventArgs e) => await CaptureAsync("region");
-    private void CaptureMenuClick(object sender, RoutedEventArgs e) { UpdateCaptureMenu(); CaptureMenuButton.ContextMenu.PlacementTarget = CaptureMenuButton; CaptureMenuButton.ContextMenu.IsOpen = true; }
+    private void CaptureMenuClick(object sender, RoutedEventArgs e) { UpdateCaptureMenu(); OpenMenu(CaptureMenuButton); }
     private async void CaptureMenuItemClick(object sender, RoutedEventArgs e) => await CaptureAsync(((MenuItem)sender).Tag.ToString()!);
     private void OpenClick(object sender, RoutedEventArgs e) => OpenImage();
     private void OpenImage()
@@ -217,7 +214,7 @@ public partial class MainWindow : Window
         try
         {
             if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase)) { var project = ProjectFile.Load(path); LoadDocument(project.Image, Path.GetFileName(path), project.Objects, savedPath: path, dirty: false, canvasColor: project.CanvasColor); }
-            else LoadDocument(Storage.LoadImage(path), Path.GetFileName(path), savedPath: path, dirty: false);
+            else LoadDocument(Storage.LoadImage(path), Path.GetFileName(path), savedPath: path, dirty: false, addHistory: true);
         }
         catch (Exception ex) { ReportError(ex); }
     }
@@ -234,7 +231,13 @@ public partial class MainWindow : Window
             var image = Clipboard.GetImage();
             if (image != null)
             {
-                if (!newTab && Surface.Image != null) { Surface.PasteImage(image); SetTool(EditorTool.Select); SetStatus(L.T("Изображение вставлено отдельным объектом")); }
+                if (!newTab && Surface.Image != null)
+                {
+                    Surface.PasteImage(image);
+                    SetTool(EditorTool.Select);
+                    if (App.Settings.KeepHistory) App.Store.AddHistory(image, App.Settings.HistoryLimit);
+                    SetStatus(L.T("Изображение вставлено отдельным объектом"));
+                }
                 else InsertClipboardDocument(image, newTab);
             }
             else SetStatus(L.T("В буфере обмена нет изображения"));
@@ -243,7 +246,7 @@ public partial class MainWindow : Window
     }
     internal void InsertClipboardDocument(BitmapSource image, bool forceNewTab = false)
     {
-        LoadDocument(ImageOperations.Resize(image, image.PixelWidth, image.PixelHeight), L.T("Из буфера обмена"), forceNewTab: forceNewTab);
+        LoadDocument(ImageOperations.Resize(image, image.PixelWidth, image.PixelHeight), L.T("Из буфера обмена"), addHistory: true, forceNewTab: forceNewTab);
     }
     private async Task CopyImageAsync()
     {
@@ -284,8 +287,8 @@ public partial class MainWindow : Window
         catch (Exception ex) { ReportError(ex); return false; }
     }
     private void SaveClick(object sender, RoutedEventArgs e) => SaveImage();
-    private void UndoClick(object sender, RoutedEventArgs e) => Surface.Undo();
-    private void RedoClick(object sender, RoutedEventArgs e) => Surface.Redo();
+    private void UndoClick(object sender, RoutedEventArgs e) { CloseOptions(); Surface.Undo(); }
+    private void RedoClick(object sender, RoutedEventArgs e) { CloseOptions(); Surface.Redo(); }
     private void RotateClick(object sender, RoutedEventArgs e) { try { Surface.Rotate(); if (_fit) FitImage(); } catch (Exception ex) { ReportError(ex); } }
     private void ResizeClick(object sender, RoutedEventArgs e)
     {
@@ -307,19 +310,23 @@ public partial class MainWindow : Window
     private void StitchClick(object sender, RoutedEventArgs e)
     {
         var dialog = new StitchWindow { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.Result != null) LoadDocument(dialog.Result, L.T("Склейка изображений"));
+        if (dialog.ShowDialog() == true && dialog.Result != null) LoadDocument(dialog.Result, L.T("Склейка изображений"), addHistory: true);
     }
     private void HistoryClick(object sender, RoutedEventArgs e)
     {
         var dialog = new HistoryWindow(App.Store) { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.SelectedPath != null) OpenPath(dialog.SelectedPath);
+        if (dialog.ShowDialog() == true && dialog.SelectedPath is string path)
+        {
+            try { LoadDocument(Storage.LoadImage(path), TimedTabTitle(L.T("Снимок "), File.GetLastWriteTime(path)), savedPath: path, dirty: false); }
+            catch (Exception ex) { ReportError(ex); }
+        }
     }
     private void SettingsClick(object sender, RoutedEventArgs e) => ShowSettings();
     private void HotkeyStatusClick(object sender, MouseButtonEventArgs e) => ShowSettings();
     private void ShowSettings()
     {
         var dialog = new SettingsWindow(_hotkeys?.Statuses ?? new()) { Owner = this };
-        if (dialog.ShowDialog() == true) { RegisterHotkeys(); SetStatus(App.Settings.Language != L.CurrentId ? L.T("Настройки сохранены. Для смены языка перезапустите приложение.") : L.T("Настройки сохранены. Статус горячих клавиш — внизу окна.")); }
+        if (dialog.ShowDialog() == true) { RegisterHotkeys(); UpdateCaptureMenu(); SetStatus(App.Settings.Language != L.CurrentId ? L.T("Настройки сохранены. Для смены языка перезапустите приложение.") : L.T("Настройки сохранены. Статус горячих клавиш — внизу окна.")); }
     }
     private void TrayClick(object sender, RoutedEventArgs e) { if (_isDetached) Close(); else Hide(); }
     private void RestoreDraftClick(object sender, RoutedEventArgs e)
@@ -335,8 +342,9 @@ public partial class MainWindow : Window
         var a = Surface.Selected ?? Surface.CurrentStyle;
         var appearance = ToolAppearance.From(a);
         ColorInput.ColorHex = a.Tool == EditorTool.ProcessConnector ? Surface.CurrentStyle.Color : appearance.Color; FillInput.ColorHex = appearance.Fill; ConnectorColorInput.ColorHex = a.Tool == EditorTool.ProcessConnector ? a.Color : a.ConnectorColor ?? Surface.CurrentStyle.ConnectorColor ?? a.Color; ThicknessInput.Value = Math.Clamp(a.Thickness * AnnotationTransforms.Scale(a), ThicknessInput.Minimum, ThicknessInput.Maximum);
-        AnnotationTextInput.Text = a.Text; FontInput.Text = a.FontFamily; FontSizeInput.Text = (a.FontSize * AnnotationTransforms.FontScale(a)).ToString("0.#", CultureInfo.InvariantCulture);
-        BoldInput.IsChecked = a.Bold; ItalicInput.IsChecked = a.Italic; OutlineInput.IsChecked = a.TextOutline; MagnificationInput.Value = a.Magnification;
+        FontInput.Text = a.FontFamily; FontSizeInput.Text = (a.FontSize * AnnotationTransforms.FontScale(a)).ToString("0.#", CultureInfo.InvariantCulture);
+        BoldInput.IsChecked = a.Bold; ItalicInput.IsChecked = a.Italic; OutlineInput.IsChecked = a.Tool == EditorTool.Step ? a.StepOutlineEnabled == true : a.TextOutline;
+        AutoFitTextInput.IsChecked = a.AutoFitText; MagnificationInput.Value = a.Magnification;
         ArrowCurveInput.Value = Math.Clamp(a.ArrowCurve, -1, 1);
         ArrowRoundnessInput.Value = Math.Clamp(a.ArrowRoundness, 0, 1);
         UpdatePropertySections(a);
@@ -355,17 +363,44 @@ public partial class MainWindow : Window
         _sync = false;
     }
     private void ObjectSelected(object sender, SelectionChangedEventArgs e) { if (!_sync) Surface.SelectMany(ObjectsList.SelectedItems.OfType<ListBoxItem>().Select(i => (Annotation)i.Tag)); }
-    private void TextChanged(object sender, TextChangedEventArgs e) { if (!_sync && Surface != null) { string value = AnnotationTextInput.Text; Surface.UpdateSelected(a => a.Text = value); } }
     private void FontChanged(object sender, SelectionChangedEventArgs e) { if (!_sync && FontInput.SelectedItem is string font) Surface.UpdateSelected(a => a.FontFamily = font); }
-    private void FontCommit(object sender, KeyboardFocusChangedEventArgs e) { if (!_sync && !string.IsNullOrWhiteSpace(FontInput.Text)) { string font = FontInput.Text; Surface.UpdateSelected(a => a.FontFamily = font); } }
+    private void FontCommit(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        string font = FontInput.Text.Trim();
+        if (!_sync && TextOptionsPopup.IsOpen && font.Length > 0 && font != (Surface.Selected ?? Surface.CurrentStyle).FontFamily)
+            Surface.UpdateSelected(a => a.FontFamily = font);
+    }
     private void FontSizeCommit(object sender, KeyboardFocusChangedEventArgs e) => ApplyFontSize();
     private void FontSizeKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { ApplyFontSize(); e.Handled = true; } }
-    private void ApplyFontSize() { if (!_sync && double.TryParse(FontSizeInput.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double size) && size >= 6 && size <= 600) Surface.UpdateSelected(a => a.FontSize = size / AnnotationTransforms.FontScale(a)); }
+    private void ApplyFontSize()
+    {
+        if (_sync || !TextOptionsPopup.IsOpen || !double.TryParse(FontSizeInput.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double size) || size is < 6 or > 600 || !double.IsFinite(size)) return;
+        var annotation = Surface.Selected ?? Surface.CurrentStyle;
+        if (Math.Abs(annotation.FontSize * AnnotationTransforms.FontScale(annotation) - size) >= .05)
+            Surface.UpdateSelected(a => a.FontSize = size / AnnotationTransforms.FontScale(a));
+    }
     private void ThicknessChanged(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!_sync && Surface != null) Surface.SetStrokeThickness(e.NewValue); }
     private void MagnificationChanged(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!_sync && Surface != null) { double value = e.NewValue; Surface.UpdateSelected(a => a.Magnification = value); } }
     private void ArrowCurveChanged(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!_sync && Surface != null) { double value = e.NewValue; Surface.UpdateSelected(a => { a.ArrowCurve = value; a.ArrowControl1 = a.ArrowControl2 = null; }); } }
     private void StraightenArrowClick(object sender, RoutedEventArgs e) => Surface.UpdateSelected(a => { a.ArrowCurve = 0; a.ArrowControl1 = a.ArrowControl2 = null; });
-    private void TextOptionsChanged(object sender, RoutedEventArgs e) { if (!_sync) { bool bold = BoldInput.IsChecked == true, italic = ItalicInput.IsChecked == true, outline = OutlineInput.IsChecked == true; Surface.UpdateSelected(a => { a.Bold = bold; a.Italic = italic; a.TextOutline = outline; }); } }
+    private void TextOptionsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_sync || !IsInitialized) return;
+        Surface.UpdateSelected(a =>
+        {
+            a.Bold = BoldInput.IsChecked == true;
+            a.Italic = ItalicInput.IsChecked == true;
+            if (a.Tool == EditorTool.Step)
+            {
+                if (ReferenceEquals(sender, OutlineInput))
+                {
+                    a.TextOutline = OutlineInput.IsChecked == true;
+                    a.StepOutlineEnabled = a.TextOutline;
+                }
+            }
+            else a.TextOutline = OutlineInput.IsChecked == true;
+        });
+    }
     private void ApplyColor(string value, bool fill)
     {
         try
@@ -402,14 +437,35 @@ public partial class MainWindow : Window
     }
     private void FitImage()
     {
-        if (Surface.Image == null || Workspace.ActualWidth <= 0 || !_fit) return;
-        ApplyZoom(Math.Min(1, Math.Min(Math.Max(80, Workspace.ActualWidth - 78) / Surface.Image.PixelWidth, Math.Max(80, Workspace.ActualHeight - 78) / Surface.Image.PixelHeight)));
+        if (Surface?.Image == null || CanvasScroll.ActualWidth <= 0 || CanvasScroll.ActualHeight <= 0 || !_fit) return;
+        ApplyZoom(Math.Min(1, Math.Min(Math.Max(1, CanvasScroll.ActualWidth - 62) / Surface.Image.PixelWidth, Math.Max(1, CanvasScroll.ActualHeight - 24) / Surface.Image.PixelHeight)));
     }
-    private void WorkspaceSizeChanged(object sender, SizeChangedEventArgs e) { if (_fit) FitImage(); else if (Surface.Image != null) ApplyZoom(_zoom); }
-    private void ZoomChanged(object sender, SelectionChangedEventArgs e) { if (!_sync && ZoomCombo.SelectedItem is ComboBoxItem item) ParseZoom(item.Content.ToString()!); }
-    private void ZoomLostFocus(object sender, KeyboardFocusChangedEventArgs e) { if (!_sync) ParseZoom(ZoomCombo.Text); }
+    private void WorkspaceSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (Surface?.Image == null || _viewportChanging) return;
+        if (_fit) FitImage(); else ApplyZoom(_zoom);
+    }
+    private void ZoomChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_sync && ZoomCombo.SelectedItem is ComboBoxItem item)
+        {
+            ParseZoom(item.Content.ToString()!);
+            // ComboBox updates its editable text after SelectionChanged.
+            Dispatcher.InvokeAsync(UpdateZoomCaption);
+        }
+    }
+    private void ZoomLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (!_sync && !ZoomCombo.IsKeyboardFocusWithin && !ZoomCombo.IsDropDownOpen && ZoomCombo.Text != ZoomCaption) ParseZoom(ZoomCombo.Text);
+    }
     private void ZoomKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { ParseZoom(ZoomCombo.Text); Surface.Focus(); e.Handled = true; } }
-    private void ParseZoom(string value) { if (value == L.T("Вписать")) { _fit = true; FitImage(); } else if (double.TryParse(value.TrimEnd('%'), NumberStyles.Float, CultureInfo.CurrentCulture, out double percent)) { _fit = false; ApplyZoom(percent / 100); } }
+    private void ParseZoom(string value)
+    {
+        if (value == L.T("Вписать")) { _fit = true; FitImage(); }
+        else if (double.TryParse(value.Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.CurrentCulture, out double percent) && double.IsFinite(percent) && percent > 0)
+        { _fit = false; ApplyZoom(percent / 100); }
+        else UpdateZoomCaption();
+    }
     private void CanvasMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (Surface.Image == null) return;
@@ -426,7 +482,7 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.F1) { ShowHelp(); e.Handled = true; return; }
         if (e.Key == Key.Escape && _prototypeSelection.HasValue) { _prototypeSelection = null; Surface.CancelGesture(); SetTool(EditorTool.Select); e.Handled = true; return; }
-        if (e.Key == Key.Escape && OptionPopups.Any(p => p.IsOpen)) { CloseOptions(); Surface.Focus(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && OptionPopups.Any(p => p.IsOpen)) { CloseOptions(commit: false); Surface.Focus(); e.Handled = true; return; }
         if (Surface.IsTextEditing && e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) != 0) { SaveImage((Keyboard.Modifiers & ModifierKeys.Shift) != 0); e.Handled = true; return; }
         if (Surface.IsTextEditing && e.Key == Key.Escape) { Surface.FinishInlineText(false); Surface.Focus(); e.Handled = true; return; }
         if (Surface.IsTextEditing && e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0) { Surface.FinishInlineText(true); Surface.Focus(); e.Handled = true; return; }
@@ -443,8 +499,8 @@ public partial class MainWindow : Window
         if (ctrl)
         {
             if (e.Key == Key.A) { SetTool(EditorTool.Select); Surface.SelectAll(); }
-            else if (e.Key == Key.Z) { if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) Surface.Redo(); else Surface.Undo(); }
-            else if (e.Key == Key.Y) Surface.Redo(); else if (e.Key == Key.D) Surface.DuplicateSelected();
+            else if (e.Key == Key.Z) { CloseOptions(); if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) Surface.Redo(); else Surface.Undo(); }
+            else if (e.Key == Key.Y) RedoClick(this, e); else if (e.Key == Key.D) Surface.DuplicateSelected();
             else if (e.Key == Key.C) { try { await CopyImageAsync(); } catch (Exception ex) { ReportError(ex); } }
             else if (e.Key == Key.S) SaveImage((Keyboard.Modifiers & ModifierKeys.Shift) != 0); else if (e.Key == Key.V) PasteImage((Keyboard.Modifiers & ModifierKeys.Shift) != 0); else if (e.Key == Key.O) OpenImage(); else return;
             e.Handled = true; return;

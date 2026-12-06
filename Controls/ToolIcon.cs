@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -20,6 +19,7 @@ public static class ToolIcon
             EditorTool.Line => "M4,20 L20,4",
             EditorTool.Rectangle => "M4,5 H20 V19 H4 Z",
             EditorTool.ProcessBlock => "M6,5 H18 Q21,5 21,8 V17 Q21,20 18,20 H6 Q3,20 3,17 V8 Q3,5 6,5 M7,10 H17 M7,14 H14",
+            EditorTool.ProcessConnector => "M3,5 H10 V17 H21 M16,12 L21,17 16,22",
             EditorTool.Ellipse => "M12,3 A9,9 0 1 1 11.99,3",
             EditorTool.Pen => "M4,20 L5,15 16,4 20,8 9,19 Z M13,7 L17,11 M5,15 L9,19",
             EditorTool.Highlight => "M4,15 L13,4 20,10 11,20 Z M3,22 H19 M7,12 L14,18",
@@ -35,7 +35,7 @@ public static class ToolIcon
             _ => "M4,4 H20 V20 H4 Z"
         };
         var path = new Path { Data = Geometry.Parse(data), StrokeThickness = 1.65, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-        path.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ToggleButton), 1) });
+        path.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1) });
         var canvas = new Canvas { Width = 24, Height = 24, IsHitTestVisible = false }; canvas.Children.Add(path);
         return new Viewbox { Child = canvas, Width = 21, Height = 21, Stretch = Stretch.Uniform, IsHitTestVisible = false };
     }

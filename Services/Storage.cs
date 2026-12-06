@@ -48,7 +48,7 @@ public sealed class HistoryItem
 {
     public string Path { get; init; } = "";
     public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
-    public string Date => File.GetLastWriteTime(Path).ToString("dd.MM.yyyy  HH:mm:ss", CultureInfo.InvariantCulture);
+    public string Date => File.GetLastWriteTime(Path).ToString("dd.MM.yyyy  HH:mm", CultureInfo.InvariantCulture);
     public override string ToString() => Date + "  ·  " + Name;
 }
 
@@ -113,6 +113,10 @@ public sealed class Storage
         foreach (var old in new DirectoryInfo(HistoryDirectory).EnumerateFiles("*.png").OrderByDescending(f => f.LastWriteTimeUtc).Skip(Math.Clamp(limit, 1, 1000))) old.Delete();
     }
     public List<HistoryItem> History() => Directory.EnumerateFiles(HistoryDirectory, "*.png").OrderByDescending(File.GetLastWriteTimeUtc).Select(path => new HistoryItem { Path = path }).ToList();
+    public void ClearHistory()
+    {
+        foreach (var item in History()) File.Delete(item.Path);
+    }
     public bool HasDraft => File.Exists(Path.Combine(DraftDirectory, "current.json"));
     public void SaveDraft(BitmapSource image, IEnumerable<Annotation> objects)
     {

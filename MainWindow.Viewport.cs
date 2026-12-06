@@ -22,8 +22,16 @@ public partial class MainWindow
         }
         finally { _viewportChanging = false; }
         Surface.InvalidateVisual();
-        bool sync = _sync; _sync = true; ZoomCombo.Text = (_zoom * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%"; _sync = sync;
+        UpdateZoomCaption();
         UpdateDocumentDisplay(); RememberViewport();
+    }
+    private string ZoomCaption => Surface.Image == null ? "—" : (_zoom * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    private void UpdateZoomCaption()
+    {
+        bool sync = _sync;
+        _sync = true;
+        ZoomCombo.Text = ZoomCaption;
+        _sync = sync;
     }
     private void RememberViewport()
     {

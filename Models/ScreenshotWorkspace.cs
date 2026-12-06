@@ -56,6 +56,18 @@ public sealed class ScreenshotWorkspace
         _tabs.RemoveAt(index);
         if (active) Active = _tabs.Count == 0 ? null : _tabs[Math.Min(index, _tabs.Count - 1)];
     }
+    internal bool Move(Guid id, int insertionIndex)
+    {
+        int index = _tabs.FindIndex(tab => tab.Id == id);
+        if (index < 0) return false;
+        insertionIndex = Math.Clamp(insertionIndex, 0, _tabs.Count);
+        if (index < insertionIndex) insertionIndex--;
+        if (index == insertionIndex) return false;
+        var tab = _tabs[index];
+        _tabs.RemoveAt(index);
+        _tabs.Insert(insertionIndex, tab);
+        return true;
+    }
     public void Clear() { _tabs.Clear(); Active = null; }
     public void Restore(IEnumerable<ScreenshotTab> tabs, Guid? activeId)
     {

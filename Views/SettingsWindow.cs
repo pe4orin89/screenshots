@@ -46,7 +46,9 @@ public sealed class SettingsWindow : Window
             var input = new TextBox { Text = settings.Hotkeys.GetValueOrDefault(action.Key, ""), IsReadOnly = true, ToolTip = L.T("Нажмите сочетание клавиш") }; Grid.SetColumn(input, 1); row.Children.Add(input); inputs[action.Key] = input;
             input.PreviewKeyDown += (_, args) =>
             {
-                args.Handled = true; Key key = args.Key == Key.System ? args.SystemKey : args.Key;
+                Key key = args.Key == Key.System ? args.SystemKey : args.Key;
+                if (key == Key.Tab && (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0 || key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None) return;
+                args.Handled = true;
                 if (key is Key.Back or Key.Delete) { input.Text = ""; return; }
                 if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
                 var parts = new List<string>(); ModifierKeys modifiers = Keyboard.Modifiers;
@@ -62,9 +64,10 @@ public sealed class SettingsWindow : Window
         var format = new ComboBox { ItemsSource = new[] { "PNG", "JPEG" }, SelectedItem = settings.DefaultFormat, Width = 180, HorizontalAlignment = HorizontalAlignment.Left }; files.Children.Add(format);
         var qualityLabel = DialogUi.Label(L.T("Качество JPEG · ") + settings.JpegQuality + "%"); files.Children.Add(qualityLabel);
         var quality = new Slider { Minimum = 1, Maximum = 100, Value = settings.JpegQuality, TickFrequency = 1, IsSnapToTickEnabled = true }; quality.ValueChanged += (_, _) => qualityLabel.Text = L.T("Качество JPEG · ") + (int)quality.Value + "%"; files.Children.Add(quality);
-        var history = new CheckBox { Content = L.T("Сохранять отдельную историю снимков"), IsChecked = settings.KeepHistory }; files.Children.Add(history);
-        files.Children.Add(DialogUi.Label(L.T("Лимит истории, 1–1000 снимков. Открытые вкладки этим лимитом не ограничены.")));
-        var limit = new TextBox { Text = settings.HistoryLimit.ToString(), Width = 120, HorizontalAlignment = HorizontalAlignment.Left }; files.Children.Add(limit);
+        var archive = DialogUi.Card(panel, L.T("История снимков"));
+        var history = new CheckBox { Content = L.T("Сохранять отдельную историю снимков"), IsChecked = settings.KeepHistory }; archive.Children.Add(history);
+        archive.Children.Add(DialogUi.Label(L.T("Лимит истории, 1–1000 снимков. Открытые вкладки этим лимитом не ограничены.")));
+        var limit = new TextBox { Text = settings.HistoryLimit.ToString(), Width = 120, HorizontalAlignment = HorizontalAlignment.Left }; archive.Children.Add(limit);
         var general = DialogUi.Card(panel, L.T("Работа приложения"));
         var tray = new CheckBox { Content = L.T("При закрытии окна продолжать работу в трее"), IsChecked = settings.CloseToTray }; general.Children.Add(tray);
         var startup = new CheckBox { Content = L.T("Запускать вместе с Windows, сразу в трее"), IsChecked = settings.StartWithWindows }; general.Children.Add(startup);
@@ -78,7 +81,9 @@ public sealed class SettingsWindow : Window
         temporary.Children.Add(DialogUi.Label(L.T("Папка данных: ") + App.Store.Root));
         temporary.Children.Add(DialogUi.Button(L.T("Открыть папку данных"), () => Native.OpenDirectory(App.Store.Root)));
         var error = DialogUi.Label(""); error.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush"); error.Visibility = Visibility.Collapsed; DockPanel.SetDock(error, Dock.Bottom); root.Children.Insert(1, error);
-        footer.Children.Add(DialogUi.Button(L.T("Отмена"), () => DialogResult = false));
+        var cancel = DialogUi.Button(L.T("Отмена"), () => DialogResult = false);
+        cancel.IsCancel = true;
+        footer.Children.Add(cancel);
         footer.Children.Add(DialogUi.Button(L.T("Сохранить"), () =>
         {
             try

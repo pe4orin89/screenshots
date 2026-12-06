@@ -162,14 +162,14 @@ public static class DrawingSettingsChecks
             {
                 var content = (FrameworkElement)dialog.Content;
                 void Layout() { content.Measure(new Size(670, 720)); content.Arrange(new Rect(0, 0, 670, 720)); content.UpdateLayout(); }
-                Layout(); var tabs = Descendants(content).OfType<TabControl>().Single(); var picker = Descendants(content).OfType<ComboBox>().Single(n => n.Name == "StyleToolInput");
+                Layout(); var picker = Descendants(content).OfType<ComboBox>().Single(n => n.Name == "StyleToolInput");
                 var font = Descendants(content).OfType<TextBox>().Single(n => n.Name == "StyleFontSizeInput"); font.Text = "37";
                 picker.SelectedValue = EditorTool.ProcessBlock; font.Text = "19"; picker.SelectedValue = EditorTool.Text;
                 Require(font.Text == "37", "Changing a block font overwrote the text font");
                 picker.SelectedValue = EditorTool.Blur; Layout(); var effect = Descendants(content).OfType<TextBox>().Single(n => n.Name == "StyleEffectInput"); effect.Text = "51";
                 var shared = Descendants(content).OfType<CheckBox>().Single(n => n.Name == "StyleSharedColorsInput"); effect.Text = "0"; shared.IsChecked = true;
                 Require(shared.IsChecked == false && !dialog.TrySave(), "Invalid effect toggled common mode or was saved");
-                effect.Text = "51"; tabs.SelectedIndex = 0; picker.SelectedValue = EditorTool.ProcessBlock; Layout();
+                effect.Text = "51"; picker.SelectedValue = EditorTool.ProcessBlock; Layout();
                 var image = new RenderTargetBitmap(670, 720, 96, 96, PixelFormats.Pbgra32); image.Render(content); Storage.SaveImage(image, Path.Combine(root, "independent-style-card.png"));
                 Require(dialog.TrySave(), "Valid per-tool card cannot save");
                 var result = dialog.SavedStyle!.ToolSettings!;

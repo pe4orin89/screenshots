@@ -74,6 +74,7 @@ public sealed partial class DrawingSurface
         foreach (var copy in copies)
         {
             copy.ImageAsset = null;
+            copy.IsScreenshotLayer = false;
             if (copy.Transform != null && !copy.Transform.IsValid) throw new InvalidOperationException(L.T("Некорректное преобразование объекта."));
             if (copy.Tool == EditorTool.Image) { if (copy.ImagePng == null) throw new InvalidOperationException(L.T("Нет изображения в буфере.")); AnnotationAssets.Decode(copy.ImagePng); }
             if (copy.Tool == EditorTool.ProcessConnector) continue;

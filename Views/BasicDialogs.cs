@@ -32,7 +32,7 @@ internal static class DialogUi
     }
     public static Button Button(string text, Action click, bool accent = false)
     {
-        var button = new Button { Content = text, Margin = new Thickness(0, 5, 8, 0), MinWidth = 85 };
+        var button = new Button { Content = text, Margin = new Thickness(0, 5, 8, 0), MinWidth = 85, MinHeight = 32 };
         if (accent) button.Style = (Style)Application.Current.FindResource("AccentButton");
         button.Click += (_, _) => click(); return button;
     }

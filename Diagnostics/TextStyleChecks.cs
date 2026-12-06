@@ -118,8 +118,18 @@ public static class TextStyleChecks
             {
                 var content = (FrameworkElement)dialog.Content; void Layout(Size size) { content.Measure(size); content.Arrange(new Rect(size)); content.UpdateLayout(); } Layout(new Size(670, 650)); var nodes = Descendants(content).ToArray(); var name = nodes.OfType<TextBox>().Single(n => n.Name == "StyleNameInput"); var font = nodes.OfType<TextBox>().Single(n => n.Name == "StyleFontSizeInput"); var save = nodes.OfType<Button>().Single(n => n.Name == "StyleSaveButton");
                 name.Text = " OTHER "; Require(!save.IsEnabled && !dialog.TrySave() && App.Settings.TextStyles.Count == 2, "Card permits a duplicate name"); name.Text = "PRIMARY"; Require(save.IsEnabled, "Card rejects its own name"); name.Text = "  Updated   style  "; font.Text = "33";
-                var tabs = nodes.OfType<TabControl>().Single(); tabs.SelectedIndex = 1; Layout(new Size(670, 650)); nodes = Descendants(content).ToArray(); var arrow = nodes.OfType<TextBox>().Single(n => n.Name == "StyleWidthArrow"); var rectangle = nodes.OfType<TextBox>().Single(n => n.Name == "StyleWidthRectangle");
-                arrow.Text = "14,5"; rectangle.Text = "1.5"; arrow.Text = "0"; Require(!save.IsEnabled, "Invalid stroke width accepted"); arrow.Text = "14.5"; Require(save.IsEnabled && saved.ToolThickness[EditorTool.Arrow] == 6, "Draft edits mutated a saved style before Save");
+                var tool = nodes.OfType<ComboBox>().Single(n => n.Name == "StyleToolInput");
+                var width = nodes.OfType<TextBox>().Single(n => n.Name == "StyleThicknessInput");
+                var widthRow = (Grid)VisualTreeHelper.GetParent(width);
+                tool.SelectedValue = EditorTool.Highlight;
+                Require(widthRow.Visibility == Visibility.Collapsed, "Highlighter exposes a stroke setting");
+                tool.SelectedValue = EditorTool.Arrow;
+                Require(widthRow.Visibility == Visibility.Visible, "Arrow stroke setting is missing");
+                width.Text = "0"; Require(!save.IsEnabled, "Invalid stroke width accepted");
+                width.Text = "14,5";
+                tool.SelectedValue = EditorTool.Rectangle; width.Text = "1.5";
+                tool.SelectedValue = EditorTool.Arrow;
+                Require(width.Text == "14.5" && save.IsEnabled && saved.ToolThickness[EditorTool.Arrow] == 6, "Draft lost its per-tool thickness or mutated a saved style");
                 foreach (double fontSize in new[] { 13.0, 18.0 }) foreach (var size in new[] { new Size(540, 400), new Size(670, 650) }) { dialog.FontSize = fontSize; Layout(size); var bounds = save.TransformToAncestor(content).TransformBounds(new Rect(save.RenderSize)); Require(bounds.Bottom <= size.Height && bounds.Right <= size.Width && save.ActualHeight >= 28, "Style card clipped its footer"); }
                 Require(dialog.TrySave(), "Card cannot save valid edits"); var result = App.Store.LoadSettings().TextStyles.Single(s => s.Id == saved.Id); Require(result.Name == "Updated style" && result.FontSize == 33 && result.ToolThickness[EditorTool.Arrow] == 14.5 && result.ToolThickness[EditorTool.Rectangle] == 1.5 && App.Settings.TextStyles.Count == 2, "Card lost edited preset parameters");
                 var surface = new DrawingSurface(); surface.SetDocument(SelfTest.MakeSample(600, 350)); var text = new Annotation { Tool = EditorTool.Text, Text = "Unchanged", FontSize = 18 }; surface.Add(text); var selected = new Annotation { Tool = EditorTool.Arrow, X = 10, Y = 10, EndX = 100, EndY = 50, Transform = AffineTransform.From(new Matrix(2, 0, 0, 2, 0, 0)) }; surface.Add(selected); int before = surface.ExportSession().Undo.Count; surface.ApplySavedStyle(result);

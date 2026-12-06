@@ -55,7 +55,7 @@ public partial class MainWindow
     private void SaveActiveTabState()
     {
         if (_workspace.Active == null) return;
-        _workspace.Active.State = Surface.ExportSession();
+        _workspace.Active.State = Surface.ExportSession(includePreview: false);
         _workspace.Active.IsDirty = _dirty; _workspace.Active.Fit = _fit; _workspace.Active.Zoom = _zoom;
         if (Surface.Image != null && _viewport != null && CanvasScroll.ViewportWidth > 0) _workspace.Active.ViewCenter = ImageViewport.Center;
     }
@@ -67,6 +67,7 @@ public partial class MainWindow
     }
     private void AddDocument(BitmapSource image, string name, IEnumerable<Annotation>? objects, bool addHistory, string? savedPath, bool dirty, bool forceNewTab = false, string? canvasColor = null)
     {
+        CloseOptions();
         Surface.FinishInlineText(true);
         SaveActiveTabState(); _changingTab = true;
         try
@@ -93,10 +94,17 @@ public partial class MainWindow
     private void AddEmptyTab()
     {
         Surface.FinishInlineText(true); EndPanning(); Surface.CancelGesture(); SaveActiveTabState();
-        AddDocument(Screenshots.Services.ImageOperations.Render(1280, 720, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 1280, 720))), L.T("Эскиз ") + DateTime.Now.ToString("HH:mm:ss"), null, false, null, false, true, "#FFFFFFFF");
+        AddDocument(Screenshots.Services.ImageOperations.Render(1280, 720, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 1280, 720))), TimedTabTitle(L.T("Эскиз "), DateTime.Now), null, false, null, false, true, "#FFFFFFFF");
         Surface.Focus();
         Dispatcher.InvokeAsync(() => AddTabButton.BringIntoView(), DispatcherPriority.Loaded);
         SetStatus(L.T("Новый эскиз · печатайте, рисуйте или вставьте изображение · Холст — изменить границы"));
+    }
+    private string TimedTabTitle(string prefix, DateTime time)
+    {
+        string caption = prefix + time.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        string title = caption;
+        for (int suffix = 2; _workspace.Tabs.Any(tab => tab.Title == title); suffix++) title = caption + " (" + suffix + ")";
+        return title;
     }
     private void PresentActiveTab()
     {
@@ -108,14 +116,14 @@ public partial class MainWindow
             {
                 Surface.RestoreSession(tab.State); _documentName = tab.Title; _dirty = tab.IsDirty; _fit = tab.Fit;
                 ApplyZoom(tab.Zoom);
-                foreach (var pair in _toolButtons) pair.Value.IsChecked = pair.Key == Surface.Tool;
+                UpdateActiveTool();
                 Surface.Cursor = Surface.Tool == EditorTool.Select ? Cursors.Arrow : Cursors.Cross;
             }
             else
             {
                 Surface.ClearDocument(); _documentName = L.T("Снимок"); _dirty = false; _fit = true;
                 Surface.Tool = EditorTool.Select; ApplyZoom(1);
-                foreach (var pair in _toolButtons) pair.Value.IsChecked = pair.Key == EditorTool.Select;
+                UpdateActiveTool();
             }
         }
         finally { _changingTab = false; }
@@ -126,6 +134,7 @@ public partial class MainWindow
     {
         Surface.FinishInlineText(true);
         if (_workspace.Active?.Id == id) return;
+        CloseOptions();
         Surface.Focus(); SaveActiveTabState();
         if (!_workspace.Activate(id)) return;
         PresentActiveTab(); QueueWorkspaceSave();
@@ -139,6 +148,7 @@ public partial class MainWindow
     }
     private void CloseTab(Guid id)
     {
+        CloseOptions();
         Surface.FinishInlineText(true);
         Surface.Focus(); SaveActiveTabState();
         var tab = _workspace.Tabs.FirstOrDefault(t => t.Id == id);
@@ -152,6 +162,7 @@ public partial class MainWindow
     private void ClearTabsClick(object sender, RoutedEventArgs e)
     {
         if (_workspace.Tabs.Count == 0) return;
+        CloseOptions();
         Surface.FinishInlineText(true); Surface.Focus(); SaveActiveTabState();
         var previous = _workspace.Tabs.ToList(); Guid? active = _workspace.Active?.Id;
         RememberClosed(new ClosedTabs(previous, active));
@@ -173,7 +184,8 @@ public partial class MainWindow
             {
                 Background = (Brush)FindResource(active ? "SelectedBrush" : "CardAltBrush"),
                 BorderBrush = (Brush)FindResource(active ? "SelectedBorderBrush" : "BorderBrush"),
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 6, 0)
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 4, 0),
+                Height = 28, VerticalAlignment = VerticalAlignment.Center
             };
             var row = new StackPanel { Orientation = Orientation.Horizontal }; chip.Child = row;
             var actions = new ContextMenu();
@@ -181,8 +193,10 @@ public partial class MainWindow
             if (_isDetached) { var back = new MenuItem { Header = L.T("Вернуть в основное окно") }; back.Click += (_, _) => ReturnTab(tab.Id); actions.Items.Add(back); }
             chip.ContextMenu = actions;
             var title = new TextBlock { Text = (tab.IsDirty ? "• " : "") + tab.Title, FontSize = 11, MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = active ? (Brush)FindResource("TextBrush") : (Brush)FindResource("MutedBrush") };
-            var select = new Button { Content = title, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 3, 6, 3), ToolTip = tab.SavedPath ?? tab.Title };
+            var select = new Button { Content = title, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 1, 6, 1), ToolTip = tab.SavedPath ?? tab.Title };
             select.Click += (_, _) => ActivateTab(tab.Id); row.Children.Add(select);
+            TrackTabDrag(select, tab.Id);
+            chip.Tag = tab.Id;
             var close = new Button { Content = "×", Style = (Style)FindResource("PopupCloseButton"), Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center, ToolTip = L.T("Закрыть вкладку · Ctrl+W") };
             close.Click += (_, _) => CloseTab(tab.Id); row.Children.Add(close); TabsPanel.Children.Add(chip);
             if (active) chip.Loaded += (_, _) => chip.BringIntoView();
@@ -199,6 +213,13 @@ public partial class MainWindow
         CanvasFrame.Visibility = loaded ? Visibility.Visible : Visibility.Collapsed;
         DimensionsStatus.Text = loaded ? $"{Surface.Image!.PixelWidth} × {Surface.Image.PixelHeight} px · {_zoom:P0}" : L.T("PNG · локально");
         UndoButton.IsEnabled = Surface.CanUndo; RedoButton.IsEnabled = Surface.CanRedo;
+        CopyActionButton.IsEnabled = SaveActionButton.IsEnabled = ZoomCombo.IsEnabled = loaded;
+        MoreToolsButton.IsEnabled = loaded;
+        foreach (var button in _toolButtons.Values) button.IsEnabled = loaded;
+        ResizeImageMenuItem.IsEnabled = RotateImageMenuItem.IsEnabled = RecognizeImageMenuItem.IsEnabled
+            = EraseImageMenuItem.IsEnabled = ReplaceImageTextMenuItem.IsEnabled = SaveImageAsMenuItem.IsEnabled
+            = CanvasSizeMenuItem.IsEnabled = CanvasBoundsMenuItem.IsEnabled = loaded;
+        ScreenshotTransformMenuItem.IsEnabled = loaded && (Surface.CanvasColor == null || Surface.Objects.Any(a => a.Tool == EditorTool.Image));
     }
     private void MarkActiveSaved(string path)
     {

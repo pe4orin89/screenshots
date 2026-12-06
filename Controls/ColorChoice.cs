@@ -20,6 +20,7 @@ public sealed class ColorChoice : StackPanel
     public string ColorHex { get => (string)GetValue(ColorHexProperty); set => SetValue(ColorHexProperty, value); }
     public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }
     public Window? PickerOwner { get; set; }
+    internal bool IsPickingColor { get; private set; }
     public event RoutedEventHandler ColorSelected { add => AddHandler(ColorSelectedEvent, value); remove => RemoveHandler(ColorSelectedEvent, value); }
     internal WrapPanel Swatches => _swatches;
     internal int SelectedSwatchCount => _swatches.Children.OfType<Button>().Count(b => b.BorderThickness.Left == 2);
@@ -42,7 +43,9 @@ public sealed class ColorChoice : StackPanel
         {
             if (!ColorPickerDialog.TryParseHex(ColorHex, out var color)) return;
             var dialog = new ColorPickerDialog(color) { Owner = PickerOwner ?? Window.GetWindow(this) };
-            if (dialog.ShowDialog() == true) Choose(dialog.SelectedColor.ToString());
+            IsPickingColor = true;
+            try { if (dialog.ShowDialog() == true) Choose(dialog.SelectedColor.ToString()); }
+            finally { IsPickingColor = false; }
         };
         Children.Add(PaletteButton); ReloadPalette();
     }

@@ -44,7 +44,7 @@ public static class RevisionNineChecks
                 s.BeginPropertyEdit(); slider.Value = Math.Log(48.0 / 6) / Math.Log(100); slider.Value = Math.Log(72.0 / 6) / Math.Log(100); s.EndPropertyEdit();
                 Require(s.Selected!.FontSize == 72 && ((TextBox)window.FindName("FontSizeInput")).Text == "72" && s.ExportSession().Undo.Count == history + 1, "Slider did not synchronise font size or added an undo for every tick");
                 s.Undo(); Require(s.Selected!.FontSize == 28, "Font slider undo lost the original size"); s.Redo(); Require(s.Selected!.FontSize == 72, "Font slider redo failed");
-                s.Add(new Annotation { Tool = EditorTool.Rectangle, X = 150, Y = 170, EndX = 250, EndY = 240 }); Require(!((Button)window.FindName("FontSizeMenuButton")).IsEnabled && ((TextBox)window.FindName("FontSizeInput")).Text == "", "Font slider stayed enabled for a shape");
+                s.Add(new Annotation { Tool = EditorTool.Rectangle, X = 150, Y = 170, EndX = 250, EndY = 240 }); Require(!((ComboBox)window.FindName("FontInput")).IsEnabled && ((TextBox)window.FindName("FontSizeInput")).Text == "", "Font slider stayed enabled for a shape");
             }
             finally { window.DisposeRenderPreview(); }
         });
@@ -57,7 +57,7 @@ public static class RevisionNineChecks
                     ThemeService.Apply(theme); var window = new MainWindow(true, true);
                     try
                     {
-                        foreach (string name in new[] { "ColorPopup", "ShapePopup", "StylesPopup", "TransformPopup", "LayersPopup", "CanvasPopup", "FontSizePopup" })
+                        foreach (string name in new[] { "ColorPopup", "ShapePopup", "StylesPopup", "TransformPopup", "LayersPopup", "CanvasPopup", "TextOptionsPopup" })
                         {
                             var popup = (Popup)window.FindName(name); var child = (FrameworkElement)popup.Child; Layout(child, new Size(310, 540));
                             var button = Descendants(child).OfType<Button>().First(b => Equals(b.Content, "×")); var chrome = (Border)button.Template.FindName("CloseChrome", button); var glyph = (System.Windows.Shapes.Path)button.Template.FindName("CloseGlyph", button);

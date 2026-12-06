@@ -595,5 +595,15 @@
   "Цвет номера": "Zahlenfarbe",
   "Цвет круга": "Kreisfarbe",
   "Нумерация": "Nummerierung",
-  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "Im Farbfenster gibt es getrennte Einstellungen für Zahlenfarbe und Kreisfarbe. Beide werden in den Werkzeugeinstellungen und Stilen gespeichert. Bei ausgewählter Nummer ändern Sie nur dieses Objekt; Für dieses Werkzeug merken übernimmt sein Aussehen in die Vorgaben der Nummerierung."
+  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "Im Farbfenster gibt es getrennte Einstellungen für Zahlenfarbe und Kreisfarbe. Beide werden in den Werkzeugeinstellungen und Stilen gespeichert. Bei ausgewählter Nummer ändern Sie nur dieses Objekt; Für dieses Werkzeug merken übernimmt sein Aussehen in die Vorgaben der Nummerierung.",
+  "Изменить границы холста": "Leinwandgröße ändern",
+  "Трансформировать снимок": "Screenshot transformieren",
+  "Тема": "Design",
+  "Другие инструменты": "Weitere Werkzeuge",
+  "Параметры инструмента": "Werkzeugoptionen",
+  "Параметры текста": "Textoptionen",
+  "Подогнать текст под блок": "Text an den Block anpassen",
+  "Потяните маркеры снимка. Shift сохраняет пропорции.": "Ziehen Sie an den Griffen des Screenshots. Umschalt behält die Proportionen bei.",
+  "Очистить историю": "Verlauf leeren",
+  "Удалить все снимки из истории?": "Alle Screenshots aus dem Verlauf löschen?"
 }

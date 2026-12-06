@@ -11,7 +11,11 @@ public partial class MainWindow
     private bool _syncRedaction, _redactionDragging;
     private void InitializeRedactionControls()
     {
-        RedactionStrengthSlider.PreviewMouseLeftButtonDown += (_, _) => { Surface.BeginPropertyEdit(); _redactionDragging = true; };
+        RedactionStrengthSlider.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (_optionPreviewActive) return;
+            Surface.BeginPropertyEdit(); _redactionDragging = true;
+        };
         RedactionStrengthSlider.PreviewMouseLeftButtonUp += (_, _) => EndRedactionDrag();
         RedactionStrengthSlider.LostMouseCapture += (_, _) => EndRedactionDrag();
     }
@@ -23,7 +27,6 @@ public partial class MainWindow
     {
         bool enabled = Surface.Image != null && Surface.SelectionCount <= 1 && context is EditorTool.Pixelate or EditorTool.Blur;
         RedactionOptions.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        ShapeButton.Content = L.T(enabled ? "Сила" : "Форма");
         ShapePopupTitle.Text = enabled ? L.T(context == EditorTool.Blur ? "Размытие" : "Пикселизация") : L.Key("N112");
         if (!enabled) return;
         bool blur = context == EditorTool.Blur; var a = Surface.Selected ?? Surface.CurrentStyle;

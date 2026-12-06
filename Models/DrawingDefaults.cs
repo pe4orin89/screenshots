@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Screenshots.Services;
 
 namespace Screenshots.Models;
@@ -16,12 +17,18 @@ public sealed class ToolAppearance
     public bool Bold { get; set; }
     public bool Italic { get; set; }
     public bool Outline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? StepOutlineEnabled { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoFitText { get; set; }
     public string OutlineColor { get; set; } = "#FF000000";
     public double OutlineWidth { get; set; } = 1;
     public double TextBlurRadius { get; set; }
     public double PixelSize { get; set; } = 14;
     public double BlurRadius { get; set; } = 16;
     public double Magnification { get; set; } = 2;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ArrowCurve { get; set; }
     public double ArrowRoundness { get; set; } = 1;
     public ToolAppearance Clone() => (ToolAppearance)MemberwiseClone();
     public static ToolAppearance From(Annotation a, bool displaySize = false) => new()
@@ -31,7 +38,9 @@ public sealed class ToolAppearance
         ConnectorColor = a.ConnectorColor, Thickness = a.Thickness * (displaySize ? AnnotationTransforms.Scale(a) : 1),
         FontFamily = a.FontFamily, FontSize = a.FontSize * (displaySize ? AnnotationTransforms.FontScale(a) : 1), Bold = a.Bold, Italic = a.Italic,
         Outline = a.TextOutline, OutlineColor = a.TextOutlineColor, OutlineWidth = a.TextOutlineWidth, TextBlurRadius = a.TextBlurRadius,
-        PixelSize = a.PixelSize, BlurRadius = a.BlurRadius, Magnification = a.Magnification, ArrowRoundness = a.ArrowRoundness
+        StepOutlineEnabled = a.StepOutlineEnabled, AutoFitText = a.AutoFitText,
+        PixelSize = a.PixelSize, BlurRadius = a.BlurRadius, Magnification = a.Magnification,
+        ArrowCurve = a.Tool == EditorTool.Arrow ? a.ArrowCurve : null, ArrowRoundness = a.ArrowRoundness
     };
     public void Apply(Annotation a, bool displaySize = false)
     {
@@ -40,7 +49,10 @@ public sealed class ToolAppearance
         a.Thickness = Thickness / (displaySize ? AnnotationTransforms.Scale(a) : 1);
         a.FontFamily = FontFamily; a.FontSize = FontSize / (displaySize ? AnnotationTransforms.FontScale(a) : 1);
         a.Bold = Bold; a.Italic = Italic; a.TextOutline = Outline; a.TextOutlineColor = OutlineColor; a.TextOutlineWidth = OutlineWidth; a.TextBlurRadius = TextBlurRadius;
+        a.StepOutlineEnabled = a.Tool == EditorTool.Step ? StepOutlineEnabled : null;
+        a.AutoFitText = a.Tool == EditorTool.ProcessBlock && AutoFitText;
         a.PixelSize = PixelSize; a.BlurRadius = BlurRadius; a.Magnification = Magnification; a.ArrowRoundness = ArrowRoundness;
+        if (a.Tool == EditorTool.Arrow && ArrowCurve is double bend && double.IsFinite(bend)) a.ArrowCurve = Math.Clamp(bend, -1, 1);
     }
 }
 

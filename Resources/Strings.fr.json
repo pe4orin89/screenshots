@@ -595,5 +595,15 @@
   "Цвет номера": "Couleur du numéro",
   "Цвет круга": "Couleur du cercle",
   "Нумерация": "Numérotation",
-  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "La fenêtre Couleur propose deux réglages indépendants : Couleur du numéro et Couleur du cercle. Tous deux sont enregistrés dans les paramètres et les styles. Si un numéro est sélectionné, seul cet objet change ; Mémoriser pour cet outil copie son apparence dans les paramètres de numérotation."
+  "В окне «Цвет» отдельно задаются «Цвет номера» и «Цвет круга». Оба сохраняются в настройках инструмента и в стиле. Если выбран номер, изменения относятся только к нему; «Запомнить для инструмента» переносит их в настройки нумерации.": "La fenêtre Couleur propose deux réglages indépendants : Couleur du numéro et Couleur du cercle. Tous deux sont enregistrés dans les paramètres et les styles. Si un numéro est sélectionné, seul cet objet change ; Mémoriser pour cet outil copie son apparence dans les paramètres de numérotation.",
+  "Изменить границы холста": "Redimensionner la toile",
+  "Трансформировать снимок": "Transformer la capture",
+  "Тема": "Thème",
+  "Другие инструменты": "Autres outils",
+  "Параметры инструмента": "Options de l’outil",
+  "Параметры текста": "Options du texte",
+  "Подогнать текст под блок": "Ajuster le texte au bloc",
+  "Потяните маркеры снимка. Shift сохраняет пропорции.": "Faites glisser les poignées de la capture. Maj conserve les proportions.",
+  "Очистить историю": "Effacer l’historique",
+  "Удалить все снимки из истории?": "Supprimer toutes les captures de l’historique ?"
 }

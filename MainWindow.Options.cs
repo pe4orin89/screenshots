@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -6,6 +7,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
+using Screenshots.Controls;
 using Screenshots.Models;
 using Screenshots.Services;
 using Screenshots.Views;
@@ -14,23 +17,23 @@ namespace Screenshots;
 
 public partial class MainWindow
 {
-    private Popup[] OptionPopups => new[] { ColorPopup, ShapePopup, StylesPopup, TransformPopup, LayersPopup, CanvasPopup, FontSizePopup };
+    private Popup[] OptionPopups => new[] { ColorPopup, ShapePopup, StylesPopup, TransformPopup, LayersPopup, CanvasPopup, TextOptionsPopup };
+    private readonly List<(string Label, Popup Popup)> _toolOptions = new();
     private Point? _canvasViewAnchor;
-    private bool _fontSizeDragging;
+    private bool _optionPreviewActive;
     private void InitializeOptions()
     {
         InitializeRedactionControls();
         RefreshCanvasPalette(); ColorPalette.Changed += RefreshCanvasPalette;
-        FontSizeSlider.PreviewMouseLeftButtonDown += (_, _) => { Surface.BeginPropertyEdit(); _fontSizeDragging = true; };
-        FontSizeSlider.PreviewMouseLeftButtonUp += (_, _) => EndFontSizeDrag();
-        FontSizeSlider.LostMouseCapture += (_, _) => { if (!FontSizeSlider.IsMouseCaptureWithin) EndFontSizeDrag(); };
         foreach (var popup in OptionPopups)
         {
             popup.Closed += (_, _) => PropertiesButton.IsChecked = LayersPopup.IsOpen;
             if (popup.Child is FrameworkElement child) child.PreviewKeyDown += (_, args) =>
             {
-                if (args.Key == Key.Escape) { CloseOptions(); Surface.Focus(); args.Handled = true; }
+                if (args.Key == Key.Escape) { CloseOptions(commit: false); Surface.Focus(); args.Handled = true; }
             };
+            if (popup.Child is Border { Child: ScrollViewer scroll })
+                popup.Opened += (_, _) => scroll.MaxHeight = Math.Max(100, Math.Min(540, SystemParameters.WorkArea.Height - 112));
         }
         PreviewMouseDown += (_, args) =>
         {
@@ -38,7 +41,11 @@ public partial class MainWindow
             if (OptionPopups.Any(p => p.IsOpen && (p.Child.IsMouseOver || p.PlacementTarget.IsMouseOver))) return;
             CloseOptions();
         };
-        Deactivated += (_, _) => CloseOptions();
+        Deactivated += (_, _) =>
+        {
+            if (!new[] { ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput }.Any(choice => choice.IsPickingColor))
+                CloseOptions();
+        };
         Surface.CanvasResizeStarting += () => { _canvasViewAnchor = ImageViewport.Center; _fit = false; };
         Surface.CanvasResized += offset =>
         {
@@ -48,7 +55,7 @@ public partial class MainWindow
     }
     private void RefreshCanvasPalette()
     {
-        foreach (var picker in new[] { ColorInput, FillInput, CanvasColourInput, ConnectorColorInput })
+        foreach (var picker in new[] { ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput })
         { picker.PickerOwner = this; picker.ReloadPalette(); }
         ConnectorColorInput.Caption = L.T("Цвет стрелок");
     }
@@ -58,10 +65,15 @@ public partial class MainWindow
     {
         if (_sync) return; Surface.SetConnectorColor(ConnectorColorInput.ColorHex); SyncProperties(); QueueWorkspaceSave();
     }
-    private void CloseOptions()
+    private void CloseOptions(bool commit = true)
     {
         EndRedactionDrag();
-        EndFontSizeDrag();
+        if (_optionPreviewActive)
+        {
+            _optionPreviewActive = false;
+            Surface.EndPropertyEdit(commit);
+        }
+        if (CanvasPopup?.IsOpen == true) Surface.PreviewCanvasBackground(null);
         foreach (var popup in OptionPopups) if (popup != null) popup.IsOpen = false;
         if (PropertiesButton != null) PropertiesButton.IsChecked = false;
     }
@@ -77,37 +89,90 @@ public partial class MainWindow
                 CanvasHeightInput.Text = Surface.Image.PixelHeight.ToString(CultureInfo.InvariantCulture);
                 CanvasColourInput.ColorHex = Surface.CanvasColor ?? "#00000000";
             }
+            if (popup == ShapePopup || popup == TextOptionsPopup)
+            {
+                Surface.BeginPropertyEdit(previewDefaults: true);
+                _optionPreviewActive = true;
+            }
             popup.IsOpen = true;
         }
         PropertiesButton.IsChecked = LayersPopup.IsOpen;
     }
-    private void OptionPopupClick(object sender, RoutedEventArgs e)
+    private void ToolOptionsClick(object sender, RoutedEventArgs e)
     {
-        var popup = ((FrameworkElement)sender).Tag?.ToString() switch
-        { "Color" => ColorPopup, "Shape" => ShapePopup, "Styles" => StylesPopup, "Transform" => TransformPopup, "FontSize" => FontSizePopup, _ => CanvasPopup };
-        ToggleOptions(popup);
+        if (_toolOptions.Count == 1) { ToggleOptions(_toolOptions[0].Popup); return; }
+        if (_toolOptions.Count == 0) return;
+        if (_toolOptions.Exists(option => option.Popup.IsOpen)) { CloseOptions(); return; }
+        var menu = ToolOptionsButton.ContextMenu;
+        menu.Items.Clear();
+        foreach (var (label, popup) in _toolOptions)
+        {
+            var item = new MenuItem
+            {
+                Header = label,
+                Icon = new ActionIcon
+                {
+                    Kind = popup == ColorPopup ? "theme" : popup == TextOptionsPopup ? "ocr" : popup == TransformPopup ? "fit" : "styles",
+                    Width = 16, Height = 16
+                }
+            };
+            item.Click += (_, _) => Dispatcher.InvokeAsync(() => ToggleOptions(popup), DispatcherPriority.Loaded);
+            menu.Items.Add(item);
+        }
+        OpenMenu(ToolOptionsButton);
     }
+    private void StylesClick(object sender, RoutedEventArgs e) => ToggleOptions(StylesPopup);
+    private void CanvasSettingsClick(object sender, RoutedEventArgs e) => Dispatcher.InvokeAsync(() => ToggleOptions(CanvasPopup), DispatcherPriority.Loaded);
     private void CloseOptionsClick(object sender, RoutedEventArgs e) => CloseOptions();
+    private void CancelOptionsClick(object sender, RoutedEventArgs e) { CloseOptions(commit: false); Surface.Focus(); }
     private void UpdateTopOptions(EditorTool context)
     {
         RefreshRedactionControls(context); RefreshEditingScope();
         bool loaded = Surface.Image != null, single = Surface.SelectionCount <= 1;
         bool text = loaded && single && context is EditorTool.Text or EditorTool.ProcessBlock or EditorTool.Step;
         FontInput.IsEnabled = FontSizeInput.IsEnabled = BoldInput.IsEnabled = ItalicInput.IsEnabled = OutlineInput.IsEnabled = text;
-        FontSizeMenuButton.IsEnabled = text;
-        double fontSize = Math.Clamp((Surface.Selected ?? Surface.CurrentStyle).FontSize * Services.AnnotationTransforms.FontScale(Surface.Selected ?? Surface.CurrentStyle), 6, 600);
-        FontSizeSlider.Value = Math.Log(fontSize / 6) / Math.Log(100); FontSizeValue.Text = fontSize.ToString("0.#", CultureInfo.InvariantCulture) + " px";
+        var annotation = Surface.Selected ?? Surface.CurrentStyle;
+        double fontSize = Math.Clamp(annotation.FontSize * AnnotationTransforms.FontScale(annotation), 6, 600);
+        FontSizeSlider.Value = Math.Log(fontSize / 6) / Math.Log(100);
         if (!text) { FontInput.SelectedItem = null; FontInput.Text = ""; FontSizeInput.Text = ""; }
-        PaletteButton.IsEnabled = loaded && single && ColorCard.Visibility == Visibility.Visible;
-        ShapeButton.IsEnabled = loaded && single && (ThicknessOptions.Visibility == Visibility.Visible || MagnificationOptions.Visibility == Visibility.Visible || RedactionOptions.Visibility == Visibility.Visible);
-        SelectionSizeButton.IsEnabled = loaded && Surface.SelectionCount > 0 && Surface.Selected?.Tool != EditorTool.ProcessConnector;
+        AutoFitTextInput.Visibility = text && context == EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
+        FontSizeControls.Visibility = context == EditorTool.ProcessBlock && annotation.AutoFitText ? Visibility.Collapsed : Visibility.Visible;
+        OutlineControls.Visibility = OutlineInput.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        OutlineColorInput.ColorHex = annotation.TextOutlineColor;
+        OutlineWidthSlider.Value = Math.Clamp(annotation.TextOutlineWidth <= 0 ? 1 : annotation.TextOutlineWidth, .25, 12);
+        OutlineWidthValue.Text = OutlineWidthSlider.Value.ToString("0.##", CultureInfo.CurrentCulture) + " px";
+        TransparentTextButton.Visibility = context == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
+
+        _toolOptions.Clear();
+        bool colour = loaded && single && ColorCard.Visibility == Visibility.Visible;
+        if (colour) _toolOptions.Add((L.Key("X072"), ColorPopup));
+        if (loaded && single && (ThicknessOptions.Visibility == Visibility.Visible || MagnificationOptions.Visibility == Visibility.Visible || RedactionOptions.Visibility == Visibility.Visible))
+            _toolOptions.Add((L.T(context is EditorTool.Blur or EditorTool.Pixelate or EditorTool.Magnify ? "Сила" : "Форма"), ShapePopup));
+        if (text) _toolOptions.Add((L.Key("N147"), TextOptionsPopup));
+        bool drawingHighlight = context == EditorTool.Highlight && Surface.Tool == EditorTool.Highlight && single;
+        if (loaded && Surface.SelectionCount > 0 && Surface.Selected?.Tool != EditorTool.ProcessConnector && !drawingHighlight)
+            _toolOptions.Add((L.Key("N109"), TransformPopup));
+        OptionsBar.Visibility = _toolOptions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ActiveColour.Visibility = colour ? Visibility.Visible : Visibility.Collapsed;
         PropertiesButton.IsEnabled = loaded && Surface.Objects.Count > 0;
-        CanvasSizeButton.IsEnabled = loaded;
-        try { ActiveColour.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(ToolAppearance.From(Surface.Selected ?? Surface.CurrentStyle).Color)); } catch { }
-        foreach (var popup in OptionPopups)
-            if (popup.PlacementTarget is UIElement target && !target.IsEnabled) popup.IsOpen = false;
+        if (colour && ColorPickerDialog.TryParseHex(ToolAppearance.From(annotation).Color, out var ink))
+            ActiveColour.Background = new SolidColorBrush(ink);
     }
-    private void CanvasBackgroundClick(object sender, RoutedEventArgs e) => CanvasColourInput.ColorHex = ((FrameworkElement)sender).Tag?.ToString() ?? "#FFFFFFFF";
+    private void TransparentTextClick(object sender, RoutedEventArgs e) => FillInput.Choose("#00000000");
+    private void AutoFitTextChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_sync && IsInitialized) Surface.UpdateSelected(a => a.AutoFitText = AutoFitTextInput.IsChecked == true);
+    }
+    private void OutlineColorSelected(object sender, RoutedEventArgs e)
+    {
+        if (!_sync) Surface.UpdateSelected(a => a.TextOutlineColor = OutlineColorInput.ColorHex);
+    }
+    private void OutlineWidthChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_sync && IsInitialized) Surface.UpdateSelected(a => a.TextOutlineWidth = e.NewValue);
+    }
+    private void CanvasColourSelected(object sender, RoutedEventArgs e) => Surface.PreviewCanvasBackground(CanvasColourInput.ColorHex);
+    private void CanvasBackgroundClick(object sender, RoutedEventArgs e) => CanvasColourInput.Choose(((FrameworkElement)sender).Tag?.ToString() ?? "#FFFFFFFF");
     private void CanvasApplyClick(object sender, RoutedEventArgs e)
     {
         if (Surface.Image == null) return;
@@ -126,11 +191,6 @@ public partial class MainWindow
     {
         CloseOptions(); SetTool(EditorTool.CanvasResize); Surface.Select(null); _fit = false; Surface.Focus();
         SetStatus(L.T("Тяните маркеры на границах холста · Esc — выйти · содержимое сохраняет размер"));
-    }
-    private void EndFontSizeDrag()
-    {
-        if (!_fontSizeDragging) return;
-        _fontSizeDragging = false; Surface.EndPropertyEdit();
     }
     private void FontSizeSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
