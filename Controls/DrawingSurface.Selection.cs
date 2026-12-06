@@ -11,7 +11,23 @@ namespace Screenshots.Controls;
 
 public sealed partial class DrawingSurface
 {
-    private readonly Dictionary<byte[], BitmapSource> _imageObjects = new();
+    private sealed class LayerBitmap(BitmapSource source)
+    {
+        private Int32Rect? _visiblePixels;
+        public BitmapSource Source { get; } = source;
+        public Int32Rect VisiblePixels => _visiblePixels ??= ImageOperations.VisiblePixelBounds(Source);
+    }
+
+    private readonly Dictionary<byte[], LayerBitmap> _imageObjects = new();
+    private LayerBitmap GetLayerBitmap(byte[] bytes)
+    {
+        if (!_imageObjects.TryGetValue(bytes, out var layer))
+        {
+            layer = new LayerBitmap(AnnotationAssets.Decode(bytes));
+            _imageObjects.Add(bytes, layer);
+        }
+        return layer;
+    }
     public Rect RegionSelection { get; private set; } = Rect.Empty;
     internal Annotation NewObject(EditorTool tool, Point point)
     {

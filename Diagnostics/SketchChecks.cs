@@ -30,10 +30,23 @@ public static class SketchChecks
             var s = new DrawingSurface(); var image = SelfTest.MakeSample(320, 200); s.SetDocument(image); s.Add(new Annotation { Tool = EditorTool.Text, X = 40, Y = 30, Text = "Test", FontSize = 24 });
             var original = s.Snapshot(); int undo = s.ExportSession().Undo.Count;
             s.ResizeCanvas(440, 280, 40, 30, "#FFFFFFFF");
-            Require(s.Image!.PixelWidth == 440 && s.Objects[0].X == 80 && s.Objects[0].Y == 60 && s.Objects[0].FontSize == 24, "Expansion resampled an object");
-            Require(Pixels(image).SequenceEqual(Pixels(new CroppedBitmap(s.Image, new Int32Rect(40, 30, 320, 200)))), "Screenshot pixels were resampled");
+            var text = s.Objects.Single(a => a.Tool == EditorTool.Text);
+            var layer = s.Objects.Single(a => a.IsScreenshotLayer);
+            Require(s.Image!.PixelWidth == 440 && text.X == 80 && text.Y == 60 && text.FontSize == 24, "Expansion resampled an object");
+            Require(layer.X == 40 && layer.Y == 30 && Pixels(image).SequenceEqual(Pixels(AnnotationAssets.Decode(layer.ImagePng!))),
+                "The screenshot absorbed the canvas colour or its pixels were resampled");
             Require(s.ExportSession().Undo.Count == undo + 1, "Canvas expansion is not one undo");
-            s.Undo(); Require(ReferenceEquals(s.Image, original.Image) && s.Objects[0].X == 40, "Canvas undo lost the original image"); s.Redo(); Require(s.Image!.PixelWidth == 440 && s.Objects[0].X == 80, "Canvas redo lost the offset");
+            s.Undo();
+            Require(ReferenceEquals(s.Image, original.Image) && s.Objects.Single().X == 40, "Canvas undo lost the original image");
+            s.Redo();
+            Require(s.Image!.PixelWidth == 440 && s.Objects.Single(a => a.Tool == EditorTool.Text).X == 80, "Canvas redo lost the offset");
+            Require(s.SelectScreenshotLayer() && s.Selected?.Id == layer.Id &&
+                Near(s.SelectionHandle(0), new Point(40, 30)) && Near(s.SelectionHandle(4), new Point(360, 230)),
+                "Screenshot resize grips included the coloured canvas");
+            s.MoveSelected(40, 25);
+            var exposed = new CroppedBitmap(s.RenderBitmap(), new Int32Rect(45, 35, 1, 1));
+            Require(s.CanvasColor == "#FFFFFFFF" && Pixels(exposed).SequenceEqual(new byte[] { 255, 255, 255, 255 }),
+                "Moving the screenshot did not reveal the separate canvas colour");
         });
         check("Canvas boundary gestures add margins without trapping input; cancel and size limits leave the document intact", () =>
         {

@@ -274,7 +274,7 @@ public sealed partial class DrawingSurface : FrameworkElement
     public Rect Bounds(Annotation a) => a.Tool == EditorTool.ProcessConnector ? ConnectorGeometry(a).GetRenderBounds(new Pen(Brush(a.Color), Math.Clamp(a.Thickness, 1, 80) + 8)) : new MatrixTransform(AnnotationTransforms.Full(a)).TransformBounds(LocalBounds(a));
     private Rect LocalBounds(Annotation a)
     {
-        Rect bounds = PrimitiveBounds(a);
+        Rect bounds = a is { Tool: EditorTool.Image, IsScreenshotLayer: true } ? ScreenshotContentBounds(a) : PrimitiveBounds(a);
         if (!bounds.IsEmpty && a.Tool is EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.Line or EditorTool.Pen or EditorTool.Magnify) bounds.Inflate(Math.Clamp(a.Thickness, 1, 80) / 2, Math.Clamp(a.Thickness, 1, 80) / 2);
         if (!bounds.IsEmpty && a.Tool == EditorTool.Highlight && a.HighlightOutline)
         {
@@ -330,7 +330,7 @@ public sealed partial class DrawingSurface : FrameworkElement
         {
             case EditorTool.Image:
                 if (a.ImagePng == null) break;
-                if (!_imageObjects.TryGetValue(a.ImagePng, out var fragment)) { fragment = AnnotationAssets.Decode(a.ImagePng); _imageObjects[a.ImagePng] = fragment; }
+                var fragment = GetLayerBitmap(a.ImagePng).Source;
                 var target = new Rect(start, end);
                 dc.PushTransform(new RotateTransform(a.Angle, target.X + target.Width / 2, target.Y + target.Height / 2));
                 dc.DrawImage(fragment, target); dc.Pop(); break;

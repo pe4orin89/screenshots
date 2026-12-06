@@ -34,6 +34,32 @@ public static class ImageOperations
         dc.DrawImage(image, new Rect(0, 0, image.PixelWidth, image.PixelHeight));
         dc.Pop(); dc.Pop();
     });
+    internal static Int32Rect VisiblePixelBounds(BitmapSource image)
+    {
+        int width = image.PixelWidth, height = image.PixelHeight;
+        if (image.Format == PixelFormats.Bgr24 || image.Format == PixelFormats.Bgr32 || image.Format == PixelFormats.Rgb24)
+            return new Int32Rect(0, 0, width, height);
+
+        var pixels = image.Format == PixelFormats.Bgra32 || image.Format == PixelFormats.Pbgra32
+            ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        int stride = width * 4;
+        var row = new byte[stride];
+        int left = width, top = -1, right = -1, bottom = -1;
+        for (int y = 0; y < height; y++)
+        {
+            pixels.CopyPixels(new Int32Rect(0, y, width, 1), row, stride, 0);
+            int first = 0;
+            while (first < width && row[first * 4 + 3] == 0) first++;
+            if (first == width) continue;
+            int last = width - 1;
+            while (last > first && row[last * 4 + 3] == 0) last--;
+            left = Math.Min(left, first);
+            right = Math.Max(right, last);
+            if (top < 0) top = y;
+            bottom = y;
+        }
+        return top < 0 ? Int32Rect.Empty : new Int32Rect(left, top, right - left + 1, bottom - top + 1);
+    }
     public static Int32Rect PixelRect(Rect rectangle, BitmapSource image)
     {
         rectangle.Intersect(new Rect(0, 0, image.PixelWidth, image.PixelHeight));

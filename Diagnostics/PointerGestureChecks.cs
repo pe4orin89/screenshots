@@ -159,5 +159,77 @@ public static class PointerGestureChecks
             surface.Undo();
             Require(Near(surface.SelectionHandle(4), grip), "Undo did not restore the image grips");
         });
+        check("The screenshot command selects the visible raster inside a larger transparent canvas", () =>
+        {
+            var editor = new MainWindow(true, true);
+            try
+            {
+                editor.PrepareRenderPreview(SelfTest.MakeSample(200, 120), EditorTool.Select);
+                var surface = (DrawingSurface)editor.FindName("Surface");
+                surface.ResizeCanvas(461, 321, 66, 50);
+                surface.Add(new Annotation { Tool = EditorTool.Rectangle, X = 330, Y = 210, EndX = 420, EndY = 270 });
+                var markup = surface.Objects.Single();
+                var before = PrototypeService.Pixels(surface.RenderBitmap());
+                ((MenuItem)editor.FindName("ScreenshotTransformMenuItem")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Require(surface.Selected is { IsScreenshotLayer: true, ImagePng: byte[] png } &&
+                    AnnotationAssets.Decode(png).PixelWidth == 200 && AnnotationAssets.Decode(png).PixelHeight == 120,
+                    "The screenshot layer included the transparent canvas padding");
+                var start = new Point(66, 50);
+                var bottomRight = new Point(266, 170);
+                Require(Near(surface.SelectionHandle(0), start) && Near(surface.SelectionHandle(4), bottomRight) &&
+                    PrototypeService.Pixels(surface.RenderBitmap()).SequenceEqual(before), "Selection moved or clipped the screenshot");
+
+                Drag(surface, bottomRight, new Point(316, 200), ModifierKeys.Shift);
+                Require(Near(surface.SelectionHandle(0), start) && Near(surface.SelectionHandle(4), new Point(316, 200)) &&
+                    surface.Image!.PixelWidth == 461 && surface.Image.PixelHeight == 321 &&
+                    markup.X == 330 && markup.Y == 210 && markup.Transform == null,
+                    "Resizing the screenshot changed the canvas, moved the markup, or lost the anchor");
+                surface.Undo();
+                Require(Near(surface.SelectionHandle(4), bottomRight) &&
+                    PrototypeService.Pixels(surface.RenderBitmap()).SequenceEqual(before), "Undo did not restore the screenshot and canvas");
+            }
+            finally { editor.DisposeRenderPreview(); }
+        });
+        check("Saved padded screenshot layers use their visible edges through existing scale, rotation and undo", () =>
+        {
+            var surface = Scene();
+            var sample = SelfTest.MakeSample(200, 120);
+            var padded = ImageOperations.Render(400, 280, dc => dc.DrawImage(sample, new Rect(37, 29, 200, 120)));
+            var canvas = ImageOperations.Render(640, 400, _ => { });
+            var screenshot = new Annotation
+            {
+                Tool = EditorTool.Image, IsScreenshotLayer = true, Angle = 16,
+                X = 24, Y = 20, EndX = 424, EndY = 300,
+                Transform = AffineTransform.From(new Matrix(.72, 0, 0, .60, 70, 38)),
+                ImagePng = AnnotationAssets.Encode(padded)
+            };
+            surface.SetDocument(canvas, new[] { screenshot });
+            var before = PrototypeService.Pixels(surface.RenderBitmap());
+            string path = Path.Combine(root, "padded-screenshot-layer.shot");
+            ProjectFile.Save(path, surface.Snapshot());
+            var saved = ProjectFile.Load(path);
+            var full = AnnotationTransforms.Full(screenshot);
+            surface.RestoreSession(new EditorSessionState
+            {
+                Document = saved, SelectedId = screenshot.Id,
+                SelectionFrame = SelectionFrameState.From(new Rect(24, 20, 400, 280), full)
+            });
+            var anchor = full.Transform(new Point(61, 49));
+            var edge = full.Transform(new Point(261, 169));
+            Require(Near(surface.SelectionHandle(0), anchor) && Near(surface.SelectionHandle(4), edge),
+                "A saved selection frame restored the padded rectangle");
+            Require(surface.SelectScreenshotLayer() && surface.Selected?.Id == screenshot.Id && !surface.CanUndo &&
+                PrototypeService.Pixels(surface.RenderBitmap()).SequenceEqual(before), "Selecting the saved layer rewrote the document");
+
+            var initialSize = surface.SelectionSize;
+            var end = anchor + (edge - anchor) * 1.25;
+            Drag(surface, edge, end, ModifierKeys.Shift);
+            Require(Near(surface.SelectionHandle(0), anchor) && Near(surface.SelectionHandle(4), end) &&
+                Math.Abs(surface.SelectionSize.Width / surface.SelectionSize.Height - initialSize.Width / initialSize.Height) < .001 &&
+                surface.ExportSession().Undo.Count == 1, "Shift resize used the padded rectangle");
+            surface.Undo();
+            Require(Near(surface.SelectionHandle(4), edge) &&
+                PrototypeService.Pixels(surface.RenderBitmap()).SequenceEqual(before), "Undo lost the original padded asset or transform");
+        });
     }
 }

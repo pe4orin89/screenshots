@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Screenshots.Models;
 using Screenshots.Services;
 
@@ -64,10 +65,36 @@ public sealed partial class DrawingSurface
         InvalidateVisual();
     }
 
+    private Annotation? ScreenshotLayer => _objects.FirstOrDefault(a => a is { Tool: EditorTool.Image, IsScreenshotLayer: true });
+
+    private Rect ScreenshotContentBounds(Annotation layer)
+    {
+        Rect target = PrimitiveBounds(layer);
+        if (layer.ImagePng is not byte[] bytes) return target;
+        var bitmap = GetLayerBitmap(bytes);
+        var visible = bitmap.VisiblePixels;
+        if (visible.IsEmpty) return target;
+        double sx = target.Width / bitmap.Source.PixelWidth, sy = target.Height / bitmap.Source.PixelHeight;
+        return new Rect(target.X + visible.X * sx, target.Y + visible.Y * sy, visible.Width * sx, visible.Height * sy);
+    }
+
+    private static Annotation? CreateScreenshotLayer(BitmapSource image)
+    {
+        var bounds = ImageOperations.VisiblePixelBounds(image);
+        if (bounds.IsEmpty) return null;
+        var content = bounds.Width == image.PixelWidth && bounds.Height == image.PixelHeight ? image : new CroppedBitmap(image, bounds);
+        return new Annotation
+        {
+            Tool = EditorTool.Image, IsScreenshotLayer = true,
+            X = bounds.X, Y = bounds.Y, EndX = bounds.X + bounds.Width, EndY = bounds.Y + bounds.Height,
+            ImagePng = AnnotationAssets.Encode(content)
+        };
+    }
+
     internal bool SelectScreenshotLayer()
     {
         if (Image == null) return false;
-        if (_objects.FirstOrDefault(a => a.Tool == EditorTool.Image && a.IsScreenshotLayer) is { } screenshot)
+        if (ScreenshotLayer is { } screenshot)
         {
             Select(screenshot);
             return true;
@@ -80,11 +107,8 @@ public sealed partial class DrawingSurface
             return true;
         }
 
-        var layer = new Annotation
-        {
-            Tool = EditorTool.Image, IsScreenshotLayer = true,
-            EndX = Image.PixelWidth, EndY = Image.PixelHeight, ImagePng = AnnotationAssets.Encode(Image)
-        };
+        var layer = CreateScreenshotLayer(Image);
+        if (layer == null) return false;
         var background = ImageOperations.Render(Image.PixelWidth, Image.PixelHeight, _ => { });
         Remember();
         Image = background;
@@ -103,12 +127,17 @@ public sealed partial class DrawingSurface
         string background = colour ?? CanvasColor ?? "#00000000";
         if (width == Image.PixelWidth && height == Image.PixelHeight && offsetX == 0 && offsetY == 0 && (colour == null || background == (CanvasColor ?? "#00000000"))) return;
         var brush = Brush(background); var original = Image;
+        // Keep a coloured canvas behind the screenshot so it cannot become part of the image layer.
+        bool separateBackground = CanvasColor != null || brush.Color.A != 0;
+        var layer = separateBackground && CanvasColor == null && ScreenshotLayer == null ? CreateScreenshotLayer(original) : null;
         var canvas = ImageOperations.Render(width, height, dc =>
         {
             dc.DrawRectangle(brush, null, new Rect(0, 0, width, height));
-            if (CanvasColor == null) dc.DrawImage(original, new Rect(offsetX, offsetY, original.PixelWidth, original.PixelHeight));
+            if (!separateBackground) dc.DrawImage(original, new Rect(offsetX, offsetY, original.PixelWidth, original.PixelHeight));
         });
-        CanvasResizeStarting?.Invoke(); Remember(); Image = canvas; if (CanvasColor != null) CanvasColor = background;
+        CanvasResizeStarting?.Invoke(); Remember(); Image = canvas;
+        if (separateBackground) CanvasColor = background;
+        if (layer != null) _objects.Insert(0, layer);
         foreach (var annotation in _objects) annotation.Move(offsetX, offsetY);
         Width = width; Height = height; _obscured.Clear(); InvalidateSelectionFrame(); Changed(); SelectionChanged?.Invoke();
         CanvasResized?.Invoke(new Vector(offsetX, offsetY));

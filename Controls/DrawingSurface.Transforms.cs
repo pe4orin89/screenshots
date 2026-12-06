@@ -69,6 +69,8 @@ public sealed partial class DrawingSurface
     public SelectionFrameState? CaptureSelectionFrame() => EnsureSelectionFrame() ? SelectionFrameState.From(_frameRect, _frameMatrix) : null;
     private void RestoreSelectionFrame(SelectionFrameState? state)
     {
+        // A raster's frame comes from the layer. Older undo entries may contain the padded image rectangle.
+        if (SelectionCount == 1 && Selected?.Tool == EditorTool.Image) return;
         if (SelectionCount > 0 && state?.IsValid == true) { _frameRect = state.Bounds; _frameMatrix = state.Transform.ToMatrix(); _frameValid = true; }
     }
     private static Point Grip(Rect rect, int index) => index switch
@@ -107,7 +109,8 @@ public sealed partial class DrawingSurface
 
     private Point LocalResizeGrip(int index)
     {
-        if (SelectionCount != 1 || Selected is not { } selected) return Grip(_frameRect, index);
+        if (SelectionCount != 1 || Selected is not { } selected || selected is { Tool: EditorTool.Image, IsScreenshotLayer: true })
+            return Grip(_frameRect, index);
         if (selected.Tool == EditorTool.Pen && selected.Points.Count > 1 && index is 0 or 4)
         {
             var start = selected.Points[0];
