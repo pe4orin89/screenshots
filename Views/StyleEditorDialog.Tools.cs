@@ -15,8 +15,8 @@ public sealed partial class StyleEditorDialog
     private EditorTool _editingTool = EditorTool.Text;
     private readonly ComboBox _toolPicker = new() { Name = "StyleToolInput", SelectedValuePath = "Tool", DisplayMemberPath = "Name" };
     private readonly CheckBox _sharedColors = new() { Name = "StyleSharedColorsInput", Margin = new Thickness(0, 8, 0, 2) };
-    private readonly List<(Border Swatch, Func<string> Get)> _colorIndicators = new();
-    private readonly List<(Button Button, string Caption)> _colorButtons = new();
+    private enum StyleColor { Ink, Fill, Outline, Connector }
+    private readonly Dictionary<StyleColor, (Button Button, TextBlock Label, Border Swatch, Func<string> Get)> _colorButtons = new();
     private readonly List<FrameworkElement> _fontControls = new();
     private WrapPanel _colorsPanel = null!;
     private Grid _effectRow = null!;
@@ -24,11 +24,11 @@ public sealed partial class StyleEditorDialog
     private readonly Slider _effectSlider = MetricSlider(0, 200, 1);
     private readonly TextBox _effectValue = Number("StyleEffectInput");
     private sealed record ToolChoice(EditorTool Tool, string Name) { public override string ToString() => Name; }
-    private void InitializeToolEditor(Panel body)
+    private void InitializeToolEditor(Panel header, Panel body)
     {
         _sharedColors.Content = L.T("Общие цвета инструментов"); _sharedColors.ToolTip = L.T("Общие цвет и заливка для новых объектов. Индивидуальные цвета сохраняются отдельно."); _sharedColors.IsChecked = _toolSettings.SharedColors;
-        body.Children.Add(_sharedColors); body.Children.Add(DialogUi.Label(L.T("Инструмент")));
-        _toolPicker.ItemsSource = DrawingDefaults.EditableTools.Select(t => new ToolChoice(t, ToolName(t))).ToArray(); _toolPicker.SelectedValue = _editingTool; body.Children.Add(_toolPicker);
+        body.Children.Add(_sharedColors); header.Children.Add(DialogUi.Label(L.T("Инструмент")));
+        _toolPicker.ItemsSource = DrawingDefaults.EditableTools.Select(t => new ToolChoice(t, ToolName(t))).ToArray(); _toolPicker.SelectedValue = _editingTool; _toolPicker.Margin = new Thickness(0); header.Children.Add(_toolPicker);
         _toolPicker.ToolTip = L.T("Параметры каждого инструмента сохраняются отдельно. Общие цвета объединяют только цвет и заливку.");
         _toolPicker.SelectionChanged += (_, _) =>
         {
@@ -69,56 +69,79 @@ public sealed partial class StyleEditorDialog
             _outline.IsChecked = _editingTool == EditorTool.Step ? value.StepOutlineEnabled == true : value.Outline;
             _autoFit.IsChecked = value.AutoFitText;
             _outlineWidth.Text = Format(value.OutlineWidth > 0 ? value.OutlineWidth : 1); _softness.Text = Format(value.TextBlurRadius);
-            foreach (var item in _colorIndicators) item.Swatch.Background = ColorBrush(item.Get());
-            bool textTool = _editingTool is EditorTool.Text or EditorTool.ProcessBlock or EditorTool.Step;
+            bool textTool = UsesFont(_editingTool);
             foreach (var control in _fontControls) control.Visibility = textTool ? Visibility.Visible : Visibility.Collapsed;
-            _autoFit.Visibility = _editingTool == EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
-            _transparentFill.Visibility = _editingTool == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
             _strokeRow.Visibility = ToolStyleDefaults.StrokeTools.Contains(_editingTool) ? Visibility.Visible : Visibility.Collapsed;
             _thickness.Text = Format(value.Thickness);
             _bendRow.Visibility = _editingTool == EditorTool.Arrow ? Visibility.Visible : Visibility.Collapsed;
             _bend.Text = Format(value.ArrowCurve ?? 0);
-            foreach (var item in _colorButtons)
-            {
-                bool visible = item.Caption == L.T("Цвет текста и линий")
-                    || item.Caption == L.T("Цвет заливки") && (_toolSettings.SharedColors || _editingTool is EditorTool.Text or EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.ProcessBlock or EditorTool.Step)
-                    || item.Caption == L.T("Цвет обводки") && textTool
-                    || item.Caption == L.T("Цвет стрелок") && _editingTool == EditorTool.ProcessBlock;
-                item.Button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-                if (item.Button.Content is Panel content && content.Children.OfType<TextBlock>().LastOrDefault() is { } caption)
-                    caption.Text = _editingTool == EditorTool.Step && item.Caption == L.T("Цвет текста и линий") ? L.T("Цвет номера")
-                        : _editingTool == EditorTool.Step && item.Caption == L.T("Цвет заливки") ? L.T("Цвет круга") : item.Caption;
-            }
             _effectRow.Visibility = _editingTool is EditorTool.Pixelate or EditorTool.Blur or EditorTool.Magnify or EditorTool.Arrow ? Visibility.Visible : Visibility.Collapsed;
             var (minimum, maximum, step) = _editingTool switch { EditorTool.Pixelate => (2, 200, 1d), EditorTool.Blur => (1, 100, 1d), EditorTool.Magnify => (1, 8, .1), _ => (0, 100, 1d) };
             _effectSlider.Minimum = minimum; _effectSlider.Maximum = maximum; _effectSlider.TickFrequency = step;
+            _effectSlider.SmallChange = step; _effectSlider.LargeChange = 10 * step;
             _effectCaption.Text = _editingTool switch { EditorTool.Pixelate => L.T("Размер блока"), EditorTool.Blur => L.T("Радиус размытия"), EditorTool.Magnify => L.T("Масштаб лупы"), _ => L.T("Скругление") + ", %" };
             _effectValue.Text = Format(_editingTool switch { EditorTool.Pixelate => value.PixelSize, EditorTool.Blur => value.BlurRadius, EditorTool.Magnify => value.Magnification, _ => value.ArrowRoundness * 100 });
         }
         finally { _initializing = wasInitializing; }
     }
+    private static bool UsesFont(EditorTool tool) => tool is EditorTool.Text or EditorTool.ProcessBlock or EditorTool.Step;
+
+    private void UpdateStyleControls()
+    {
+        bool text = UsesFont(_editingTool);
+        bool outline = text && _outline.IsChecked == true;
+        _autoFit.Visibility = _editingTool == EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
+        _bold.Visibility = _italic.Visibility = text && _editingTool != EditorTool.Step ? Visibility.Visible : Visibility.Collapsed;
+        _sizeRow.Visibility = text && _autoFit.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+        _softnessRow.Visibility = _editingTool is EditorTool.Text or EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
+        _outlineRow.Visibility = outline ? Visibility.Visible : Visibility.Collapsed;
+        _transparentFill.Visibility = _editingTool == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
+        _transparentFill.IsEnabled = !ColorPickerDialog.TryParseHex(_fill, out var fill) || fill.A != 0;
+
+        SetColour(StyleColor.Ink, _editingTool is not (EditorTool.Blur or EditorTool.Pixelate), _editingTool switch
+        {
+            EditorTool.Step => L.T("Цвет номера"),
+            EditorTool.Text or EditorTool.ProcessBlock => L.T("Цвет текста"),
+            EditorTool.Arrow or EditorTool.ProcessConnector => L.T("Цвет стрелок"),
+            _ => L.Key("X072")
+        });
+        SetColour(StyleColor.Fill, _editingTool is EditorTool.Text or EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.ProcessBlock or EditorTool.Step,
+            _editingTool == EditorTool.Step ? L.T("Цвет круга") : L.Key("X075"));
+        SetColour(StyleColor.Outline, outline, L.Key("N150"));
+        SetColour(StyleColor.Connector, _editingTool == EditorTool.ProcessBlock, L.T("Цвет стрелок"));
+    }
+
+    private void SetColour(StyleColor role, bool visible, string label)
+    {
+        var (button, caption, swatch, get) = _colorButtons[role];
+        button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        caption.Text = label;
+        System.Windows.Automation.AutomationProperties.SetName(button, label);
+        swatch.Background = ColorBrush(get());
+    }
+
     private bool CaptureEditingTool(out string? error)
     {
-        error = null;
-        if (!Parse(_size, 6, 600, out double size) || !Parse(_outlineWidth, .25, 12, out double outline) || !Parse(_softness, 0, 4, out double softness))
-        { error = L.T("Проверьте значения: шрифт 6–600 px, обводка 0,25–12 px, мягкость 0–4 px, линии 1–80 px."); return false; }
-        double effect = 0;
-        if (_effectRow.Visibility == Visibility.Visible)
-        {
-            (double min, double max) = _editingTool switch { EditorTool.Pixelate => (2, 200), EditorTool.Blur => (1, 100), EditorTool.Magnify => (1, 8), _ => (0, 100) };
-            if (!Parse(_effectValue, min, max, out effect)) { error = L.F("Допустимое значение: {0}–{1}", min, max); return false; }
-        }
+        string? invalid = null;
         var value = _toolSettings.For(_editingTool, false);
-        if (_strokeRow.Visibility == Visibility.Visible)
+        void Read(TextBox input, double min, double max, Action<double> write)
         {
-            if (!Parse(_thickness, 1, 80, out double width)) { error = L.F("Допустимое значение: {0}–{1}", 1, 80); return false; }
-            value.Thickness = width;
+            if (Parse(input, min, max, out double number)) write(number);
+            else invalid ??= L.F("Допустимое значение: {0}–{1}", min, max);
         }
-        if (_editingTool == EditorTool.Arrow)
+
+        if (_strokeRow.Visibility == Visibility.Visible) Read(_thickness, 1, 80, number => value.Thickness = number);
+        switch (_editingTool)
         {
-            if (!Parse(_bend, -1, 1, out double bend)) { error = L.F("Допустимое значение: {0}–{1}", -1, 1); return false; }
-            value.ArrowCurve = bend;
+            case EditorTool.Arrow:
+                Read(_bend, -1, 1, number => value.ArrowCurve = number);
+                Read(_effectValue, 0, 100, number => value.ArrowRoundness = number / 100);
+                break;
+            case EditorTool.Pixelate: Read(_effectValue, 2, 200, number => value.PixelSize = number); break;
+            case EditorTool.Blur: Read(_effectValue, 1, 100, number => value.BlurRadius = number); break;
+            case EditorTool.Magnify: Read(_effectValue, 1, 8, number => value.Magnification = number); break;
         }
+
         if (_toolSettings.SharedColors)
         {
             if (_editingTool == EditorTool.ProcessConnector) _toolSettings.CommonConnectorColor = _color; else _toolSettings.CommonColor = _color;
@@ -131,24 +154,36 @@ public sealed partial class StyleEditorDialog
             if (_editingTool == EditorTool.ProcessBlock) { value.ConnectorColor = _connectorColor; _toolSettings.Tools[EditorTool.ProcessConnector].Color = _connectorColor; }
             if (_editingTool == EditorTool.ProcessConnector) _toolSettings.Tools[EditorTool.ProcessBlock].ConnectorColor = _color;
         }
-        value.FontFamily = string.IsNullOrWhiteSpace(_font.Text) ? "Segoe UI" : _font.Text; value.FontSize = size; value.Bold = _bold.IsChecked == true; value.Italic = _italic.IsChecked == true;
-        bool outlined = _outline.IsChecked == true;
-        if (_editingTool == EditorTool.Step)
+
+        if (UsesFont(_editingTool))
         {
-            if (outlined != (value.StepOutlineEnabled == true))
+            value.FontFamily = string.IsNullOrWhiteSpace(_font.Text) ? "Segoe UI" : _font.Text.Trim();
+            value.AutoFitText = _editingTool == EditorTool.ProcessBlock && _autoFit.IsChecked == true;
+            if (!value.AutoFitText) Read(_size, 6, 600, number => value.FontSize = number);
+            bool outlined = _outline.IsChecked == true;
+            if (outlined)
             {
-                value.StepOutlineEnabled = outlined;
+                Read(_outlineWidth, .25, 12, number => value.OutlineWidth = number);
+                value.OutlineColor = _outlineColor;
+            }
+            if (_editingTool == EditorTool.Step)
+            {
+                if (outlined != (value.StepOutlineEnabled == true))
+                {
+                    value.StepOutlineEnabled = outlined;
+                    value.Outline = outlined;
+                }
+            }
+            else
+            {
                 value.Outline = outlined;
+                value.Bold = _bold.IsChecked == true;
+                value.Italic = _italic.IsChecked == true;
+                Read(_softness, 0, 4, number => value.TextBlurRadius = number);
             }
         }
-        else value.Outline = outlined;
-        value.AutoFitText = _editingTool == EditorTool.ProcessBlock && _autoFit.IsChecked == true;
-        value.OutlineColor = _outlineColor; value.OutlineWidth = outline; value.TextBlurRadius = softness;
-        if (_editingTool == EditorTool.Pixelate) value.PixelSize = effect;
-        if (_editingTool == EditorTool.Blur) value.BlurRadius = effect;
-        if (_editingTool == EditorTool.Magnify) value.Magnification = effect;
-        if (_editingTool == EditorTool.Arrow) value.ArrowRoundness = effect / 100;
         _toolSettings.Tools[_editingTool] = value;
-        return true;
+        error = invalid;
+        return error == null;
     }
 }

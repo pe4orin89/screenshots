@@ -177,5 +177,86 @@ public static class DrawingSettingsChecks
             }
             finally { dialog.Close(); }
         }));
+        check("Style sliders update pixels with an invalid name, and the full geometry stays in the preview", () => Isolated(() =>
+        {
+            var defaults = DrawingDefaults.Create();
+            defaults.Tools[EditorTool.Text].Color = "#FF123456";
+            defaults.Tools[EditorTool.ProcessBlock].Color = "#FF123456";
+            defaults.Tools[EditorTool.ProcessBlock].OutlineColor = "#FFDD2222";
+            var dialog = new StyleEditorDialog(new SavedTextStyle { Name = "Preview", ToolSettings = defaults }, true);
+            try
+            {
+                var content = (FrameworkElement)dialog.Content;
+                content.Measure(new Size(670, 550)); content.Arrange(new Rect(0, 0, 670, 550)); content.UpdateLayout();
+                var elements = Descendants(content).OfType<FrameworkElement>().ToList();
+                T Control<T>(string name) where T : FrameworkElement => elements.OfType<T>().Single(element => element.Name == name);
+                var picker = Control<ComboBox>("StyleToolInput");
+                var preview = Control<Image>("StylePreview");
+                var name = Control<TextBox>("StyleNameInput");
+                var save = Control<Button>("StyleSaveButton");
+                var outline = Control<CheckBox>("StyleOutlineToggle");
+                var outlineColour = Control<Button>("StyleOutlineColorButton");
+                byte[] Pixels() => PrototypeService.Pixels((BitmapSource)preview.Source);
+                void Slide(string field, double value)
+                {
+                    var input = Control<TextBox>(field);
+                    var row = (Grid)VisualTreeHelper.GetParent(input);
+                    row.Children.OfType<Slider>().Single().Value = value;
+                    double shown = double.Parse(input.Text, System.Globalization.CultureInfo.InvariantCulture);
+                    Require(Math.Abs(shown - value) < .001, $"{field} shows {shown} after setting {value}");
+                }
+                void Different(string field, double first, double second)
+                {
+                    Slide(field, first); var before = Pixels();
+                    Slide(field, second);
+                    Require(!before.SequenceEqual(Pixels()), $"{picker.SelectedValue}: {field} did not change the preview from {first} to {second}");
+                }
+                int Ink(byte[] pixels) => Enumerable.Range(0, pixels.Length / 4).Count(i => pixels[i * 4 + 2] < 100);
+
+                name.Text = "";
+                Slide("StyleFontSizeInput", 60); int n1 = Ink(Pixels());
+                Slide("StyleFontSizeInput", 140); int n2 = Ink(Pixels());
+                Slide("StyleFontSizeInput", 500); int n3 = Ink(Pixels());
+                Require(n1 > 0 && n1 < n2 && n2 < n3 && !save.IsEnabled, "Larger text stopped growing or a blank name disabled preview");
+                Require(outlineColour.Visibility == Visibility.Collapsed, "Outline colour is visible when there is no outline");
+                name.Text = "Preview";
+                picker.SelectedValue = EditorTool.ProcessBlock;
+                Require(outlineColour.Visibility == Visibility.Collapsed, "Outline colour is visible for an unoutlined process label");
+                outline.IsChecked = true;
+                Require(outlineColour.Visibility == Visibility.Visible, "The process label lost its outline colour selector");
+                Slide("StyleOutlineWidthInput", 6);
+                var red = Pixels();
+                Require(Enumerable.Range(0, red.Length / 4).Any(i => red[i * 4 + 2] > 170 && red[i * 4 + 1] < 90), "Fixed-size process label did not paint its outline");
+                Different("StyleSoftnessInput", 0, 3);
+
+                picker.SelectedValue = EditorTool.Arrow;
+                Require(outlineColour.Visibility == Visibility.Collapsed, "Arrow exposes a text outline control");
+                content.UpdateLayout();
+                var bendRow = (Grid)VisualTreeHelper.GetParent(Control<TextBox>("StyleArrowBendInput"));
+                var bendSlider = bendRow.Children.OfType<Slider>().Single();
+                var track = (Track)bendSlider.Template.FindName("PART_Track", bendSlider);
+                Require(track.ValueFromDistance(10, 0) > 0 && track.ValueFromDistance(-10, 0) < 0, "Dragging a slider right must increase the value and dragging left must decrease it");
+                Slide("StyleThicknessInput", 80);
+                Different("StyleArrowBendInput", -1, 1);
+                var arrow = (BitmapSource)preview.Source;
+                var arrowPixels = Pixels();
+                for (int y = 0; y < arrow.PixelHeight; y++)
+                for (int x = 0; x < arrow.PixelWidth; x++)
+                {
+                    if (x >= 5 && y >= 5 && x < arrow.PixelWidth - 5 && y < arrow.PixelHeight - 5) continue;
+                    int index = (y * arrow.PixelWidth + x) * 4;
+                    Require(arrowPixels[index] == 245 && arrowPixels[index + 1] == 245 && arrowPixels[index + 2] == 245, "Curved arrow reaches the preview boundary");
+                }
+                Different("StyleEffectInput", 0, 100);
+                Storage.SaveImage((BitmapSource)preview.Source, Path.Combine(root, "style-arrow-full-bend.png"));
+                picker.SelectedValue = EditorTool.Step; Different("StyleFontSizeInput", 7, 17);
+                picker.SelectedValue = EditorTool.Magnify; Different("StyleEffectInput", 5, 8);
+                picker.SelectedValue = EditorTool.Pixelate; Different("StyleEffectInput", 14, 65);
+                picker.SelectedValue = EditorTool.Blur; Different("StyleEffectInput", 14, 42);
+                picker.SelectedValue = EditorTool.ProcessConnector; Different("StyleThicknessInput", 20, 50);
+                Require(App.Settings.TextStyles.Count == 0, "Editing the preview saved changes before confirmation");
+            }
+            finally { dialog.Close(); }
+        }));
     }
 }

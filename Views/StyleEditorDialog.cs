@@ -17,11 +17,11 @@ public sealed partial class StyleEditorDialog : Window
     private readonly Guid? _id;
     private readonly TextBox _name = new() { Name = "StyleNameInput" }, _size = Number("StyleFontSizeInput"), _outlineWidth = Number("StyleOutlineWidthInput"), _softness = Number("StyleSoftnessInput");
     private readonly ComboBox _font = new() { Name = "StyleFontInput", IsEditable = true };
-    private readonly CheckBox _bold = new(), _italic = new(), _outline = new(), _autoFit = new();
+    private readonly CheckBox _bold = new(), _italic = new(), _outline = new() { Name = "StyleOutlineToggle" }, _autoFit = new();
     private readonly TextBox _thickness = Number("StyleThicknessInput"), _bend = Number("StyleArrowBendInput");
     private readonly Button _transparentFill = new() { Content = L.Key("N149"), Margin = new Thickness(0, 3, 7, 8), MinHeight = 32 };
     private Grid _sizeRow = null!, _softnessRow = null!, _outlineRow = null!, _strokeRow = null!, _bendRow = null!;
-    private readonly Image _preview = new() { Name = "StylePreview", Stretch = Stretch.Uniform, Height = 108 };
+    private readonly Image _preview = new() { Name = "StylePreview", Stretch = Stretch.Uniform, Height = 136 };
     private readonly TextBlock _error = new() { Name = "StyleValidationText", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
     private readonly Button _save;
     private string _color, _fill, _outlineColor, _connectorColor;
@@ -33,11 +33,32 @@ public sealed partial class StyleEditorDialog : Window
     {
         _id = createNew ? null : style.Id; var draft = TextStyleService.Copy(style); _toolSettings = TextStyleService.SettingsFor(style); _color = draft.Color; _fill = draft.Fill; _outlineColor = draft.OutlineColor; _connectorColor = draft.ConnectorColor ?? draft.Color;
         DialogUi.Configure(this, L.T("Карточка стиля"), 670, 690); MinWidth = 540; MinHeight = 400; MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 40);
-        var layout = new Grid { Margin = new Thickness(18) }; layout.RowDefinitions.Add(new RowDefinition()); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Content = DialogUi.Container(layout);
-        var body = new StackPanel { Margin = new Thickness(0, 0, 9, 0) }; layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        body.Children.Add(DialogUi.Label(L.T("Название стиля"))); _name.Text = draft.Name; body.Children.Add(_name);
-        InitializeToolEditor(body);
-        body.Children.Add(DialogUi.Label(L.T("Предпросмотр"))); var previewBorder = new Border { Child = _preview, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), ClipToBounds = true, Margin = new Thickness(0, 0, 0, 10) }; previewBorder.SetResourceReference(Border.BorderBrushProperty, "BorderBrush"); body.Children.Add(previewBorder);
+        var layout = new Grid { Margin = new Thickness(16) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition());
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Content = DialogUi.Container(layout);
+        var fields = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        fields.ColumnDefinitions.Add(new ColumnDefinition());
+        fields.ColumnDefinitions.Add(new ColumnDefinition());
+        var name = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        name.Children.Add(DialogUi.Label(L.T("Название стиля")));
+        _name.Text = draft.Name; name.Children.Add(_name);
+        fields.Children.Add(name);
+        var tool = new StackPanel();
+        Grid.SetColumn(tool, 1); fields.Children.Add(tool);
+        layout.Children.Add(fields);
+
+        var previewBorder = new Border { Child = _preview, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), ClipToBounds = true, Margin = new Thickness(0, 0, 0, 8) };
+        previewBorder.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        Grid.SetRow(previewBorder, 1); layout.Children.Add(previewBorder);
+
+        var body = new StackPanel { Margin = new Thickness(0, 0, 9, 0) };
+        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Grid.SetRow(scroll, 2); layout.Children.Add(scroll);
+        InitializeToolEditor(tool, body);
         var text = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         body.Children.Add(text);
         text.Children.Add(DialogUi.Label(L.T("Шрифт")));
@@ -58,17 +79,17 @@ public sealed partial class StyleEditorDialog : Window
         text.Children.Add(_outlineRow);
         var colors = new WrapPanel();
         _colorsPanel = colors;
-        colors.Children.Add(ColorButton(L.T("Цвет текста и линий"), () => _color, value => _color = value));
-        colors.Children.Add(ColorButton(L.T("Цвет заливки"), () => _fill, value => _fill = value));
+        colors.Children.Add(ColorButton(StyleColor.Ink, () => _color, value => _color = value));
+        colors.Children.Add(ColorButton(StyleColor.Fill, () => _fill, value => _fill = value));
         _transparentFill.Click += (_, _) => { _fill = "#00000000"; Refresh(); };
         colors.Children.Add(_transparentFill);
-        colors.Children.Add(ColorButton(L.T("Цвет обводки"), () => _outlineColor, value => _outlineColor = value));
-        colors.Children.Add(ColorButton(L.T("Цвет стрелок"), () => _connectorColor, value => _connectorColor = value));
+        colors.Children.Add(ColorButton(StyleColor.Outline, () => _outlineColor, value => _outlineColor = value));
+        colors.Children.Add(ColorButton(StyleColor.Connector, () => _connectorColor, value => _connectorColor = value));
         text.Children.Add(colors);
         InitializeToolEffectEditor(text);
         body.Children.Add(new TextBlock { Text = L.T("Правка стиля не меняет уже нарисованные объекты. Примените стиль к выделению, чтобы обновить его оформление."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
-        _error.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush"); Grid.SetRow(_error, 1); layout.Children.Add(_error);
-        var footerRow = new Grid { Margin = new Thickness(0, 12, 0, 0) }; footerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); footerRow.ColumnDefinitions.Add(new ColumnDefinition()); footerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetRow(footerRow, 2); layout.Children.Add(footerRow);
+        _error.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush"); Grid.SetRow(_error, 3); layout.Children.Add(_error);
+        var footerRow = new Grid { Margin = new Thickness(0, 12, 0, 0) }; footerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); footerRow.ColumnDefinitions.Add(new ColumnDefinition()); footerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetRow(footerRow, 4); layout.Children.Add(footerRow);
         var delete = DialogUi.Button(L.T("Удалить стиль"), () => { if (TryDelete()) DialogResult = true; }); delete.Name = "StyleDeleteButton"; delete.Style = (Style)Application.Current.FindResource("DangerButton"); delete.Visibility = createNew ? Visibility.Collapsed : Visibility.Visible; delete.ToolTip = L.T("Удалить сохранённый стиль. Объекты на снимках останутся без изменений."); footerRow.Children.Add(delete);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; Grid.SetColumn(footer, 2); footerRow.Children.Add(footer);
         var cancel = DialogUi.Button(L.T("Отмена"), () => DialogResult = false); cancel.IsCancel = true; footer.Children.Add(cancel);
@@ -77,7 +98,11 @@ public sealed partial class StyleEditorDialog : Window
         LoadEditingTool(); _initializing = false; Refresh(); Loaded += (_, _) => _name.Focus();
     }
     private static TextBlock MetricLabel(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-    private static Slider MetricSlider(double min, double max, double step) => new() { Minimum = min, Maximum = max, TickFrequency = step, IsSnapToTickEnabled = true };
+    private static Slider MetricSlider(double min, double max, double step) => new()
+    {
+        Minimum = min, Maximum = max, TickFrequency = step, IsSnapToTickEnabled = true,
+        SmallChange = step, LargeChange = 10 * step
+    };
     private static Grid NumberRow(TextBlock label, TextBox input, Slider slider)
     {
         var row = new Grid { MinHeight = 38 };
@@ -104,11 +129,21 @@ public sealed partial class StyleEditorDialog : Window
     }
 
     private static string ToolName(EditorTool tool) => L.T(tool switch { EditorTool.Arrow => "Стрелка", EditorTool.Line => "Линия", EditorTool.Rectangle => "Прямоугольник", EditorTool.Ellipse => "Эллипс", EditorTool.Pen => "Перо", EditorTool.ProcessBlock => "Блок процесса", EditorTool.ProcessConnector => "Связь блоков", EditorTool.Magnify => "Лупа", EditorTool.Text => "Текст", EditorTool.Highlight => "Маркер", EditorTool.Step => "Номера шагов", EditorTool.Blur => "Размытие", EditorTool.Pixelate => "Пикселизация", _ => "Затемнение" });
-    private Button ColorButton(string caption, Func<string> get, Action<string> set)
+    private Button ColorButton(StyleColor role, Func<string> get, Action<string> set)
     {
-        var swatch = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, Margin = new Thickness(0, 0, 7, 0), Background = ColorBrush(get()) }; var content = new StackPanel { Orientation = Orientation.Horizontal }; content.Children.Add(swatch); content.Children.Add(new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center });
-        _colorIndicators.Add((swatch, get));
-        var button = new Button { Content = content, Padding = new Thickness(9, 6, 9, 6), Margin = new Thickness(0, 3, 7, 8) }; _colorButtons.Add((button, caption)); button.Click += (_, _) => { ColorPickerDialog.TryParseHex(get(), out var color); var picker = new ColorPickerDialog(color) { Owner = this }; if (picker.ShowDialog() == true) { set(picker.SelectedColor.ToString()); swatch.Background = ColorBrush(get()); Refresh(); } }; return button;
+        var swatch = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, Margin = new Thickness(0, 0, 7, 0), Background = ColorBrush(get()) };
+        var caption = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(swatch); content.Children.Add(caption);
+        var button = new Button { Name = "Style" + role + "ColorButton", Content = content, Padding = new Thickness(9, 6, 9, 6), Margin = new Thickness(0, 3, 7, 8) };
+        _colorButtons.Add(role, (button, caption, swatch, get));
+        button.Click += (_, _) =>
+        {
+            ColorPickerDialog.TryParseHex(get(), out var color);
+            var picker = new ColorPickerDialog(color) { Owner = this };
+            if (picker.ShowDialog() == true) { set(picker.SelectedColor.ToString()); Refresh(); }
+        };
+        return button;
     }
     private static Brush ColorBrush(string value) => ColorPickerDialog.TryParseHex(value, out var color) ? new SolidColorBrush(color) : Brushes.Transparent;
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
@@ -125,13 +160,10 @@ public sealed partial class StyleEditorDialog : Window
     private void Refresh()
     {
         if (_initializing) return;
-        bool textTool = _editingTool is EditorTool.Text or EditorTool.ProcessBlock or EditorTool.Step;
-        _sizeRow.Visibility = textTool && _autoFit.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
-        _softnessRow.Visibility = _editingTool is EditorTool.Text or EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
-        _outlineRow.Visibility = textTool && _outline.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        _transparentFill.IsEnabled = !ColorPickerDialog.TryParseHex(_fill, out var fill) || fill.A != 0;
-        foreach (var item in _colorIndicators) item.Swatch.Background = ColorBrush(item.Get()); var draft = ReadDraft(out string? error); ShowError(error); if (draft == null) return;
-        RefreshToolPreview(draft);
+        UpdateStyleControls();
+        CaptureEditingTool(out string? error);
+        ShowError(error ?? TextStyleService.ValidateName(_name.Text, _id));
+        RefreshToolPreview();
     }
     internal bool TrySave()
     {

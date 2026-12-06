@@ -158,7 +158,8 @@
        <RowDefinition Height="Auto" />
        <RowDefinition Height="*" />
       </Grid.RowDefinitions>
-      <Grid x:Name="ToolIslandRow" Margin="0,8,0,6">
+      <Grid x:Name="ToolIslandRow" Panel.ZIndex="1" Margin="0,8,0,6">
+       <Grid.RenderTransform><TranslateTransform x:Name="ToolIslandOffset" /></Grid.RenderTransform>
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -183,7 +184,7 @@
             <MenuItem Header="{editor:Localize X060}" Click="AddTabClick" InputGestureText="Ctrl+N">
              <MenuItem.Icon><editor:ActionIcon Kind="plus" Width="16" Height="16" /></MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="{editor:Localize X037}" Click="PasteNewTabClick" InputGestureText="Ctrl+Shift+V">
+            <MenuItem Header="{editor:Localize X037}" Click="PasteNewTabClick">
              <MenuItem.Icon><editor:ActionIcon Kind="paste" Width="16" Height="16" /></MenuItem.Icon>
             </MenuItem>
             <Separator Style="{StaticResource MenuSeparator}" />
@@ -297,7 +298,7 @@
        <TextBlock Text="{editor:Localize N110}" VerticalAlignment="Center" />
       </StackPanel>
      </ToggleButton>
-     <ComboBox x:Name="ZoomCombo" Width="86" Height="30" MinHeight="0" Margin="0" IsEditable="True" HorizontalContentAlignment="Center" FontWeight="SemiBold" SelectionChanged="ZoomChanged" LostKeyboardFocus="ZoomLostFocus" KeyDown="ZoomKeyDown" ToolTip="{editor:Localize X045}" AutomationProperties.Name="{editor:Localize X045}">
+     <ComboBox x:Name="ZoomCombo" Tag="OpenAbove" Width="86" Height="30" MinHeight="0" Margin="0" IsEditable="True" HorizontalContentAlignment="Center" FontWeight="SemiBold" SelectionChanged="ZoomChanged" LostKeyboardFocus="ZoomLostFocus" KeyDown="ZoomKeyDown" ToolTip="{editor:Localize X045}" AutomationProperties.Name="{editor:Localize X045}">
       <ComboBoxItem Content="{editor:Localize X046}" />
       <ComboBoxItem Content="25%" />
       <ComboBoxItem Content="50%" />
@@ -330,7 +331,7 @@
       </DockPanel>
       <Slider x:Name="FontSizeSlider" Minimum="0" Maximum="1" SmallChange="0.004" LargeChange="0.05" ValueChanged="FontSizeSliderChanged" />
      </StackPanel>
-     <WrapPanel>
+     <WrapPanel x:Name="TextEmphasisOptions">
       <CheckBox x:Name="BoldInput" Content="{editor:Localize X083}" Checked="TextOptionsChanged" Unchecked="TextOptionsChanged" Margin="0,0,12,0" />
       <CheckBox x:Name="ItalicInput" Content="{editor:Localize X084}" Checked="TextOptionsChanged" Unchecked="TextOptionsChanged" />
      </WrapPanel>
@@ -414,7 +415,7 @@
          <TextBlock DockPanel.Dock="Right" x:Name="MagnificationValue" Text="×2.0" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
          <TextBlock Text="{editor:Localize X090}" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
-        <Slider x:Name="MagnificationInput" Minimum="1.2" Maximum="5" Value="2" TickFrequency="0.1" IsSnapToTickEnabled="True" ValueChanged="MagnificationChanged" />
+        <Slider x:Name="MagnificationInput" Minimum="1" Maximum="8" Value="2" TickFrequency="0.1" IsSnapToTickEnabled="True" ValueChanged="MagnificationChanged" />
         <TextBlock Text="{editor:Localize X091}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" LineHeight="17" />
        </StackPanel>
       </Border>

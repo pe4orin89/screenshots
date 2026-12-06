@@ -55,7 +55,7 @@ public sealed partial class DrawingSurface
     private void DrawMagnification(DrawingContext dc, Annotation annotation, Rect area, Pen pen)
     {
         if (Image == null || area.Width < 2 || area.Height < 2) return;
-        double factor = Math.Clamp(annotation.Magnification, 1.2, 5);
+        double factor = Math.Clamp(annotation.Magnification, 1, 8);
         var sourceArea = new Rect(area.X + area.Width * (1 - 1 / factor) / 2, area.Y + area.Height * (1 - 1 / factor) / 2, area.Width / factor, area.Height / factor);
         dc.DrawImage(ContentBelow(annotation, sourceArea), area); dc.DrawRectangle(null, pen, area);
     }

@@ -41,10 +41,25 @@ public sealed partial class DrawingSurface
         if (string.IsNullOrWhiteSpace(block.Text)) return Math.Clamp(block.FontSize, 6, 600);
         const double referenceSize = 64;
         var text = FormatText(block, referenceSize);
-        double outline = OutlineWidth(block);
-        double widthScale = Math.Max(.01, frame.Width - outline) / Math.Max(1, text.WidthIncludingTrailingWhitespace + Math.Max(0, text.OverhangLeading) + Math.Max(0, text.OverhangTrailing));
-        double heightScale = Math.Max(.01, frame.Height - outline) / Math.Max(1, text.Height + Math.Max(0, text.OverhangAfter));
+        double effects = OutlineWidth(block) + TextSoftness(block) * 4;
+        double widthScale = Math.Max(.01, frame.Width - effects) / Math.Max(1, text.WidthIncludingTrailingWhitespace + Math.Max(0, text.OverhangLeading) + Math.Max(0, text.OverhangTrailing));
+        double heightScale = Math.Max(.01, frame.Height - effects) / Math.Max(1, text.Height + Math.Max(0, text.OverhangAfter));
         return Math.Clamp(referenceSize * Math.Min(widthScale, heightScale) * .99, .01, 600);
+    }
+    private void DrawProcessLabel(DrawingContext dc, Annotation block, Rect bounds)
+    {
+        if (HideEditingText(block) || bounds.Width <= 0 || bounds.Height <= 0) return;
+        if (!block.AutoFitText && (bounds.Width <= 24 || bounds.Height <= 16)) return;
+        var frame = block.AutoFitText ? ProcessTextFrame(block, bounds) : new Rect(bounds.Left + 12, bounds.Top + 8, bounds.Width - 24, bounds.Height - 16);
+        double size = block.AutoFitText ? FitProcessText(block, frame) : block.FontSize;
+        var label = FormatText(block, size);
+        label.MaxTextWidth = frame.Width;
+        label.TextAlignment = TextAlignment.Center;
+        label.Trimming = block.AutoFitText ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        if (!block.AutoFitText) label.MaxTextHeight = frame.Height;
+        dc.PushClip(new RectangleGeometry(frame));
+        DrawTextGlyphs(dc, block, label, new Point(frame.Left, frame.Top + Math.Max(0, (frame.Height - label.Height) / 2)), size);
+        dc.Pop();
     }
     private (Annotation Block, BlockPort Port)? HitPort(Point point)
     {
@@ -179,10 +194,12 @@ public sealed partial class DrawingSurface
     private void DrawConnector(DrawingContext dc, Annotation connection)
     {
         var points = ConnectionPoints(connection); if (points.Count < 2) return;
-        var colour = Brush(connection.Color); double width = Math.Clamp(connection.Thickness, 1, 20);
+        var colour = Brush(connection.Color); double width = Math.Clamp(connection.Thickness, 1, 80);
         dc.DrawGeometry(null, new Pen(colour, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, RoundedPath(points));
-        Point end = points[^1]; Vector direction = end - points[^2]; direction.Normalize(); Vector normal = new(-direction.Y, direction.X);
-        double length = Math.Max(10, width * 3); var head = new StreamGeometry();
+        Point end = points[^1]; Vector direction = end - points[^2];
+        double length = Math.Min(Math.Max(10, width * 3), Math.Max(10, direction.Length * 1.5));
+        direction.Normalize(); Vector normal = new(-direction.Y, direction.X);
+        var head = new StreamGeometry();
         using (var ctx = head.Open()) { ctx.BeginFigure(end, true, true); ctx.LineTo(end - direction * length + normal * length * 0.45, true, false); ctx.LineTo(end - direction * length - normal * length * 0.45, true, false); }
         dc.DrawGeometry(colour, null, head);
     }

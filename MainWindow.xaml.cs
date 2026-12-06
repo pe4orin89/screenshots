@@ -476,7 +476,7 @@ public partial class MainWindow : Window
             _fit = false; ZoomAround(_zoom * Math.Pow(1.15, e.Delta / 120.0), anchor, pointer); e.Handled = true;
         }
         else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) { CanvasScroll.ScrollToHorizontalOffset(CanvasScroll.HorizontalOffset - e.Delta); e.Handled = true; }
-        else if (Surface.Height * _zoom <= CanvasScroll.ViewportHeight) e.Handled = true;
+        else if (CanvasScroll.ScrollableHeight <= 0) e.Handled = true;
     }
     private async void WindowKeyDown(object sender, KeyEventArgs e)
     {

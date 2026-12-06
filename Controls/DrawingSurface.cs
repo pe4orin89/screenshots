@@ -228,7 +228,7 @@ public sealed partial class DrawingSurface : FrameworkElement
     {
         PruneConnections();
         ResetEffectPass();
-        foreach (var id in _softText.Keys.Where(id => _objects.All(a => a.Id != id || a.Tool != EditorTool.Text)).ToList()) _softText.Remove(id);
+        foreach (var id in _softText.Keys.Where(id => _objects.All(a => a.Id != id || a.Tool is not (EditorTool.Text or EditorTool.ProcessBlock))).ToList()) _softText.Remove(id);
         foreach (var bytes in _imageObjects.Keys.Where(bytes => _objects.All(a => !ReferenceEquals(a.ImagePng, bytes))).ToList()) _imageObjects.Remove(bytes);
         _selectedIds.IntersectWith(_objects.Select(a => a.Id));
         InvalidateVisual();
@@ -271,7 +271,7 @@ public sealed partial class DrawingSurface : FrameworkElement
         var typeface = new Typeface(new FontFamily(a.FontFamily), a.Italic ? FontStyles.Italic : FontStyles.Normal, a.Bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal);
         return new FormattedText(string.IsNullOrEmpty(a.Text) ? " " : a.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, Math.Clamp(size, 0.01, 6000), Brush(a.Color), 1);
     }
-    public Rect Bounds(Annotation a) => a.Tool == EditorTool.ProcessConnector ? ConnectorGeometry(a).GetRenderBounds(new Pen(Brush(a.Color), Math.Clamp(a.Thickness, 1, 20) + 8)) : new MatrixTransform(AnnotationTransforms.Full(a)).TransformBounds(LocalBounds(a));
+    public Rect Bounds(Annotation a) => a.Tool == EditorTool.ProcessConnector ? ConnectorGeometry(a).GetRenderBounds(new Pen(Brush(a.Color), Math.Clamp(a.Thickness, 1, 80) + 8)) : new MatrixTransform(AnnotationTransforms.Full(a)).TransformBounds(LocalBounds(a));
     private Rect LocalBounds(Annotation a)
     {
         Rect bounds = PrimitiveBounds(a);
@@ -328,21 +328,7 @@ public sealed partial class DrawingSurface : FrameworkElement
             case EditorTool.Rectangle: dc.DrawRectangle(fill, pen, rect); break;
             case EditorTool.ProcessBlock:
                 dc.DrawRoundedRectangle(fill, pen, rect, Math.Min(10, rect.Width / 8), Math.Min(10, rect.Height / 8));
-                if (a.AutoFitText && !HideEditingText(a) && rect.Width > 0 && rect.Height > 0)
-                {
-                    var frame = ProcessTextFrame(a, rect);
-                    var label = FormatText(a, FitProcessText(a, frame));
-                    label.MaxTextWidth = frame.Width; label.TextAlignment = TextAlignment.Center; label.Trimming = TextTrimming.None;
-                    dc.PushClip(new RectangleGeometry(frame));
-                    DrawSharpText(dc, a, label, new Point(frame.Left, frame.Top + (frame.Height - label.Height) / 2));
-                    dc.Pop();
-                }
-                else if (rect.Width > 24 && rect.Height > 16 && !HideEditingText(a))
-                {
-                    var label = FormatText(a); label.MaxTextWidth = rect.Width - 24; label.MaxTextHeight = rect.Height - 16; label.TextAlignment = TextAlignment.Center; label.Trimming = TextTrimming.CharacterEllipsis;
-                    dc.PushClip(new RectangleGeometry(new Rect(rect.Left + 12, rect.Top + 8, rect.Width - 24, rect.Height - 16)));
-                    dc.DrawText(label, new Point(rect.Left + 12, rect.Top + Math.Max(8, (rect.Height - label.Height) / 2))); dc.Pop();
-                }
+                DrawProcessLabel(dc, a, rect);
                 break;
             case EditorTool.Ellipse: dc.DrawEllipse(fill, pen, new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2), rect.Width / 2, rect.Height / 2); break;
             case EditorTool.Line: dc.DrawLine(pen, start, end); break;

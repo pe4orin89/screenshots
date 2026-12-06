@@ -189,8 +189,13 @@ public partial class MainWindow
             };
             var row = new StackPanel { Orientation = Orientation.Horizontal }; chip.Child = row;
             var actions = new ContextMenu();
-            var detach = new MenuItem { Header = L.T("Открыть в отдельном окне") }; detach.Click += (_, _) => DetachTab(tab.Id); actions.Items.Add(detach);
-            if (_isDetached) { var back = new MenuItem { Header = L.T("Вернуть в основное окно") }; back.Click += (_, _) => ReturnTab(tab.Id); actions.Items.Add(back); }
+            var detach = new MenuItem { Header = L.T("Открыть в отдельном окне"), Icon = new Controls.ActionIcon { Kind = "window", Width = 16, Height = 16 } };
+            detach.Click += (_, _) => DetachTab(tab.Id); actions.Items.Add(detach);
+            if (_isDetached)
+            {
+                var back = new MenuItem { Header = L.T("Вернуть в основное окно"), Icon = new Controls.ActionIcon { Kind = "restore", Width = 16, Height = 16 } };
+                back.Click += (_, _) => ReturnTab(tab.Id); actions.Items.Add(back);
+            }
             chip.ContextMenu = actions;
             var title = new TextBlock { Text = (tab.IsDirty ? "• " : "") + tab.Title, FontSize = 11, MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = active ? (Brush)FindResource("TextBrush") : (Brush)FindResource("MutedBrush") };
             var select = new Button { Content = title, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 1, 6, 1), ToolTip = tab.SavedPath ?? tab.Title };

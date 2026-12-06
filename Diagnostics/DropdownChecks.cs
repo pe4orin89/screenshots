@@ -26,6 +26,7 @@ public static class DropdownChecks
                     ThemeService.Apply(theme); var editor = new MainWindow(true, true);
                     try
                     {
+                        editor.PrepareRenderPreview(SelfTest.MakeSample(640, 400), EditorTool.Select);
                         var content = (FrameworkElement)editor.Content;
                         content.Measure(new Size(1000, 620)); content.Arrange(new Rect(0, 0, 1000, 620)); content.UpdateLayout();
                         Require(editor.FindName("LongCaptureButton") == null, "Removed capture button is still present");
@@ -37,7 +38,8 @@ public static class DropdownChecks
                             Require(Math.Abs(bounds.Top + bounds.Height / 2 - button.ActualHeight / 2) <= 0.6, "Dropdown chevron is not vertically centred");
                             if (button == capture) Require(Math.Abs(bounds.Left + bounds.Width / 2 - button.ActualWidth / 2) <= 0.6, "Split-button chevron is not horizontally centred");
                         }
-                        foreach (var button in new[] { capture, image, more })
+                        var overflow = (FrameworkElement)editor.FindName("MoreToolsButton");
+                        foreach (var button in new FrameworkElement[] { capture, image, more, overflow })
                         {
                             var menu = button.ContextMenu; menu.PlacementTarget = button; menu.ApplyTemplate();
                             menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); menu.Arrange(new Rect(menu.DesiredSize)); menu.UpdateLayout();
@@ -51,7 +53,10 @@ public static class DropdownChecks
                                 Require(Math.Abs(left - right) <= 0.5 && line.ActualWidth > menu.ActualWidth * 0.7, "Separator has uneven or reserved menu gutters: " + left + ", " + right);
                             }
                             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(menu.ActualWidth), (int)Math.Ceiling(menu.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                            bitmap.Render(menu); bitmap.Freeze(); Storage.SaveImage(bitmap, Path.Combine(root, "menu-" + theme + "-" + button.Name + ".png"));
+                            bitmap.Render(menu); bitmap.Freeze();
+                            foreach (var item in items.Where(i => i.IsEnabled && i.Visibility == Visibility.Visible && !i.IsChecked && i.Icon is FrameworkElement))
+                                Require(IconHasInk(menu, item, bitmap), $"The {theme} menu reserved space but did not draw the icon for {item.Header}");
+                            Storage.SaveImage(bitmap, Path.Combine(root, "menu-" + theme + "-" + button.Name + ".png"));
                         }
                         var delay = (ComboBox)editor.FindName("DelayCombo"); var label = (TextBlock)editor.FindName("DelayMenuLabel"); var row = (FrameworkElement)editor.FindName("DelayMenuRow");
                         double labelCentre = label.TranslatePoint(new Point(label.ActualWidth / 2, label.ActualHeight / 2), row).Y;
@@ -68,6 +73,18 @@ public static class DropdownChecks
             }
             finally { App.Settings = previous; ThemeService.Apply("blue"); }
         });
+    }
+    private static bool IconHasInk(ContextMenu menu, MenuItem item, BitmapSource bitmap)
+    {
+        var icon = (FrameworkElement)item.Icon;
+        var bounds = icon.TransformToAncestor(menu).TransformBounds(new Rect(icon.RenderSize));
+        int width = (int)Math.Floor(bounds.Width), height = (int)Math.Floor(bounds.Height);
+        if (width <= 2 || height <= 2) return false;
+        byte[] pixels = new byte[width * height * 4];
+        bitmap.CopyPixels(new Int32Rect((int)Math.Ceiling(bounds.X), (int)Math.Ceiling(bounds.Y), width, height), pixels, width * 4, 0);
+        Color background = ThemeService.Color(item.IsHighlighted ? "HoverBrush" : "SurfaceBrush");
+        return Enumerable.Range(0, width * height).Count(i =>
+            Math.Abs(pixels[i * 4] - background.B) + Math.Abs(pixels[i * 4 + 1] - background.G) + Math.Abs(pixels[i * 4 + 2] - background.R) > 70) >= 6;
     }
     private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++) { var child = VisualTreeHelper.GetChild(parent, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }

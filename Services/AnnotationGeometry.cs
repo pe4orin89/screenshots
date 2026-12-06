@@ -14,7 +14,7 @@ public static class AnnotationGeometry
     {
         double radius = Math.Max(14, a.FontSize * 0.7);
         var text = new FormattedText(a.Number.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface(new FontFamily(a.FontFamily), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), radius * 1.1, Brushes.White, 1);
+            FlowDirection.LeftToRight, new Typeface(new FontFamily(a.FontFamily), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), Math.Max(.01, a.FontSize * .77), Brushes.White, 1);
         Geometry glyphs = text.BuildGeometry(new Point());
         Rect ink = glyphs.Bounds;
         if (ink.IsEmpty) return glyphs;

@@ -39,7 +39,7 @@ public static class InteractionChecks
             }
             finally { dialog.Close(); }
         });
-        check("Mouse zoom preserves the image point under the cursor across fit, edges and large scales", () =>
+        check("Zoom keeps the pointer anchor within the image and scroll stops at the canvas edges", () =>
         {
             var surface = new DrawingSurface(); surface.SetDocument(SelfTest.MakeSample(1600, 1000));
             var frame = new Border { BorderThickness = new Thickness(1), Child = surface };
@@ -57,11 +57,32 @@ public static class InteractionChecks
                     Point pointer = surface.TranslatePoint(point, controller.Viewport);
                     controller.ZoomTo(zoom, point, pointer);
                     Point after = surface.TranslatePoint(point, controller.Viewport);
-                    Require((after - pointer).Length < 0.75, $"Cursor anchor moved: {initial}→{zoom}: {pointer}→{after}; offset={viewer.HorizontalOffset},{viewer.VerticalOffset}");
+                    Point unscrolled = new(Canvas.GetLeft(frame) + 1 + point.X * zoom, Canvas.GetTop(frame) + 1 + point.Y * zoom);
+                    double maxX = Math.Max(0, frame.ActualWidth - controller.Viewport.ActualWidth);
+                    double maxY = Math.Max(0, frame.ActualHeight - controller.Viewport.ActualHeight);
+                    var expected = new Point(unscrolled.X - Math.Clamp(unscrolled.X - pointer.X, 0, maxX),
+                        unscrolled.Y - Math.Clamp(unscrolled.Y - pointer.Y, 0, maxY));
+                    Require((after - expected).Length < 1, $"Cursor anchoring overshot the canvas: {initial}→{zoom}: {expected}→{after}");
                     Require(double.IsFinite(controller.Center.X) && double.IsFinite(controller.Center.Y), "Invalid viewport centre");
                 }
                 var offCentre = new Point(1370, 850); controller.ZoomTo(2, offCentre);
                 Require((controller.Center - offCentre).Length < 0.75, "Per-tab viewport centre was not restored");
+                foreach (double zoom in new[] { .15, .48, 1.5, 4.0 })
+                {
+                    controller.ZoomTo(zoom);
+                    var viewport = controller.Viewport;
+                    controller.PanTo(-1e6, -1e6);
+                    var first = frame.TranslatePoint(new Point(), viewport);
+                    controller.PanTo(1e6, 1e6);
+                    var last = frame.TranslatePoint(new Point(frame.ActualWidth, frame.ActualHeight), viewport);
+                    double left = Math.Max(0, (viewport.ActualWidth - frame.ActualWidth) / 2);
+                    double top = Math.Max(0, (viewport.ActualHeight - frame.ActualHeight) / 2);
+                    Require((first - new Point(left, top)).Length < 1 && (last - new Point(viewport.ActualWidth - left, viewport.ActualHeight - top)).Length < 1,
+                        $"Panning reached outside the canvas at {zoom * 100}%: {first}→{last}");
+                    Require(Math.Abs(viewer.ScrollableWidth - Math.Max(0, frame.ActualWidth - viewport.ActualWidth)) <= 1 &&
+                        Math.Abs(viewer.ScrollableHeight - Math.Max(0, frame.ActualHeight - viewport.ActualHeight)) <= 1,
+                        "Scroll extent includes empty padding");
+                }
             }
             finally { window.Close(); }
         });

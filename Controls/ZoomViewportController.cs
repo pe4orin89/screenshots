@@ -18,7 +18,7 @@ public sealed class ZoomViewportController
         get { _viewer.ApplyTemplate(); return _viewer.Template.FindName("PART_ScrollContentPresenter", _viewer) as FrameworkElement ?? _viewer; }
     }
     public Point Center => Viewport.TranslatePoint(new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2), _surface);
-    public Point Offset => PixelAligned(Viewport is IScrollInfo info ? new Point(info.HorizontalOffset, info.VerticalOffset) : new Point(_viewer.HorizontalOffset, _viewer.VerticalOffset));
+    public Point Offset => Viewport is IScrollInfo info ? new Point(info.HorizontalOffset, info.VerticalOffset) : new Point(_viewer.HorizontalOffset, _viewer.VerticalOffset);
     private Point PixelAligned(Point value)
     {
         var dpi = VisualTreeHelper.GetDpi(Viewport);
@@ -27,7 +27,11 @@ public sealed class ZoomViewportController
     public void PanTo(double horizontalOffset, double verticalOffset)
     {
         var offset = PixelAligned(new Point(horizontalOffset, verticalOffset));
-        if (Viewport is IScrollInfo info) { info.SetHorizontalOffset(offset.X); info.SetVerticalOffset(offset.Y); }
+        if (Viewport is IScrollInfo info)
+        {
+            info.SetHorizontalOffset(Math.Clamp(offset.X, 0, Math.Max(0, info.ExtentWidth - info.ViewportWidth)));
+            info.SetVerticalOffset(Math.Clamp(offset.Y, 0, Math.Max(0, info.ExtentHeight - info.ViewportHeight)));
+        }
         else { _viewer.ScrollToHorizontalOffset(offset.X); _viewer.ScrollToVerticalOffset(offset.Y); }
         _viewer.UpdateLayout();
     }
@@ -39,29 +43,25 @@ public sealed class ZoomViewportController
     public void ZoomTo(double scale, Point? documentAnchor = null, Point? viewportAnchor = null)
     {
         _surface.LayoutTransform = new ScaleTransform(scale, scale);
-        double imageWidth = Math.Max(1, _surface.Width * scale), imageHeight = Math.Max(1, _surface.Height * scale);
-        double width = Math.Max(1, _viewer.ActualWidth), height = Math.Max(1, _viewer.ActualHeight);
-        double frameWidth = imageWidth + _frame.BorderThickness.Left + _frame.BorderThickness.Right;
-        double frameHeight = imageHeight + _frame.BorderThickness.Top + _frame.BorderThickness.Bottom;
-        bool horizontal = frameWidth > width, vertical = frameHeight > height;
-        if (vertical) horizontal |= frameWidth > width - SystemParameters.VerticalScrollBarWidth;
-        if (horizontal) vertical |= frameHeight > height - SystemParameters.HorizontalScrollBarHeight;
-        _viewer.HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
-        _viewer.VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            _viewer.UpdateLayout();
-            width = Math.Max(1, Viewport.ActualWidth); height = Math.Max(1, Viewport.ActualHeight);
-            // A viewport of space on every side lets the cursor stay anchored even for a small image.
-            Canvas.SetLeft(_frame, width); Canvas.SetTop(_frame, height);
-            _stage.Width = frameWidth + width * 2;
-            _stage.Height = frameHeight + height * 2;
-            _viewer.UpdateLayout();
-        }
+        var border = _frame.BorderThickness;
+        double frameWidth = Math.Max(1, _surface.Width * scale) + border.Left + border.Right;
+        double frameHeight = Math.Max(1, _surface.Height * scale) + border.Top + border.Bottom;
+        var viewport = Viewport;
+        // Measure the image extent first so the two automatic scrollbars are sized together.
+        _stage.Width = frameWidth;
+        _stage.Height = frameHeight;
+        _viewer.HorizontalScrollBarVisibility = _viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        _viewer.UpdateLayout();
+        double width = viewport.ActualWidth, height = viewport.ActualHeight;
+        var gap = PixelAligned(new Point(Math.Max(0, (width - frameWidth) / 2), Math.Max(0, (height - frameHeight) / 2)));
+        _stage.Width = Math.Max(frameWidth, width);
+        _stage.Height = Math.Max(frameHeight, height);
+        Canvas.SetLeft(_frame, gap.X);
+        Canvas.SetTop(_frame, gap.Y);
+        _viewer.UpdateLayout();
+
         Point anchor = documentAnchor ?? new Point(_surface.Width / 2, _surface.Height / 2);
         Point target = viewportAnchor ?? new Point(width / 2, height / 2);
-        double x = width + _frame.BorderThickness.Left + anchor.X * scale - target.X;
-        double y = height + _frame.BorderThickness.Top + anchor.Y * scale - target.Y;
-        PanTo(x, y);
+        PanTo(gap.X + border.Left + anchor.X * scale - target.X, gap.Y + border.Top + anchor.Y * scale - target.Y);
     }
 }

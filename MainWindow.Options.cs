@@ -136,6 +136,7 @@ public partial class MainWindow
         FontSizeSlider.Value = Math.Log(fontSize / 6) / Math.Log(100);
         if (!text) { FontInput.SelectedItem = null; FontInput.Text = ""; FontSizeInput.Text = ""; }
         AutoFitTextInput.Visibility = text && context == EditorTool.ProcessBlock ? Visibility.Visible : Visibility.Collapsed;
+        TextEmphasisOptions.Visibility = text && context != EditorTool.Step ? Visibility.Visible : Visibility.Collapsed;
         FontSizeControls.Visibility = context == EditorTool.ProcessBlock && annotation.AutoFitText ? Visibility.Collapsed : Visibility.Visible;
         OutlineControls.Visibility = OutlineInput.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         OutlineColorInput.ColorHex = annotation.TextOutlineColor;

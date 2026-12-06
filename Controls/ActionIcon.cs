@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -56,8 +57,8 @@ public sealed class ActionIcon : Viewbox
     public ActionIcon()
     {
         Width = Height = 18; Stretch = Stretch.Uniform; IsHitTestVisible = false;
-        _path.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1) });
-        _themeHalf.SetBinding(Shape.FillProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1) });
+        _path.SetBinding(Shape.StrokeProperty, new Binding { Path = new PropertyPath(TextElement.ForegroundProperty), RelativeSource = RelativeSource.Self });
+        _themeHalf.SetBinding(Shape.FillProperty, new Binding { Path = new PropertyPath(TextElement.ForegroundProperty), RelativeSource = RelativeSource.Self });
         var canvas = new Canvas { Width = 24, Height = 24 }; canvas.Children.Add(_themeHalf); canvas.Children.Add(_path); Child = canvas; Kind = _kind;
     }
 }

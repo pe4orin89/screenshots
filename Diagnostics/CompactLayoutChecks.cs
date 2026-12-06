@@ -58,6 +58,7 @@ public static class CompactLayoutChecks
                             var frame = (FrameworkElement)editor.FindName("CanvasFrame");
                             var bounds = frame.TransformToAncestor((FrameworkElement)editor.FindName("CanvasScroll")).TransformBounds(new Rect(frame.RenderSize));
                             Require(Math.Abs(bounds.Left + bounds.Width / 2 - workspace.ActualWidth / 2) < 2 && Math.Abs(bounds.Top + bounds.Height / 2 - ((FrameworkElement)editor.FindName("CanvasScroll")).ActualHeight / 2) < 2, "Fit image is no longer centred");
+                            VerifyIslandOverCanvas(editor);
                             if (size.Width == 1420) Save(content, size, Path.Combine(root, "compact-" + theme + "-preview.png"));
                         }
                     }
@@ -65,6 +66,27 @@ public static class CompactLayoutChecks
                 }
             }
             finally { App.Settings = previous; ThemeService.Apply("blue"); }
+        });
+        check("The island follows a small canvas and stays just above the visible canvas at high zoom", () =>
+        {
+            var editor = new MainWindow(true, true);
+            try
+            {
+                editor.PrepareRenderPreview(SelfTest.MakeSample(320, 170), EditorTool.Arrow);
+                var content = (FrameworkElement)editor.Content;
+                Layout(content, new Size(1000, 720));
+                VerifyIslandOverCanvas(editor);
+                var zoom = (ComboBox)editor.FindName("ZoomCombo");
+                Require(zoom.Text == "100%", "The small canvas is not at its fitted size");
+                zoom.SelectedItem = zoom.Items.OfType<ComboBoxItem>().Single(i => Equals(i.Content, "400%"));
+                Layout(content, new Size(600, 440));
+                var scroll = (ScrollViewer)editor.FindName("CanvasScroll");
+                scroll.ScrollToHorizontalOffset(scroll.ScrollableWidth);
+                scroll.ScrollToVerticalOffset(scroll.ScrollableHeight);
+                Layout(content, new Size(600, 440));
+                VerifyIslandOverCanvas(editor);
+            }
+            finally { editor.DisposeRenderPreview(); }
         });
         check("Top options and layers overlay never resize or move the screenshot; focus mode restores the view", () =>
         {
@@ -124,6 +146,21 @@ public static class CompactLayoutChecks
             }
             finally { App.Settings = previous; ThemeService.Apply("blue"); }
         });
+    }
+    private static void VerifyIslandOverCanvas(MainWindow editor)
+    {
+        var workspace = (FrameworkElement)editor.FindName("Workspace");
+        var canvas = (FrameworkElement)editor.FindName("CanvasFrame");
+        var island = (FrameworkElement)editor.FindName("AnnotationBar");
+        var scroll = (ScrollViewer)editor.FindName("CanvasScroll");
+        var viewport = (FrameworkElement)scroll.Template.FindName("PART_ScrollContentPresenter", scroll);
+        var view = viewport.TransformToAncestor(workspace).TransformBounds(new Rect(viewport.RenderSize));
+        var bounds = canvas.TransformToAncestor(workspace).TransformBounds(new Rect(canvas.RenderSize));
+        bounds.Intersect(view);
+        var bar = island.TransformToAncestor(workspace).TransformBounds(new Rect(island.RenderSize));
+        Require(!bounds.IsEmpty && Math.Abs(bar.Bottom + 6 - bounds.Top) < 1.5 &&
+            Math.Abs((bar.Left + bar.Right - bounds.Left - bounds.Right) / 2) < 1.5,
+            $"Island was detached from the visible canvas: {bar}, {bounds}");
     }
     private static void Click(MainWindow editor, string name) => ((ButtonBase)editor.FindName(name)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     private static void Layout(FrameworkElement content, Size size) { content.Measure(size); content.Arrange(new Rect(size)); content.UpdateLayout(); }

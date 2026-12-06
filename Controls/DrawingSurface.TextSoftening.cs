@@ -11,17 +11,19 @@ namespace Screenshots.Controls;
 
 public sealed partial class DrawingSurface
 {
-    private sealed record SoftTextKey(string Text, string Font, double Size, bool Bold, bool Italic, bool Outline, string OutlineColor, double OutlineWidth, string Color, double Radius);
+    private sealed record SoftTextKey(string Text, string Font, double Size, bool Bold, bool Italic, bool Outline, string OutlineColor,
+        double OutlineWidth, string Color, double Radius, double MaxWidth, double MaxHeight, TextAlignment Alignment, TextTrimming Trimming);
     private sealed record SoftTextRaster(SoftTextKey Key, BitmapSource Image, Rect Bounds);
     private readonly Dictionary<Guid, SoftTextRaster> _softText = new();
     internal static double TextSoftness(Annotation a) => double.IsFinite(a.TextBlurRadius) ? Math.Clamp(a.TextBlurRadius, 0, 4) : 0;
     internal static double OutlineWidth(Annotation a) => !a.TextOutline ? 0 : double.IsFinite(a.TextOutlineWidth) && a.TextOutlineWidth > 0 ? Math.Clamp(a.TextOutlineWidth, .25, 12) : Math.Max(1.5, a.FontSize / 16);
     private static Pen OutlinePen(Annotation a) => new(Brush(a.TextOutlineColor), OutlineWidth(a)) { LineJoin = a.TextOutlineWidth > 0 && double.IsFinite(a.TextOutlineWidth) ? PenLineJoin.Round : PenLineJoin.Miter };
-    private void DrawTextGlyphs(DrawingContext dc, Annotation a, FormattedText formatted, Point start)
+    private void DrawTextGlyphs(DrawingContext dc, Annotation a, FormattedText formatted, Point start, double? fittedFontSize = null)
     {
         double radius = TextSoftness(a);
         if (radius <= 0) { DrawSharpText(dc, a, formatted, start); return; }
-        var key = new SoftTextKey(a.Text, a.FontFamily, a.FontSize, a.Bold, a.Italic, a.TextOutline, a.TextOutlineColor, OutlineWidth(a), a.Color, radius);
+        var key = new SoftTextKey(a.Text, a.FontFamily, fittedFontSize ?? a.FontSize, a.Bold, a.Italic, a.TextOutline, a.TextOutlineColor, OutlineWidth(a),
+            a.Color, radius, formatted.MaxTextWidth, formatted.MaxTextHeight, formatted.TextAlignment, formatted.Trimming);
         if (!_softText.TryGetValue(a.Id, out var raster) || raster.Key != key)
         {
             var bounds = formatted.BuildGeometry(new Point()).Bounds; if (bounds.IsEmpty) return;

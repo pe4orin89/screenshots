@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Screenshots.Models;
@@ -35,7 +36,7 @@ public static class ToolIcon
             _ => "M4,4 H20 V20 H4 Z"
         };
         var path = new Path { Data = Geometry.Parse(data), StrokeThickness = 1.65, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-        path.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1) });
+        path.SetBinding(Shape.StrokeProperty, new Binding { Path = new PropertyPath(TextElement.ForegroundProperty), RelativeSource = RelativeSource.Self });
         var canvas = new Canvas { Width = 24, Height = 24, IsHitTestVisible = false }; canvas.Children.Add(path);
         return new Viewbox { Child = canvas, Width = 21, Height = 21, Stretch = Stretch.Uniform, IsHitTestVisible = false };
     }
