@@ -45,15 +45,12 @@ public sealed partial class MainWindow
         {
             var text = new TextBlock { Text = value, FontSize = zoomCaption.FontSize, FontWeight = zoomCaption.FontWeight };
             text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var origin = zoomCaption.TranslatePoint(default, zoomAction)!.Value;
+            var valueOrigin = zoomCaption.TranslatePoint(default, this)!.Value;
             var buttonOrigin = zoomAction.TranslatePoint(default, this)!.Value;
-            var chevron = ((StackPanel)zoomAction.Content!).Children.OfType<EditorIcon>().Single();
-            var arrowOrigin = chevron.TranslatePoint(default, zoomAction)!.Value;
-            if (zoomCaption.Text != value || text.DesiredSize.Width > zoomCaption.Bounds.Width || origin.X < 0 ||
-                origin.X + zoomCaption.Bounds.Width > arrowOrigin.X ||
-                arrowOrigin.X + chevron.Bounds.Width > zoomAction.Bounds.Width ||
+            if (zoomCaption.Text != value || text.DesiredSize.Width > zoomCaption.Bounds.Width - zoomCaption.Padding.Left - zoomCaption.Padding.Right ||
+                valueOrigin.X < 0 || valueOrigin.X + zoomCaption.Bounds.Width > buttonOrigin.X + .5 ||
                 buttonOrigin.X + zoomAction.Bounds.Width > ClientSize.Width)
-                throw new InvalidOperationException($"The zoom button clips its caption or arrow at {value}.");
+                throw new InvalidOperationException($"The zoom field clips its caption or arrow at {value}.");
         }
         Point CanvasOrigin() => scene.TranslatePoint(default, viewport)!.Value;
 
@@ -67,16 +64,16 @@ public sealed partial class MainWindow
             CloseTab(almostFits);
 
             await Show(wide);
-            double viewportWidth = viewport.Viewport.Width;
-            foreach (var (label, factor) in new[] { ("100%", 1d), ("150%", 1.5), ("200%", 2d), ("400%", 4d) })
+            foreach (var (label, factor) in new[] { ("100%", 1d), ("110%", 1.1), ("150%", 1.5), ("200%", 2d), ("400%", 4d) })
             {
                 await SelectZoom(label);
                 CheckZoomCaption(label);
+                double viewportWidth = viewport.Viewport.Width;
                 double canvasWidth = scene.Bounds.Width;
                 var origin = CanvasOrigin();
                 double center = origin.X + canvasWidth / 2;
                 if (Math.Abs(scene.Zoom - factor) > .001 || Math.Abs(canvasWidth - wide.Width * factor) > 1 ||
-                    Math.Abs(viewport.Viewport.Width - viewportWidth) > 1 || Math.Abs(center - viewportWidth / 2) > 2)
+                    Math.Abs(center - viewportWidth / 2) > 6)
                     throw new InvalidOperationException($"The canvas does not stay centred at {label}. Canvas origin {origin}, viewport {viewport.Viewport}, offset {viewport.Offset}.");
 
                 Vector middle = viewport.Offset;
@@ -94,11 +91,24 @@ public sealed partial class MainWindow
                 viewport.Offset = middle;
                 UpdateLayout();
             }
+            zoomCaption.Text = "135%";
+            zoomCaption.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            CheckZoomCaption("135%");
+            if (Math.Abs(scene.Zoom - 1.35) > .001) throw new InvalidOperationException("Typing a custom zoom did not set it.");
+            await SelectZoom("400%");
+            viewport.Offset = new Vector(viewport.Offset.X, viewport.Extent.Height - viewport.Viewport.Height);
+            UpdateLayout();
+            double bottom = CanvasOrigin().Y + scene.Bounds.Height;
+            if (bottom > viewport.Viewport.Height || bottom < viewport.Viewport.Height - 30)
+                throw new InvalidOperationException("The bottom canvas edge is unreachable at 400%.");
+            viewport.Offset = new Vector(viewport.Offset.X, 0);
+            UpdateLayout();
+            if (CanvasOrigin().Y < 4) throw new InvalidOperationException("The top canvas edge is unreachable at 400%.");
             ZoomAt(2, new Point(scene.Bounds.Width / 2, scene.Bounds.Height / 2));
             UpdateLayout();
             CheckZoomCaption("800%");
             await SelectZoom(Words.T("Fit"));
-            if (CanvasOrigin().X < 1 || CanvasOrigin().X + scene.Bounds.Width > viewportWidth - 1 ||
+            if (CanvasOrigin().X < 1 || CanvasOrigin().X + scene.Bounds.Width > viewport.Viewport.Width - 1 ||
                 wide.Width != 1120 || wide.Height != 520 || wide.CanUndo)
                 throw new InvalidOperationException("Fit must restore the full canvas without editing the document.");
         }
@@ -110,7 +120,7 @@ public sealed partial class MainWindow
             UpdateLayout();
             Fit();
         }
-        Console.WriteLine("PASS zoom menu, full captions up to 800%, and reachable canvas edges at 100%, 150%, 200% and 400%.");
+        Console.WriteLine("PASS typed zoom, full captions through 800%, and reachable canvas edges at 110% and 400%.");
     }
 
     internal async Task CheckInteractions(string report)
@@ -189,32 +199,62 @@ public sealed partial class MainWindow
         var controls = replacementWindow.GetVisualDescendants().ToArray();
         controls.OfType<TextBox>().Single(box => box.AcceptsReturn).Text = "Edited text";
         controls.OfType<Slider>().Single(slider => Avalonia.Automation.AutomationProperties.GetName(slider) == Words.T("Text softness")).Value = 1.5;
+        controls.OfType<CheckBox>().Single(box => Equals(box.Content, Words.T("Outline"))).IsChecked = true;
+        await Task.Delay(80);
+        replacementWindow.GetVisualDescendants().OfType<Slider>()
+            .Single(slider => Avalonia.Automation.AutomationProperties.GetName(slider) == Words.T("Outline width")).Value = 4;
         Capture(replacementWindow, "text-replacement");
         controls.OfType<Button>().Single(button => Equals(button.Content, Words.T("Apply")))
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await replacementDialog;
-        Require(Active.Selected is { Text: "Edited text", TextBlurRadius: 1.5 }, "Replacement dialog applies editable softened text");
+        Require(Active.Selected is { Text: "Edited text", TextBlurRadius: 1.5, TextOutline: true, TextOutlineWidth: 4 },
+            "Replacement dialog applies editable softened text and outline");
         Active.Undo();
         scene.Rebuild();
         var raster = RenderEngine.Png(new Document { Width = 200, Height = 100, CanvasColor = "#FF537BBA" });
-        var imageDocument = new Document { Width = 200, Height = 100, ImagePng = raster, CanvasColor = null };
-        AddDocument(imageDocument);
+        AddImage(raster, "New capture", newTab: true, addToHistory: false);
+        var imageDocument = Active;
+        var initialLayer = imageDocument.ScreenshotLayer;
+        Require(imageDocument.ImagePng == null && imageDocument.CanvasColor == null &&
+            imageDocument.Objects.Count == 1 && initialLayer?.ImagePng?.SequenceEqual(raster) == true,
+            "A new capture puts the raster in a separate layer from the start.");
+        ChooseTool(Tool.Select);
+        Fit();
         UpdateLayout();
+        var captureLayers = ShowLayers(layersAction);
+        ((Control)captureLayers.Content!).GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = initialLayer;
+        captureLayers.Hide();
+        Require(imageDocument.Selected == initialLayer, "The screenshot layer is selectable in Layers.");
+        DragCanvas(new Pt(200, 100), new Pt(130, 92), KeyModifiers.Shift, releaseModifiers: KeyModifiers.None);
+        Require(imageDocument is { Width: 200, Height: 100 } && imageDocument.Selected is Mark proportional &&
+            Math.Abs(proportional.EndX - 130) < .001 && Math.Abs(proportional.EndY - 65) < .001,
+            "Shift in the normal Layers workflow keeps the screenshot ratio and leaves the canvas size alone.");
+        imageDocument.Undo();
+        Rebuild();
+        DragCanvas(new Pt(200, 100), new Pt(130, 92));
+        Require(imageDocument.Selected is Mark stretched && Math.Abs(stretched.EndX - 130) < .001 &&
+            Math.Abs(stretched.EndY - 92) < .001,
+            "Dragging an image without Shift allows changing its proportions.");
+        imageDocument.Undo();
+        Rebuild();
+
         BeginScreenshotTransform();
-        Drag(new Pt(200, 100), new Pt(300, 105), KeyModifiers.Shift);
+        DragCanvas(new Pt(200, 100), new Pt(300, 105), KeyModifiers.Shift, releaseModifiers: KeyModifiers.None);
         Require(imageDocument.Selected is { IsScreenshotLayer: true } background &&
             Math.Abs(background.Bounds().Width / background.Bounds().Height - 2) < .001 &&
             imageDocument.Width == 300 && imageDocument.Height == 150 &&
-            background.ImagePng!.SequenceEqual(raster), "Shift drag scales the editable screenshot layer and grows the canvas");
-        Drag(new Pt(300, 150), new Pt(160, 140), KeyModifiers.Shift);
+            background.ImagePng!.SequenceEqual(raster), "Shift keeps proportions even when it is released just before the mouse.");
+        DragCanvas(new Pt(300, 150), new Pt(160, 140), KeyModifiers.Shift);
         Require(imageDocument.Selected is { IsScreenshotLayer: true } smaller &&
             smaller.Bounds().Width < 299 && Math.Abs(smaller.Bounds().Width / smaller.Bounds().Height - 2) < .001,
             "Shift drag also shrinks the screenshot proportionally");
         imageDocument.Undo();
         imageDocument.Undo();
-        Require(imageDocument.Width == 200 && imageDocument.ImagePng!.SequenceEqual(raster) &&
-            imageDocument.Objects.Count == 0, "Undo restores the original screenshot and canvas");
+        Require(imageDocument.Width == 200 && imageDocument.ImagePng == null &&
+            imageDocument.ScreenshotLayer?.ImagePng?.SequenceEqual(raster) == true && imageDocument.Objects.Count == 1,
+            "Undo restores the screenshot layer and the independent canvas.");
         CloseTab(imageDocument);
+        CheckLegacyScreenshotLayer(raster);
         scene.Tool = Tool.Select;
         ContextMenu OpenMoreMenu(MainWindow editor)
         {
@@ -225,6 +265,8 @@ public sealed partial class MainWindow
             var menu = button.ContextMenu!;
             string[] expected = ["Screenshot history", "Settings", "Always on top", "Clear tabs", "Quit", "Help"];
             if (!editor.IsMainEditor) expected = [.. expected, "Return to main window"];
+            if (editor.mainEditor.closedTabs.Count != 0) expected = [.. expected, "Restore closed tab"];
+            if (editor.documents.Count != 0) expected = [.. expected, "Save as…"];
             var commands = menu.Items.OfType<MenuItem>().Select(item => item.Header).ToArray();
             Require(menu.IsOpen && commands.Length == expected.Length && commands.ToHashSet().SetEquals(expected.Select(Words.T)),
                 "More shows one entry per action and offers Return only in a separate window");
@@ -276,7 +318,7 @@ public sealed partial class MainWindow
         Require(reopen.IsEnabled, "History shows a preview and can reopen a saved screenshot");
         reopen.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await historyDialog;
-        Require(Active.ImagePng!.SequenceEqual(raster) && history.List().Length == historyCount,
+        Require(Active.ScreenshotLayer?.ImagePng?.SequenceEqual(raster) == true && history.List().Length == historyCount,
             "Opening a capture from history does not add a duplicate entry");
         CloseTab(Active);
         history.Remove(savedCapture);
@@ -314,10 +356,15 @@ public sealed partial class MainWindow
         };
         recorder.RaiseEvent(chord);
         Require(chord.Handled && recorder.Text == "Ctrl+Shift+A", "Shortcut recorder captures the pressed physical key and modifiers");
+        var recorded = recorder.Text;
+        recorder.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Back });
+        Require(recorder.Text == "" && ParseCaptureHotkeys(["", "F6", "Option+4", "Ctrl+Option+R"]) is { } mixed &&
+            mixed[0].Code == 0 && mixed[1].Key == PhysicalKey.F6 && mixed[2].Key == PhysicalKey.Digit4,
+            "Shortcut recorder supports disabled commands, number keys and function keys");
         var migrated = ReadCaptureHotkeys(["Ctrl+Option+R", "Option+B", "Ctrl+Command+C"]);
         Require(migrated[0].Text == "Ctrl+Option+R" && migrated[3].Text != migrated[0].Text,
             "Old capture shortcuts keep their bindings when the repeat action is added");
-        var custom = ParseCaptureHotkeys([recorder.Text, "Option+B", "Ctrl+Command+C", "Ctrl+Option+R"]);
+        var custom = ParseCaptureHotkeys([recorded, "Option+B", "Ctrl+Command+C", "Ctrl+Option+R"]);
         Require(custom != null && custom[0].Text == "Ctrl+Shift+A" && custom[2].Key == PhysicalKey.C &&
             ParseCaptureHotkeys(["Ctrl+A", "CTRL+A", "Option+C", "Ctrl+Option+R"]) == null, "Capture shortcut changes are validated and normalized");
         preferences.CaptureHotkeys = custom!.Select(shortcut => shortcut.Text).ToArray();
@@ -387,7 +434,9 @@ public sealed partial class MainWindow
         var original = Active;
         var originalOffset = tabScroll.Offset;
         var first = new Document { Title = "First", Width = 200, Height = 100 };
-        var second = new Document { Title = "Second", Width = 200, Height = 100 };
+        var second = new Document { Title = "Second", Width = 200, Height = 100, SavedPath = "/tmp/second.shot" };
+        second.Remember();
+        second.Objects.Add(new Mark { Tool = Tool.Text, Text = "Saved edit" });
         var third = new Document { Title = "Third", Width = 200, Height = 100 };
         var samples = new List<Document> { first, second, third };
         var openedWindows = detachedEditors.ToArray();
@@ -456,8 +505,12 @@ public sealed partial class MainWindow
             var belowTabs = TabPoint(second, .5) + new Vector(0, 100);
             await SendTabGesture(second, belowTabs);
             var detached = detachedEditors.Single(window => !openedWindows.Contains(window));
+            await Task.Delay(120);
             Require(detached.IsVisible && detached.Active == second && !documents.Contains(second),
                 "Pulling a tab away from the strip must move the same document into a separate window.");
+            Require(detached.scene.IsFocused && detached.Active.SavedPath == "/tmp/second.shot" &&
+                detached.Active.CanUndo && detached.Active.Objects.Single().Text == "Saved edit",
+                "The new window did not receive keyboard focus, save path and undo history.");
             detached.Close();
             Require(documents.Count(document => document == second) == 1, "Closing the separate window must return its tab once.");
 

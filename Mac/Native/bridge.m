@@ -66,6 +66,50 @@ static CGRect display_bounds(NSScreen *screen) {
     return identifier ? CGDisplayBounds(identifier.unsignedIntValue) : CGRectNull;
 }
 
+typedef struct { int x, y, width, height; } SSDisplay;
+
+int ss_displays(int cursor_only, SSDisplay *output, int capacity) {
+    @autoreleasepool {
+        NSArray<NSScreen *> *screens = NSScreen.screens;
+        if (cursor_only) {
+            NSPoint pointer = NSEvent.mouseLocation;
+            for (NSScreen *screen in screens) {
+                if (!NSPointInRect(pointer, screen.frame)) continue;
+                screens = @[screen];
+                break;
+            }
+            if (screens.count > 1) screens = @[screens.firstObject];
+        }
+        int count = (int)screens.count;
+        if (!output || capacity <= 0) return count;
+        int written = 0;
+        for (NSScreen *screen in screens) {
+            if (written == capacity) break;
+            CGRect bounds = CGRectIntegral(display_bounds(screen));
+            if (CGRectIsEmpty(bounds)) continue;
+            output[written++] = (SSDisplay){ (int)bounds.origin.x, (int)bounds.origin.y,
+                (int)bounds.size.width, (int)bounds.size.height };
+        }
+        return written;
+    }
+}
+
+uint32_t ss_foreground_window(void) {
+    @autoreleasepool {
+        pid_t pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+        NSArray<NSDictionary *> *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+            kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+        for (NSDictionary *window in windows) {
+            if ([window[(__bridge NSString *)kCGWindowOwnerPID] intValue] != pid || [window[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
+            CGRect bounds;
+            if (CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)window[(__bridge NSString *)kCGWindowBounds], &bounds) &&
+                bounds.size.width >= 2 && bounds.size.height >= 2)
+                return [window[(__bridge NSString *)kCGWindowNumber] unsignedIntValue];
+        }
+        return 0;
+    }
+}
+
 int ss_region_available(int x, int y, int width, int height) {
     if (width < 2 || height < 2) return 0;
     CGRect region = CGRectMake(x, y, width, height);
@@ -235,27 +279,39 @@ void ss_hotkeys_stop(void) {
     if (handler) { RemoveEventHandler(handler); handler = NULL; }
     shortcut_callback = NULL;
 }
-int ss_hotkeys_start(void (*callback)(int), const unsigned char *letters, const unsigned char *modifiers) {
+int ss_hotkeys_start(void (*callback)(int), const unsigned char *symbols, const unsigned char *modifiers) {
     ss_hotkeys_stop(); shortcut_callback = callback;
     EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
     if (InstallApplicationEventHandler(hotkey_event, 1, &type, NULL, &handler) != noErr) return 0;
-    const UInt32 keys[] = {
+    const UInt32 letters[] = {
         kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G,
         kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M, kVK_ANSI_N,
         kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U,
         kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z
     };
+    const UInt32 digits[] = {
+        kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
+        kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9
+    };
+    const UInt32 functions[] = {
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20
+    };
     int registered = 0;
     for (int i = 0; i < ShortcutCount; ++i) {
         EventHotKeyID identity = { 'ScSh', (UInt32)i };
-        unsigned int letter = letters[i] - 'A';
-        if (letter >= sizeof(keys) / sizeof(*keys)) continue;
+        unsigned int symbol = symbols[i];
+        UInt32 key;
+        if (symbol >= 'A' && symbol <= 'Z') key = letters[symbol - 'A'];
+        else if (symbol >= '0' && symbol <= '9') key = digits[symbol - '0'];
+        else if (symbol >= 129 && symbol <= 148) key = functions[symbol - 129];
+        else continue;
         UInt32 flags = 0;
         if (modifiers[i] & 1) flags |= controlKey;
         if (modifiers[i] & 2) flags |= optionKey;
         if (modifiers[i] & 4) flags |= shiftKey;
         if (modifiers[i] & 8) flags |= cmdKey;
-        if (RegisterEventHotKey(keys[letter], flags, identity, GetApplicationEventTarget(), 0, &shortcuts[i]) == noErr) registered |= 1 << i;
+        if (RegisterEventHotKey(key, flags, identity, GetApplicationEventTarget(), 0, &shortcuts[i]) == noErr) registered |= 1 << i;
     }
     return registered;
 }

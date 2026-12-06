@@ -1,57 +1,42 @@
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Screenshots.Mac.Core;
 
 namespace Screenshots.Mac;
 
 public sealed partial class SceneSurface
 {
+    private const int RotationGrip = 8;
     private int canvasGrip = -1;
-    private Rect? canvasPreview;
     private bool transformScreenshot;
-    private Point gripOffset;
+    private Pt gripOffset;
+    private Box? canvasPreview;
+    private Affine resizeTransform = new();
+    private Box resizeOriginal;
+    private double resizeStartAngle;
+    private double resizeTurn;
+    private Point lastResizePoint;
     private byte[]? measuredScreenshot;
     private RenderEngine.ScreenshotContent screenshotContent;
-    private Bitmap? transformedPreview;
-    private Rect CanvasBounds => new(0, 0, Document.Width * Zoom, Document.Height * Zoom);
-    private Mark? ScreenshotLayer => Document.Objects.FirstOrDefault(mark => mark.Tool == Tool.Image && mark.IsScreenshotLayer);
+    private Mark? screenshotDraft;
+    private Box CanvasBounds => new(0, 0, Document.Width, Document.Height);
+    private Mark? ScreenshotLayer => Document.ScreenshotLayer;
     private byte[]? ScreenshotPixels => ScreenshotLayer?.ImagePng ?? Document.ImagePng;
     public bool HasScreenshot => ScreenshotPixels != null;
 
-    private RenderEngine.ScreenshotContent ScreenshotBounds()
+    private (Box Bounds, Affine Transform) ResizeFrame()
     {
-        var image = ScreenshotPixels!;
+        if (!transformScreenshot || ScreenshotPixels is not byte[] image) return (CanvasBounds, new());
         if (image != measuredScreenshot)
         {
             screenshotContent = RenderEngine.GetScreenshotContent(image);
             measuredScreenshot = image;
         }
-        return screenshotContent;
-    }
 
-    private Rect ResizeBounds
-    {
-        get
-        {
-            if (!transformScreenshot || !HasScreenshot) return CanvasBounds;
-            var content = ScreenshotBounds();
-            var layer = ScreenshotLayer?.Bounds() ?? new Box(0, 0, content.PixelWidth, content.PixelHeight);
-            double scaleX = layer.Width * Zoom / content.PixelWidth, scaleY = layer.Height * Zoom / content.PixelHeight;
-            var area = content.Area;
-            return new Rect(layer.X * Zoom + area.Left * scaleX, layer.Y * Zoom + area.Top * scaleY,
-                area.Width * scaleX, area.Height * scaleY);
-        }
-    }
-
-    private void DrawTransformedScreenshot(DrawingContext context, Bitmap image)
-    {
-        var content = ScreenshotBounds();
-        var area = content.Area;
-        double scaleX = image.Size.Width / content.PixelWidth, scaleY = image.Size.Height / content.PixelHeight;
-        var source = new Rect(area.Left * scaleX, area.Top * scaleY, area.Width * scaleX, area.Height * scaleY);
-        context.DrawImage(image, source, canvasPreview ?? ResizeBounds);
+        var layer = ScreenshotLayer;
+        var bounds = layer?.Bounds() ?? new Box(0, 0, screenshotContent.PixelWidth, screenshotContent.PixelHeight);
+        return (screenshotContent.VisibleBounds(bounds), layer?.FullTransform() ?? new());
     }
 
     public void EnterResizeMode(bool transform)
@@ -59,78 +44,132 @@ public sealed partial class SceneSurface
         CancelCanvasResize();
         Tool = Tool.CanvasResize;
         transformScreenshot = transform;
-        if (transform && HasScreenshot) ScreenshotBounds();
+        if (transform && HasScreenshot) ResizeFrame();
         InvalidateVisual();
     }
 
-    private static Point Grip(Rect box, int index) => index switch
+    private static Pt Grip(Box box, int index) => index switch
     {
-        0 => box.TopLeft, 1 => new(box.Center.X, box.Top), 2 => box.TopRight,
-        3 => new(box.Right, box.Center.Y), 4 => box.BottomRight,
-        5 => new(box.Center.X, box.Bottom), 6 => box.BottomLeft,
-        _ => new(box.Left, box.Center.Y)
+        0 => new(box.X, box.Y), 1 => new(box.Center.X, box.Y), 2 => new(box.X + box.Width, box.Y),
+        3 => new(box.X + box.Width, box.Center.Y), 4 => new(box.X + box.Width, box.Y + box.Height),
+        5 => new(box.Center.X, box.Y + box.Height), 6 => new(box.X, box.Y + box.Height),
+        _ => new(box.X, box.Center.Y)
     };
+
+    private Pt RotationPoint(Box bounds, Affine transform)
+    {
+        var top = transform.Map(Grip(bounds, 1));
+        var outward = top - transform.Map(bounds.Center);
+        if (outward.Length < .01) outward = transform.Map(new(bounds.Center.X, bounds.Y - 1)) - top;
+        var offset = outward * (21 / (Zoom * Math.Max(.01, outward.Length)));
+        return CanvasBounds.Contains(top + offset) ? top + offset : top - offset;
+    }
+
+    private static double Direction(Pt center, Pt point) =>
+        Math.Atan2(point.Y - center.Y, point.X - center.X) * 180 / Math.PI;
+
+    private static double Turn(double angle, bool snap) => snap ? Math.Round(angle / 15) * 15 : angle;
 
     private void DrawCanvasResize(DrawingContext context)
     {
         if (Tool != Tool.CanvasResize || transformScreenshot && !HasScreenshot) return;
-        var box = canvasPreview ?? ResizeBounds;
+        var (bounds, transform) = ResizeFrame();
+        bounds = canvasPreview ?? screenshotDraft?.Bounds() ?? bounds;
+        transform = screenshotDraft?.Transform ?? transform;
         for (int i = 0; i < 8; i++)
-            Dot(context, Grip(box, i), 4);
+            Dot(context, ViewPoint(transform.Map(Grip(bounds, i))), 4);
+        if (transformScreenshot) DrawRotationGrip(context, bounds, transform);
     }
+
+    private void DrawRotationGrip(DrawingContext context, Box bounds, Affine transform)
+    {
+        var rotation = ViewPoint(RotationPoint(bounds, transform));
+        context.DrawLine(SelectionWhite, ViewPoint(transform.Map(Grip(bounds, 1))), rotation);
+        Dot(context, rotation, 4);
+    }
+
+    private Pt CanvasPoint(Point view) => new(view.X / Zoom, view.Y / Zoom);
 
     private void BeginCanvasResize(PointerPressedEventArgs e)
     {
         if (transformScreenshot && !HasScreenshot) return;
-        var point = e.GetPosition(this);
-        var bounds = ResizeBounds;
-        for (int i = 0; i < 8; i++)
+        var pointer = CanvasPoint(e.GetPosition(this));
+        (resizeOriginal, resizeTransform) = ResizeFrame();
+        double nearest = 10 / Zoom;
+        for (int i = 0; i <= (transformScreenshot ? RotationGrip : 7); i++)
         {
-            var handle = Grip(bounds, i);
-            var delta = point - handle;
-            if (delta.X * delta.X + delta.Y * delta.Y > 100) continue;
+            var handle = i == RotationGrip ? RotationPoint(resizeOriginal, resizeTransform) :
+                resizeTransform.Map(Grip(resizeOriginal, i));
+            double distance = (pointer - handle).Length;
+            if (distance >= nearest) continue;
+            nearest = distance;
             canvasGrip = i;
-            gripOffset = new Point(delta.X, delta.Y);
+        }
+        if (canvasGrip >= 0)
+        {
+            resizeStartAngle = Direction(resizeTransform.Map(resizeOriginal.Center), pointer);
+            resizeTurn = 0;
+            lastResizePoint = e.GetPosition(this);
+            if (canvasGrip != RotationGrip)
+                gripOffset = resizeTransform.Unmap(pointer) - Grip(resizeOriginal, canvasGrip);
             e.Pointer.Capture(this);
-            if (transformScreenshot && ScreenshotPixels is byte[] bytes)
-            {
-                using var stream = new MemoryStream(bytes);
-                transformedPreview = new Bitmap(stream);
-                Rebuild();
-            }
-            break;
         }
         e.Handled = true;
     }
 
     private void UpdateCanvasResize(Point point, KeyModifiers modifiers)
     {
-        var box = ResizeBounds;
-        var result = ResizeGeometry.Drag(new Box(box.X, box.Y, box.Width, box.Height), canvasGrip,
-            new Pt(point.X - gripOffset.X, point.Y - gripOffset.Y), modifiers.HasFlag(KeyModifiers.Shift), Zoom);
-        canvasPreview = new Rect(result.X, result.Y, result.Width, result.Height);
+        lastResizePoint = point;
+        var pointer = CanvasPoint(point);
+        bool shift = modifiers.HasFlag(KeyModifiers.Shift);
+        var target = resizeOriginal;
+        var transform = resizeTransform;
+        if (canvasGrip == RotationGrip)
+        {
+            var center = transform.Map(target.Center);
+            resizeTurn = Turn(Direction(center, pointer) - resizeStartAngle, shift);
+            if (Math.Abs(resizeTurn) < .00001 && screenshotDraft == null) return;
+            transform = Affine.Rotate(center, resizeTurn).After(resizeTransform);
+        }
+        else
+        {
+            target = ResizeGeometry.Drag(resizeOriginal, canvasGrip, resizeTransform.Unmap(pointer) - gripOffset, shift);
+            if (target == resizeOriginal && screenshotDraft == null && canvasPreview == null) return;
+        }
+
+        if (transformScreenshot)
+        {
+            screenshotDraft ??= RenderEngine.CreateScreenshotLayer(Document, screenshotContent);
+            screenshotDraft.SetImageBounds(target);
+            screenshotDraft.Transform = transform;
+            DrawBitmap();
+        }
+        else canvasPreview = target;
         InvalidateVisual();
     }
 
     private void CompleteCanvasResize(PointerReleasedEventArgs e)
     {
-        UpdateCanvasResize(e.GetPosition(this), e.KeyModifiers);
-        var box = canvasPreview!.Value;
-        var oldBounds = ResizeBounds;
+        // A mouse-up without movement must commit the preview the user just saw.
+        var point = e.GetPosition(this);
+        if (point != lastResizePoint) UpdateCanvasResize(point, e.KeyModifiers);
+        var draft = screenshotDraft;
+        var bounds = canvasPreview;
+        bool rotated = canvasGrip == RotationGrip && Math.Abs(Math.IEEERemainder(resizeTurn, 360)) > .00001;
         CancelCanvasResize();
         e.Pointer.Capture(null);
-        if (box == oldBounds) return;
-        var target = new Box(box.X / Zoom, box.Y / Zoom, box.Width / Zoom, box.Height / Zoom);
         try
         {
-            if (transformScreenshot) RenderEngine.TransformScreenshot(Document, target, ScreenshotBounds());
-            else
+            if (draft != null && (rotated || draft.Bounds() != resizeOriginal))
+                RenderEngine.TransformScreenshot(Document, draft);
+            else if (bounds is Box box && box != resizeOriginal)
             {
-                int left = (int)Math.Round(target.X), top = (int)Math.Round(target.Y);
-                int width = (int)Math.Round(target.X + target.Width) - left;
-                int height = (int)Math.Round(target.Y + target.Height) - top;
+                int left = (int)Math.Round(box.X), top = (int)Math.Round(box.Y);
+                int width = (int)Math.Round(box.X + box.Width) - left;
+                int height = (int)Math.Round(box.Y + box.Height) - top;
                 if (!RenderEngine.ResizeCanvas(Document, width, height, -left, -top, Document.CanvasColor)) return;
             }
+            else return;
         }
         catch (InvalidDataException)
         {
@@ -150,11 +189,10 @@ public sealed partial class SceneSurface
         if (canvasGrip < 0) return;
         canvasGrip = -1;
         canvasPreview = null;
-        if (transformedPreview != null)
+        if (screenshotDraft != null)
         {
-            transformedPreview.Dispose();
-            transformedPreview = null;
-            Rebuild();
+            screenshotDraft = null;
+            DrawBitmap();
         }
         InvalidateVisual();
     }

@@ -11,6 +11,7 @@ public sealed partial class SceneSurface
     private sealed record GroupGesture(Pt Start, Box? Frame, int Grip, OriginalMark[] Marks, Guid[] InitialSelection)
     {
         internal bool Started { get; set; }
+        internal Pt? LastPoint { get; set; }
     }
     private GroupGesture? groupGesture;
     private Box? marquee;
@@ -144,6 +145,7 @@ public sealed partial class SceneSurface
     private bool UpdateGroupGesture(Pt point, KeyModifiers modifiers)
     {
         if (groupGesture is not { } gesture) return false;
+        gesture.LastPoint = point;
         Pt delta = point - gesture.Start;
         if (!gesture.Started && delta.Length * Zoom < 5) return true;
         if (gesture.Frame == null)
@@ -167,7 +169,8 @@ public sealed partial class SceneSurface
     private bool CompleteGroupGesture(PointerReleasedEventArgs e)
     {
         if (groupGesture is not { } gesture) return false;
-        UpdateGroupGesture(World(e.GetPosition(this)), e.KeyModifiers);
+        var point = World(e.GetPosition(this));
+        if (point != gesture.LastPoint) UpdateGroupGesture(point, e.KeyModifiers);
         if (marquee is Box area)
         {
             var inside = Document.Objects.Where(SelectableObject).Where(mark =>

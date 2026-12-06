@@ -11,6 +11,7 @@ namespace Screenshots.Mac;
 public sealed partial class MainWindow
 {
     private Document? textReplacementDocument;
+    private bool clearSelectedBackground;
 
     private void BeginCanvasResize() => BeginResize(false);
     private void BeginScreenshotTransform() => BeginResize(true);
@@ -28,27 +29,91 @@ public sealed partial class MainWindow
         SetStatus(Words.T(screenshot ? "Drag the screenshot handles. Shift keeps proportions." : "Drag the canvas edges to resize."));
     }
 
-    private void BeginTextReplacement()
+    private void BeginTextReplacement() => BeginTextOperation(false);
+    private void BeginClearToBackground() => BeginTextOperation(true);
+
+    private void BeginTextOperation(bool clear)
     {
         if (documents.Count == 0 || busy) return;
         scene.FinishText(true);
         var document = Active;
         if (document.Selected is { Tool: Tool.Text or Tool.ProcessBlock } mark)
         {
-            Run(() => EditReplacement(document, mark.Clone(), original: mark));
+            if (!clear) Run(() => EditReplacement(document, mark.Clone(), original: mark));
+            else
+            {
+                if (mark.Tool == Tool.Text) document.Delete();
+                else { document.Remember(); mark.Text = ""; }
+                Rebuild();
+            }
             return;
         }
         if (scene.Region is { Width: >= 2, Height: >= 2 } area)
         {
-            Run(() => ReplaceSelectedText(document, area));
+            Run(() => EditTextArea(document, area, clear));
             return;
         }
         textReplacementDocument = document;
+        clearSelectedBackground = clear;
         document.SelectedId = null;
         scene.Tool = Tool.RegionSelect;
         scene.ClearRegion();
         RefreshControls();
-        SetStatus(Words.T("Select the text to replace."));
+        scene.Focus();
+        SetStatus(Words.T(clear ? "Select the area to clear." : "Select the text to replace."));
+    }
+
+    private Task EditTextArea(Document document, Box area, bool clear) =>
+        clear ? ClearArea(document, area) : ReplaceSelectedText(document, area);
+
+    private async Task ClearArea(Document document, Box area)
+    {
+        if (busy || Active != document) return;
+        var sample = RenderEngine.SampleText(document, area);
+        var draft = new Mark { Tool = Tool.Text, Text = "" };
+        var patch = RenderEngine.ReplacementPatch(sample.Area, sample.Background);
+        string background = sample.Background;
+        var window = Dialogs.Window(this, "Clear to background", 450, 240);
+        var swatch = new Border { Height = 38, CornerRadius = new CornerRadius(6) };
+
+        void PreviewBackground(string value)
+        {
+            background = value;
+            patch = RenderEngine.ReplacementPatch(sample.Area, value);
+            swatch.Background = new SolidColorBrush(Color.Parse(value));
+            scene.PreviewMark(document, draft, null, patch);
+        }
+
+        var colour = Button("Background colour", () => Run(async () =>
+        {
+            string initial = background;
+            var value = await Colour(window, initial, PreviewBackground);
+            PreviewBackground(value ?? initial);
+        }));
+        var panel = new StackPanel
+        {
+            Spacing = 10,
+            Children = { Preview(swatch), Row(colour,
+                Button("Transparent", () => PreviewBackground("#00000000"))) }
+        };
+        var apply = Button("Apply", () =>
+        {
+            if (Active == document)
+            {
+                document.Remember();
+                document.Objects.Add(patch);
+                document.SelectedId = patch.Id;
+                scene.ClearMarkPreview(draft);
+                scene.ClearRegion();
+                scene.Tool = Tool.Select;
+                Rebuild();
+            }
+            window.Close();
+        });
+        SetContent(window, panel, Row(Button("Cancel", () => window.Close()), apply));
+        PreviewBackground(background);
+        try { await window.ShowDialog(this); }
+        finally { scene.ClearMarkPreview(draft); }
     }
 
     private async Task ReplaceSelectedText(Document document, Box area)
@@ -112,6 +177,9 @@ public sealed partial class MainWindow
         var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1);
         var bold = new CheckBox { Content = Words.T("Bold"), IsChecked = draft.Bold };
         var italic = new CheckBox { Content = Words.T("Italic"), IsChecked = draft.Italic };
+        var outline = new CheckBox { Content = Words.T("Outline"), IsChecked = draft.TextOutline };
+        var (outlineWidthControl, outlineWidth) = NumberSlider("Outline width", draft.TextOutlineWidth, .25, 12, .25);
+        var outlinePanel = new StackPanel { Spacing = 6, IsVisible = draft.TextOutline };
         bool applyingSuggestion = false;
         string background = sample?.Background ?? "#00000000";
         var preview = new Image { MaxHeight = 148, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
@@ -127,6 +195,8 @@ public sealed partial class MainWindow
             draft.TextBlurRadius = Read(softness, 0, 4);
             draft.Bold = bold.IsChecked == true;
             draft.Italic = italic.IsChecked == true;
+            draft.TextOutline = outline.IsChecked == true;
+            if (draft.TextOutline) draft.TextOutlineWidth = Read(outlineWidth, .25, 12);
         }
 
         void RefreshPreview()
@@ -159,6 +229,12 @@ public sealed partial class MainWindow
         softness.TextChanged += (_, _) => RefreshPreview();
         bold.IsCheckedChanged += (_, _) => RefreshPreview();
         italic.IsCheckedChanged += (_, _) => RefreshPreview();
+        outlineWidth.TextChanged += (_, _) => RefreshPreview();
+        outline.IsCheckedChanged += (_, _) =>
+        {
+            outlinePanel.IsVisible = outline.IsChecked == true;
+            RefreshPreview();
+        };
         panel.Children.Add(input);
         if (matches is { Count: > 0 })
         {
@@ -179,7 +255,16 @@ public sealed partial class MainWindow
         }
         panel.Children.Add(FormField("Font", family));
         panel.Children.Add(sizeControl);
-        panel.Children.Add(Row(bold, italic));
+        panel.Children.Add(Row(bold, italic, outline));
+        outlinePanel.Children.Add(outlineWidthControl);
+        outlinePanel.Children.Add(Button("Outline colour", () => Run(async () =>
+        {
+            string initial = draft.TextOutlineColor;
+            var colour = await Colour(window, initial, next => { draft.TextOutlineColor = next; RefreshPreview(); });
+            draft.TextOutlineColor = colour ?? initial;
+            RefreshPreview();
+        })));
+        panel.Children.Add(outlinePanel);
         panel.Children.Add(softnessControl);
         var ink = Button("Text colour", () => Run(async () =>
         {
@@ -204,6 +289,7 @@ public sealed partial class MainWindow
         panel.Children.Add(error);
         size.TextChanged += (_, _) => error.IsVisible = false;
         softness.TextChanged += (_, _) => error.IsVisible = false;
+        outlineWidth.TextChanged += (_, _) => error.IsVisible = false;
         var actions = Row(Button("Cancel", () => window.Close()), Button("Apply", () =>
         {
             try { ReadDraft(); }

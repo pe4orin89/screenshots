@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -23,7 +22,8 @@ public sealed partial class MainWindow : Window
         HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         ClipToBounds = true,
-        BringIntoViewOnFocusChange = false
+        BringIntoViewOnFocusChange = false,
+        AllowAutoHide = false
     };
     private readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
     {
         ("region", "Region", "Ctrl+Option+S"),
         ("window", "Window", "Ctrl+Option+W"),
-        ("monitor", "Main display", "Ctrl+Option+M"),
+        ("monitor", "Display under pointer", "Ctrl+Option+M"),
         ("last", "Repeat last area", "Ctrl+Option+R")
     };
 
@@ -58,8 +58,8 @@ public sealed partial class MainWindow : Window
         mainEditor = parent ?? this;
         preferences = parent?.preferences ?? Preferences.Load(PlatformServices.SettingsPath);
         Words.Current = Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage);
-        Title = "Screenshots 0.13.0 Preview 4 — Apple Silicon";
-        Width = 1320; Height = 860; MinWidth = 850; MinHeight = 560; Topmost = preferences.AlwaysOnTop;
+        Title = "Screenshots 0.13.0 Preview 7 — Apple Silicon";
+        Width = 1320; Height = 860; MinWidth = 600; MinHeight = 440; Topmost = preferences.AlwaysOnTop;
         scene.Defaults = tool => { var mark = preferences.For(tool); if (tool == Tool.ProcessBlock) mark.Text = Words.T("Process step"); return mark; };
         scene.Changed = Changed;
         scene.ResizeRejected = () => SetStatus(Words.T("Canvas size is outside supported limits."));
@@ -68,9 +68,11 @@ public sealed partial class MainWindow : Window
             if (textReplacementDocument != Active) return;
             var document = Active;
             textReplacementDocument = null;
-            Dispatcher.UIThread.Post(() => { if (Active == document) Run(() => ReplaceSelectedText(document, area)); });
+            bool clear = clearSelectedBackground;
+            Dispatcher.UIThread.Post(() => { if (Active == document) Run(() => EditTextArea(document, area, clear)); });
         };
-        scene.ContextMenu = new ContextMenu { ItemsSource = new[] { Menu("Replace text", BeginTextReplacement, "ocr"), Menu("Resize canvas", BeginCanvasResize, "crop"), Menu("Transform screenshot", BeginScreenshotTransform, "crop") } };
+        scene.ContextMenu = new ContextMenu { ItemsSource = new[] { Menu("Replace text", BeginTextReplacement, "ocr"),
+            Menu("Clear to background", BeginClearToBackground, "erase"), Menu("Resize canvas", BeginCanvasResize, "crop"), Menu("Transform screenshot", BeginScreenshotTransform, "crop") } };
         scene.ZoomRequested = ZoomAt;
         canvasFrame = new Border
         {
@@ -117,13 +119,31 @@ public sealed partial class MainWindow : Window
         scene.FinishText(true);
         try
         {
-            var mark = Active.Selected; var next = (mark ?? preferences.For(scene.Tool)).Clone(); action(next);
-            preferences.SetDefault(next, useArrowBend: mark == null); preferences.Save(PlatformServices.SettingsPath);
-            if (mark != null) { Active.Remember(); int index = Active.Objects.IndexOf(mark); next.Id = mark.Id; Active.Objects[index] = next; if (mark.ConnectorColor != next.ConnectorColor && next.ConnectorColor is string edgeColour) foreach (var edge in Active.Objects.Where(m => m.SourceBlockId == next.Id)) edge.Color = edgeColour; }
+            var mark = Active.Selected;
+            var next = (mark ?? preferences.For(scene.Tool)).Clone();
+            action(next);
+            if (mark == null)
+            {
+                preferences.SetDefault(next, useArrowBend: true);
+                preferences.Save(PlatformServices.SettingsPath);
+            }
+            else
+            {
+                Active.Remember();
+                Active.Objects[Active.Objects.IndexOf(mark)] = next;
+                ApplyConnectorColour(mark, next);
+            }
             Rebuild();
         }
         catch (Exception e) { Run(() => Message(this, "Error", e.Message)); }
     }
+    private void ApplyConnectorColour(Mark before, Mark after)
+    {
+        if (before.ConnectorColor == after.ConnectorColor || after.Tool != Tool.ProcessBlock) return;
+        foreach (var edge in Active.Objects.Where(mark => mark.Tool == Tool.ProcessConnector && mark.SourceBlockId == after.Id))
+            edge.Color = after.ConnectorColor ?? after.Color;
+    }
+
     private void Changed() { RefreshControls(); SetStatus(documents.Count == 0 ? Words.T("Shots") + ": 0" : $"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
     private void Rebuild() { scene.Rebuild(); Changed(); }
     private static string TimedTabTitle(string label) =>
@@ -131,8 +151,6 @@ public sealed partial class MainWindow : Window
     private void NewCanvas() => AddDocument(new Document { Title = TimedTabTitle("Canvas") });
     private void AddDocument(Document document) { Document.ValidateSize(document.Width, document.Height); documents.Add(document); Switch(document); Dispatcher.UIThread.Post(Fit); }
     private void Switch(Document document) { textReplacementDocument = null; scene.FinishText(true); scene.SetDocument(document); RebuildTabs(); RefreshControls(); Changed(); scene.Focus(); }
-    private void CloseTab(Document document) { int index = documents.IndexOf(document); documents.Remove(document); if (documents.Count == 0) { scene.SetDocument(new()); RebuildTabs(); Changed(); } else if (document == Active) Switch(documents[Math.Clamp(index, 0, documents.Count - 1)]); else { RebuildTabs(); Changed(); } }
-    private void ClearTabs() { documents.Clear(); scene.SetDocument(new()); RebuildTabs(); Changed(); }
     private void Fit() { if (documents.Count == 0) { SetStatus(Words.T("Shots") + ": 0"); return; } double width = Math.Max(100, viewport.Bounds.Width - 72), height = Math.Max(100, viewport.Bounds.Height - 72); scene.SetZoom(Math.Min(1, Math.Min(width / Active.Width, height / Active.Height))); viewport.Offset = default; Changed(); }
     private void ZoomAt(double factor, Point pointer)
     {
@@ -166,12 +184,14 @@ public sealed partial class MainWindow : Window
         if (busy || mainEditor.capturing) return;
         scene.FinishText(true); busy = mainEditor.capturing = true;
         bool wasVisible = IsVisible, captured = false; var state = WindowState;
+        mode ??= captureMode;
         try
         {
+            uint windowId = shortcut && mode == "window" ? Native.ss_foreground_window() : 0;
             // A shortcut captures the desktop as seen, including this editor. Button capture hides it.
             if (!shortcut) { Hide(); await Task.Delay(180); }
             int seconds = captureDelay;
-            var result = await PlatformServices.Capture(mode ?? captureMode, seconds, preferences.LastRegion);
+            var result = await PlatformServices.Capture(mode, seconds, preferences.LastRegion, windowId);
             if (result != null)
             {
                 AddImage(result.Png, TimedTabTitle("Screenshot"), true);
@@ -195,39 +215,94 @@ public sealed partial class MainWindow : Window
     }
     private void OpenPath(string path)
     {
-        if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase)) AddDocument(ShotFile.Load(path, RenderEngine.ImageSize));
+        if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase)) AddDocument(RenderEngine.LoadProject(path));
         else AddImage(File.ReadAllBytes(path), Path.GetFileName(path), true);
     }
     private void AddImage(byte[] png, string title, bool newTab, bool addToHistory = true)
     {
-        var size = RenderEngine.ImageSize(png); Document.ValidateSize(size.Width, size.Height);
-        if (newTab || documents.Count == 0) AddDocument(new() { Title = title, Width = size.Width, Height = size.Height, CanvasColor = null, ImagePng = png });
-        else if (Active.ImagePng == null && Active.Objects.Count == 0) { Active.Remember(); Active.ImagePng = png; Active.CanvasColor = null; Active.Width = size.Width; Active.Height = size.Height; Active.Title = title; Rebuild(); RebuildTabs(); Fit(); }
-        else { Active.Remember(); double scale = Math.Min(1, Math.Min(Active.Width / (double)size.Width, Active.Height / (double)size.Height)); var mark = new Mark { Tool = Tool.Image, ImagePng = png, X = 20, Y = 20, EndX = 20 + size.Width * scale, EndY = 20 + size.Height * scale }; Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
-        if (addToHistory) RecordImage(png, size.Width, size.Height);
+        bool opensTab = newTab || documents.Count == 0;
+        bool fillsCanvas = opensTab || Active.ImagePng == null && Active.Objects.Count == 0;
+        int width, height;
+        if (fillsCanvas)
+        {
+            var content = RenderEngine.GetScreenshotContent(png);
+            width = content.PixelWidth;
+            height = content.PixelHeight;
+            Document.ValidateSize(width, height);
+            var layer = RenderEngine.CreateScreenshotLayer(png, content);
+            var document = opensTab ? new Document() : Active;
+            if (!opensTab) document.Remember();
+            document.Title = title;
+            document.Width = width;
+            document.Height = height;
+            document.CanvasColor = null;
+            document.Objects.Add(layer);
+            if (opensTab) AddDocument(document);
+            else
+            {
+                Rebuild();
+                RebuildTabs();
+                Fit();
+            }
+        }
+        else
+        {
+            (width, height) = RenderEngine.ImageSize(png);
+            Document.ValidateSize(width, height);
+            double scale = Math.Min(1, Math.Min(Active.Width / (double)width, Active.Height / (double)height));
+            Active.Remember();
+            var placed = new Mark
+            {
+                Tool = Tool.Image, ImagePng = png, X = 20, Y = 20,
+                EndX = 20 + width * scale, EndY = 20 + height * scale
+            };
+            Active.Objects.Add(placed);
+            Active.SelectedId = placed.Id;
+            Rebuild();
+        }
+        if (addToHistory) RecordImage(png, width, height);
     }
-    private Task Paste(bool newTab)
-    {
-        if (!newTab && Native.Object() is Mark mark && (mark.Tool != Tool.ProcessConnector || Active.Objects.Any(m => m.Id == mark.SourceBlockId) && Active.Objects.Any(m => m.Id == mark.TargetBlockId))) { if (documents.Count == 0) NewCanvas(); Active.Remember(); mark.Id = Guid.NewGuid(); mark.Move(20, 20); Active.Objects.Add(mark); Active.SelectedId = mark.Id; Rebuild(); }
-        else if (Native.Image() is byte[] png) AddImage(png, TimedTabTitle("Image"), newTab);
-        else SetStatus(Words.T("Clipboard has no image")); return Task.CompletedTask;
-    }
-    private Task Copy()
-    {
-        scene.FinishText(true);
-        if (documents.Count == 0) return Task.CompletedTask;
-        byte[] png = scene.Region is Box region && region.Width > 1 && region.Height > 1 ? RenderEngine.Crop(Active, region) : RenderEngine.Png(Active);
-        Native.Copy(png, scene.Region == null ? Active.Selected : null); SetStatus(Words.T("Copied")); return Task.CompletedTask;
-    }
-    private async Task Save()
+    private Task Save() => Save(false);
+
+    private async Task Save(bool choosePath)
     {
         scene.FinishText(true);
         if (documents.Count == 0) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = Words.T("Save"), SuggestedFileName = Path.GetFileNameWithoutExtension(Active.Title) + ".png", DefaultExtension = "png", ShowOverwritePrompt = true, FileTypeChoices = new[] { new FilePickerFileType("PNG image") { Patterns = new[] { "*.png" } }, new FilePickerFileType("JPEG image") { Patterns = new[] { "*.jpg", "*.jpeg" } }, ProjectType } });
-        string? path = file?.TryGetLocalPath(); if (path == null) return;
-        if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase)) ShotFile.Save(path, Active, RenderEngine.Background(Active));
-        else await File.WriteAllBytesAsync(path, Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" ? RenderEngine.Jpeg(Active) : RenderEngine.Png(Active));
-        Active.SavedPath = path; SetStatus(Words.T("Saved") + ": " + path);
+        var document = Active;
+        string? path = choosePath ? null : document.SavedPath;
+        if (path == null)
+        {
+            string extension = preferences.ExportFormat == "JPEG" ? "jpg" : "png";
+            var png = new FilePickerFileType("PNG") { Patterns = ["*.png"] };
+            var jpeg = new FilePickerFileType("JPEG") { Patterns = ["*.jpg", "*.jpeg"] };
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = Words.T(choosePath ? "Save as…" : "Save"),
+                SuggestedFileName = Path.GetFileNameWithoutExtension(document.Title) + "." + extension,
+                DefaultExtension = extension, ShowOverwritePrompt = true,
+                FileTypeChoices = extension == "jpg" ? [jpeg, png, ProjectType] : [png, jpeg, ProjectType]
+            });
+            path = file?.TryGetLocalPath();
+            if (path == null) return;
+        }
+        if (Path.GetExtension(path).Equals(".shot", StringComparison.OrdinalIgnoreCase))
+            ShotFile.Save(path, document, RenderEngine.Background(document));
+        else
+        {
+            byte[] data = Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg"
+                ? RenderEngine.Jpeg(document, preferences.JpegQuality) : RenderEngine.Png(document);
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, data);
+                File.Move(temporary, path, true);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+        document.SavedPath = path;
+        saveTimer.Stop();
+        saveTimer.Start();
+        SetStatus(Words.T("Saved") + ": " + path);
     }
     private async Task Sample() { string? value = await Native.SampleColor(); if (value != null) Change(m => m.Color = value); }
     private async Task CanvasSettings()
@@ -314,9 +389,9 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.KeyModifiers != KeyModifiers.None)
+        if (e.PhysicalKey != PhysicalKey.None)
         {
-            int index = Array.FindIndex(mainEditor.captureHotkeys, shortcut => shortcut.Key == e.PhysicalKey && shortcut.Modifiers == e.KeyModifiers);
+            int index = Array.FindIndex(mainEditor.captureHotkeys, shortcut => shortcut.Code != 0 && shortcut.Key == e.PhysicalKey && shortcut.Modifiers == e.KeyModifiers);
             if (index >= 0 && !IsGlobalShortcut(index))
             {
                 CaptureWithShortcut(index);
@@ -340,7 +415,8 @@ public sealed partial class MainWindow : Window
                 case Key.O: Run(Open); break;
                 case Key.V: Run(() => Paste(shift)); break;
                 case Key.C: Run(Copy); break;
-                case Key.S: Run(Save); break;
+                case Key.S: Run(() => Save(shift)); break;
+                case Key.T when shift: RestoreClosedTabs(); break;
                 case Key.D: Active.Duplicate(); Rebuild(); break;
                 case Key.Z: if (shift) Active.Redo(); else Active.Undo(); Rebuild(); break;
                 case Key.W: CloseTab(Active); break;
@@ -351,31 +427,5 @@ public sealed partial class MainWindow : Window
         else if (e.Key is Key.Delete or Key.Back) { Active.Delete(); Rebuild(); e.Handled = true; }
         else if (e.Key == Key.Escape) { textReplacementDocument = null; if (scene.Tool == Tool.CanvasResize) scene.Tool = Tool.Select; if (focusMode) ToggleFocus(); else { Active.SelectedId = null; scene.ClearRegion(); RefreshControls(); } }
         else if (e.Key == Key.F1) { Run(Help); e.Handled = true; }
-    }
-    private void SaveSession()
-    {
-        if (!IsMainEditor) { mainEditor.SaveSession(); return; }
-        if (restoring) return;
-        try
-        {
-            string folder = Path.Combine(PlatformServices.Profile, "session"); Directory.CreateDirectory(folder);
-            var openDocuments = Editors.SelectMany(editor => editor.documents).ToArray();
-            foreach (var doc in openDocuments) ShotFile.Save(Path.Combine(folder, doc.Id + ".shot"), doc, RenderEngine.Background(doc));
-            string manifest = Path.Combine(folder, "tabs.json"); string temp = manifest + ".tmp"; File.WriteAllText(temp, JsonSerializer.Serialize(openDocuments.Select(d => new SessionTab(d.Id, d.Title)).ToArray())); File.Move(temp, manifest, true);
-            var keep = openDocuments.Select(d => d.Id + ".shot").ToHashSet(); foreach (string path in Directory.EnumerateFiles(folder, "*.shot")) if (!keep.Contains(Path.GetFileName(path))) File.Delete(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("Session could not be saved: " + e.Message); }
-    }
-    private sealed record SessionTab(Guid Id, string Title);
-    private void RestoreSession()
-    {
-        restoring = true;
-        try
-        {
-            string folder = Path.Combine(PlatformServices.Profile, "session"), manifest = Path.Combine(folder, "tabs.json"); if (!File.Exists(manifest)) return;
-            var saved = JsonSerializer.Deserialize<List<SessionTab>>(File.ReadAllText(manifest));
-            foreach (var tab in (saved ?? new()).Take(30)) { try { var doc = ShotFile.Load(Path.Combine(folder, tab.Id + ".shot"), RenderEngine.ImageSize); doc.Id = tab.Id; doc.Title = tab.Title; AddDocument(doc); } catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { SetStatus(e.Message); } }
-        }
-        finally { restoring = false; }
     }
 }

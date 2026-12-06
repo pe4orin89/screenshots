@@ -6,14 +6,28 @@ namespace Screenshots.Mac;
 
 public sealed partial class SceneSurface
 {
-    private enum ObjectHandle { None, Start, End, Bend, EllipseEdge }
+    private enum ObjectHandle
+    {
+        None, Start, End, BendFirst, BendSecond, EllipseEdge, Rotate,
+        ImageTopLeft, ImageTop, ImageTopRight, ImageRight, ImageBottomRight, ImageBottom, ImageBottomLeft, ImageLeft
+    }
     private ObjectHandle objectHandle;
+    private Pt objectGripOffset;
+    private Affine objectGripTransform = new();
+    private double objectStartAngle;
+    private Box objectGripBounds;
+    private Pt objectStart;
+    private Pt objectEnd;
+    private Pt lastObjectGripPoint;
+
+    private bool CanRotate(Mark mark) => Tool == Tool.Select && mark.Tool != Tool.ProcessConnector &&
+        mark.SourceBlockId == null;
     private const double EllipseEdge = .8535533905932738;
     private static readonly Pen HandleStroke = new(new SolidColorBrush(Avalonia.Media.Color.Parse("#FF28313D")), 1.25);
     private static readonly Pen SelectionWhite = new(Brushes.White, 2);
     private static readonly Pen SelectionDash = new(HandleStroke.Brush, 1, new DashStyle(new[] { 4d, 4d }, 0));
 
-    private bool ObjectHandlesEnabled => Tool is not (Tool.RegionSelect or Tool.Crop or Tool.ProcessConnector or Tool.CanvasResize);
+    private bool ObjectHandlesEnabled => Tool is not (Tool.RegionSelect or Tool.Crop or Tool.RemoveStrip or Tool.CanvasResize);
 
     private static void Dot(DrawingContext context, Point point, double radius = 3.5) =>
         context.DrawEllipse(Brushes.White, HandleStroke, point, radius, radius);
@@ -32,11 +46,12 @@ public sealed partial class SceneSurface
             return;
         }
         if (DrawGroupSelection(context) || !ObjectHandlesEnabled || editing != null || DisplayedSelection is not { } selected) return;
-        foreach (var (kind, point) in ObjectHandles(selected))
+        foreach (var (kind, point) in ObjectPathHandles(selected))
             Dot(context, ViewPoint(point), kind == ObjectHandle.None ? 2.5 : 3.5);
+        if (CanRotate(selected)) DrawRotationGrip(context, selected.Bounds(), selected.FullTransform());
     }
 
-    private IEnumerable<(ObjectHandle Kind, Pt Position)> ObjectHandles(Mark mark)
+    private IEnumerable<(ObjectHandle Kind, Pt Position)> ObjectPathHandles(Mark mark)
     {
         var displayed = Document.ResolveArrow(mark);
         foreach (var (kind, point) in LocalObjectHandles(displayed))
@@ -51,8 +66,12 @@ public sealed partial class SceneSurface
                 var arrow = mark;
                 yield return (mark.SourceBlockId == null ? ObjectHandle.Start : ObjectHandle.None, new Pt(arrow.X, arrow.Y));
                 yield return (mark.TargetBlockId == null ? ObjectHandle.End : ObjectHandle.None, new Pt(arrow.EndX, arrow.EndY));
-                if (mark.SourceBlockId == null && (new Pt(arrow.EndX - arrow.X, arrow.EndY - arrow.Y)).Length * Zoom > 26)
-                    yield return (ObjectHandle.Bend, RenderEngine.ArrowMidpoint(arrow));
+                if (mark.SourceBlockId == null && (mark.ToCanvas(new(arrow.EndX, arrow.EndY)) -
+                    mark.ToCanvas(new(arrow.X, arrow.Y))).Length * Zoom > 30)
+                {
+                    yield return (ObjectHandle.BendFirst, RenderEngine.ArrowPoint(arrow, 1d / 3));
+                    yield return (ObjectHandle.BendSecond, RenderEngine.ArrowPoint(arrow, 2d / 3));
+                }
                 break;
             case Tool.Line:
                 yield return (ObjectHandle.Start, new Pt(mark.X, mark.Y));
@@ -61,6 +80,11 @@ public sealed partial class SceneSurface
             case Tool.Ellipse:
                 var start = new Pt(mark.X, mark.Y);
                 yield return (ObjectHandle.EllipseEdge, start + (new Pt(mark.EndX, mark.EndY) - start) * EllipseEdge);
+                break;
+            case Tool.Image:
+                var imageBounds = mark.Bounds();
+                for (int grip = 0; grip < 8; grip++)
+                    yield return ((ObjectHandle)((int)ObjectHandle.ImageTopLeft + grip), Grip(imageBounds, grip));
                 break;
             case Tool.Text:
                 yield return (ObjectHandle.None, new Pt(mark.X, mark.Y));
@@ -91,39 +115,94 @@ public sealed partial class SceneSurface
     {
         double nearest = 9 / Zoom;
         ObjectHandle found = ObjectHandle.None;
-        foreach (var (kind, position) in ObjectHandles(selected))
+        foreach (var (kind, position) in ObjectPathHandles(selected))
         {
             double distance = (point - position).Length;
             if (kind == ObjectHandle.None || distance >= nearest) continue;
             nearest = distance;
             found = kind;
         }
+        if (CanRotate(selected) && (point - RotationPoint(selected.Bounds(), selected.FullTransform())).Length < nearest)
+            return ObjectHandle.Rotate;
         return found;
     }
 
-    private void MoveObjectHandle(Mark mark, Pt point)
+    private void BeginObjectHandle(Mark mark, ObjectHandle handle, Pt pointer)
     {
-        point = mark.FromCanvas(point);
+        objectHandle = handle;
+        objectGripTransform = mark.FullTransform();
+        objectGripBounds = mark.Bounds();
+        objectStart = new Pt(mark.X, mark.Y);
+        objectEnd = new Pt(mark.EndX, mark.EndY);
+        lastObjectGripPoint = pointer;
+        if (handle == ObjectHandle.Rotate)
+            objectStartAngle = Direction(objectGripTransform.Map(mark.Bounds().Center), pointer);
+        else
+        {
+            var position = ObjectPathHandles(mark).First(item => item.Kind == handle).Position;
+            objectGripOffset = objectGripTransform.Unmap(pointer) - objectGripTransform.Unmap(position);
+        }
+    }
+
+    private void MoveObjectHandle(Mark mark, Pt pointer, bool shift)
+    {
+        lastObjectGripPoint = pointer;
+        if (objectHandle == ObjectHandle.Rotate)
+        {
+            var center = objectGripTransform.Map(mark.Bounds().Center);
+            double degrees = Turn(Direction(center, pointer) - objectStartAngle, shift);
+            mark.Angle = 0;
+            mark.Transform = Affine.Rotate(center, degrees).After(objectGripTransform);
+            return;
+        }
+
+        if (mark.Angle != 0)
+        {
+            mark.Angle = 0;
+            mark.Transform = objectGripTransform;
+        }
+        var point = objectGripTransform.Unmap(pointer) - objectGripOffset;
+        if (objectHandle is >= ObjectHandle.ImageTopLeft and <= ObjectHandle.ImageLeft)
+        {
+            int grip = (int)objectHandle - (int)ObjectHandle.ImageTopLeft;
+            mark.SetImageBounds(ResizeGeometry.Drag(objectGripBounds, grip, point, shift));
+            return;
+        }
         switch (objectHandle)
         {
             case ObjectHandle.Start:
+                if (mark.ArrowControl1 is Pt first) mark.ArrowControl1 = first + point - new Pt(mark.X, mark.Y);
                 mark.X = point.X;
                 mark.Y = point.Y;
                 break;
             case ObjectHandle.End:
+                if (shift && mark.Tool is Tool.Rectangle or Tool.ProcessBlock or Tool.Highlight)
+                    point = ConstrainObjectCorner(point);
+                if (mark.ArrowControl2 is Pt second) mark.ArrowControl2 = second + point - new Pt(mark.EndX, mark.EndY);
                 mark.EndX = point.X;
                 mark.EndY = point.Y;
                 break;
             case ObjectHandle.EllipseEdge:
-                mark.EndX = mark.X + (point.X - mark.X) / EllipseEdge;
-                mark.EndY = mark.Y + (point.Y - mark.Y) / EllipseEdge;
+                var corner = objectStart + (point - objectStart) * (1 / EllipseEdge);
+                if (shift) corner = ConstrainObjectCorner(corner);
+                mark.EndX = corner.X;
+                mark.EndY = corner.Y;
                 break;
-            case ObjectHandle.Bend:
-                var delta = new Pt(mark.EndX - mark.X, mark.EndY - mark.Y);
-                var offset = point - new Pt((mark.X + mark.EndX) / 2, (mark.Y + mark.EndY) / 2);
-                mark.ArrowCurve = (offset.Y * delta.X - offset.X * delta.Y) / Math.Max(1, .75 * delta.Length * delta.Length);
-                mark.ArrowControl1 = mark.ArrowControl2 = null;
+            case ObjectHandle.BendFirst:
+            case ObjectHandle.BendSecond:
+                bool firstGrip = objectHandle == ObjectHandle.BendFirst;
+                var curve = RenderEngine.ArrowControlPoints(mark);
+                var delta = (point - RenderEngine.ArrowPoint(mark, firstGrip ? 1d / 3 : 2d / 3)) * (9d / 4);
+                mark.ArrowControl1 = firstGrip ? curve.Control1 + delta : curve.Control1;
+                mark.ArrowControl2 = firstGrip ? curve.Control2 : curve.Control2 + delta;
                 break;
         }
+    }
+    private Pt ConstrainObjectCorner(Pt corner)
+    {
+        if (objectGripBounds.Width == 0 || objectGripBounds.Height == 0) return corner;
+        bool right = objectEnd.X >= objectStart.X, bottom = objectEnd.Y >= objectStart.Y;
+        int grip = (right, bottom) switch { (true, true) => 4, (true, false) => 2, (false, true) => 6, _ => 0 };
+        return Grip(ResizeGeometry.Drag(objectGripBounds, grip, corner, proportional: true), grip);
     }
 }

@@ -16,12 +16,24 @@ public record struct Box(double X,double Y,double Width,double Height)
 {
     public static Box Between(Pt a,Pt b)=>new(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),Math.Abs(a.X-b.X),Math.Abs(a.Y-b.Y));
     public bool Contains(Pt p,double margin=0)=>p.X>=X-margin&&p.Y>=Y-margin&&p.X<=X+Width+margin&&p.Y<=Y+Height+margin;
+
+    public Pt Center => new(X + Width / 2, Y + Height / 2);
+
+    public Box MappedBounds(Affine transform)
+    {
+        Pt[] corners = [new(X, Y), new(X + Width, Y), new(X + Width, Y + Height), new(X, Y + Height)];
+        var mapped = corners.Select(transform.Map).ToArray();
+        return Between(new(mapped.Min(p => p.X), mapped.Min(p => p.Y)), new(mapped.Max(p => p.X), mapped.Max(p => p.Y)));
+    }
 }
 public sealed class Affine
 {
     public double M11 {get;set;}=1; public double M12 {get;set;} public double M21 {get;set;} public double M22 {get;set;}=1; public double OffsetX {get;set;} public double OffsetY {get;set;}
 
     public Pt Map(Pt p) => new(M11 * p.X + M21 * p.Y + OffsetX, M12 * p.X + M22 * p.Y + OffsetY);
+
+    public bool IsValid() => double.IsFinite(M11 + M12 + M21 + M22 + OffsetX + OffsetY) &&
+        Math.Abs(M11 * M22 - M21 * M12) >= 1e-12;
 
     public Pt Unmap(Pt p)
     {
@@ -63,6 +75,10 @@ public sealed class Mark
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AutoFitText { get; set; }
     public bool Bold {get;set;} public bool Italic {get;set;} public bool TextOutline {get;set;} public string TextOutlineColor {get;set;}="#FF000000"; public double TextOutlineWidth {get;set;}=1; public double TextBlurRadius {get;set;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HighlightOutline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? StepOutlineEnabled { get; set; }
     public bool StepColorsSeparated {get;set;} public int Number {get;set;}=1; public double PixelSize {get;set;}=14; public double BlurRadius {get;set;}=16; public double Magnification {get;set;}=2;
     public double Angle {get;set;} public Affine? Transform {get;set;}
     public double ArrowCurve {get;set;} public double ArrowRoundness {get;set;}=1; public Pt? ArrowControl1 {get;set;} public Pt? ArrowControl2 {get;set;}
@@ -77,6 +93,14 @@ public sealed class Mark
         if(Tool==Tool.Pen&&Points.Count>0){double x=Points.Min(p=>p.X),y=Points.Min(p=>p.Y);return new(x,y,Math.Max(1,Points.Max(p=>p.X)-x),Math.Max(1,Points.Max(p=>p.Y)-y));}
         return Box.Between(new(X,Y),new(EndX,EndY));
     }
+    public void SetImageBounds(Box bounds)
+    {
+        X = bounds.X;
+        Y = bounds.Y;
+        EndX = bounds.X + bounds.Width;
+        EndY = bounds.Y + bounds.Height;
+    }
+
     public Pt BlockPort(int port)
     {
         var box = Bounds();
@@ -90,24 +114,28 @@ public sealed class Mark
         return ToCanvas(point);
     }
 
-    private Pt Center() { var bounds = Bounds(); return new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2); }
+    public Affine FullTransform()
+    {
+        if (Angle == 0) return Transform ?? new Affine();
+        var rotation = Affine.Rotate(Bounds().Center, Angle);
+        return Transform?.After(rotation) ?? rotation;
+    }
+
     public Pt ToCanvas(Pt point)
     {
-        if (Angle != 0) point = Affine.Rotate(Center(), Angle).Map(point);
+        if (Angle != 0) point = Affine.Rotate(Bounds().Center, Angle).Map(point);
         return Transform?.Map(point) ?? point;
     }
     public Pt FromCanvas(Pt point)
     {
         if (Transform != null) point = Transform.Unmap(point);
-        return Angle == 0 ? point : Affine.Rotate(Center(), -Angle).Map(point);
+        return Angle == 0 ? point : Affine.Rotate(Bounds().Center, -Angle).Map(point);
     }
     public Box CanvasBounds()
     {
         var bounds = Bounds();
         if (Angle == 0 && Transform == null) return bounds;
-        var corners = new[] { new Pt(bounds.X, bounds.Y), new Pt(bounds.X + bounds.Width, bounds.Y),
-            new Pt(bounds.X + bounds.Width, bounds.Y + bounds.Height), new Pt(bounds.X, bounds.Y + bounds.Height) }.Select(ToCanvas).ToArray();
-        return Box.Between(new(corners.Min(p => p.X), corners.Min(p => p.Y)), new(corners.Max(p => p.X), corners.Max(p => p.Y)));
+        return bounds.MappedBounds(FullTransform());
     }
 
     public void Move(double dx,double dy)
@@ -118,7 +146,7 @@ public sealed class Mark
         if(ArrowControl1 is Pt a)ArrowControl1=a+new Pt(dx,dy);if(ArrowControl2 is Pt b)ArrowControl2=b+new Pt(dx,dy);
     }
 }
-public sealed class Document
+public sealed partial class Document
 {
     public Guid Id {get;set;}=Guid.NewGuid(); public string Title {get;set;}="Canvas"; public int Width {get;set;}=1280; public int Height {get;set;}=720;
     public string? CanvasColor {get;set;}="#FFFFFFFF"; public byte[]? ImagePng {get;set;} public List<Mark> Objects {get;set;}=new(); public string? SavedPath {get;set;}
@@ -129,6 +157,7 @@ public sealed class Document
         set { selected.Clear(); if (value is Guid id) selected.Add(id); }
     }
     [JsonIgnore] public Mark? Selected=>Objects.FirstOrDefault(m=>m.Id==SelectedId);
+    [JsonIgnore] public Mark? ScreenshotLayer => Objects.FirstOrDefault(mark => mark.Tool == Tool.Image && mark.IsScreenshotLayer);
     [JsonIgnore] public IReadOnlySet<Guid> SelectedIds => selected;
     [JsonIgnore] public IEnumerable<Mark> SelectedObjects => Objects.Where(mark => selected.Contains(mark.Id));
     public void SelectMany(IEnumerable<Guid> ids) { var values = ids.ToArray(); selected.Clear(); selected.UnionWith(values); }
@@ -191,6 +220,7 @@ public sealed class Document
         {
             var copy = original.Clone();
             copy.Id = duplicates[original.Id];
+            copy.IsScreenshotLayer = false;
             if (copy.SourceBlockId is Guid source && duplicates.TryGetValue(source, out var copiedSource)) copy.SourceBlockId = copiedSource;
             if (copy.TargetBlockId is Guid target && duplicates.TryGetValue(target, out var copiedTarget)) copy.TargetBlockId = copiedTarget;
             copy.Move(20, 20);
@@ -202,7 +232,13 @@ public sealed class Document
 }
 public static class ShotFile
 {
-    private sealed class Metadata {public string ImageFile{get;set;}="image.png";public string? CanvasColor{get;set;} public List<Mark> Objects{get;set;}=new();}
+    private sealed class Metadata
+    {
+        public string ImageFile { get; set; } = "image.png";
+        public string? CanvasColor { get; set; }
+        public bool? HasBaseRaster { get; set; }
+        public List<Mark> Objects { get; set; } = new();
+    }
     public static void Save(string path,Document doc,byte[] background)
     {
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -211,7 +247,7 @@ public static class ShotFile
                 using(var f=z.CreateEntry("image.png",CompressionLevel.NoCompression).Open())f.Write(background);
                 var marks=doc.Objects.Select(m=>doc.ResolveArrow(m).Clone()).ToList();
                 foreach(var m in marks)if(m.ImagePng is byte[] png){m.ImageAsset=m.Id.ToString("N")+".png";using var f=z.CreateEntry("assets/"+m.ImageAsset,CompressionLevel.NoCompression).Open();f.Write(png);}
-                using var json=z.CreateEntry("document.json").Open();JsonSerializer.Serialize(json,new Metadata{CanvasColor=doc.CanvasColor,Objects=marks});
+                using var json=z.CreateEntry("document.json").Open();JsonSerializer.Serialize(json,new Metadata{CanvasColor=doc.CanvasColor,HasBaseRaster=doc.ImagePng!=null,Objects=marks});
             }
             File.Move(temp,path,true);
         }catch{if(File.Exists(temp))File.Delete(temp);throw;}
@@ -224,7 +260,7 @@ public static class ShotFile
         var m=JsonSerializer.Deserialize<Metadata>(Read("document.json",20_000_000))??throw new InvalidDataException("Invalid project data.");
         if(m.Objects.Count>10000)throw new InvalidDataException("Too many objects.");
         foreach(var mark in m.Objects){if(mark.Points.Count>500_000)throw new InvalidDataException("Too many drawing points.");if(mark.ImageAsset is string asset){if(Path.GetFileName(asset)!=asset||asset.Contains('\\')||asset.Contains('/'))throw new InvalidDataException("Invalid image asset name.");mark.ImagePng=Read("assets/"+asset,320_000_000);}}
-        return new(){Title=Path.GetFileName(path),Width=dimensions.Width,Height=dimensions.Height,CanvasColor=m.CanvasColor,ImagePng=image,Objects=m.Objects,SavedPath=path};
+        return new(){Title=Path.GetFileName(path),Width=dimensions.Width,Height=dimensions.Height,CanvasColor=m.CanvasColor,ImagePng=m.HasBaseRaster==false?null:image,Objects=m.Objects,SavedPath=path};
     }
 }
 public static class Language

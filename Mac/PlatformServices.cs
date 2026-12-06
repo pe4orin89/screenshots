@@ -48,16 +48,43 @@ internal static class Native
         return region;
     }
     internal static bool RegionAvailable(ScreenRegion region) => ss_region_available(region.X, region.Y, region.Width, region.Height) != 0;
-    internal static void Copy(byte[] png, Mark? mark)
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Display
     {
-        string? json = mark == null ? null : JsonSerializer.Serialize(new ClipboardObject(mark, mark.ImagePng));
+        public int X, Y, Width, Height;
+    }
+    [DllImport(Library)] private static extern int ss_displays(int cursorOnly, [Out] Display[]? displays, int capacity);
+    [DllImport(Library)] internal static extern uint ss_foreground_window();
+
+    internal static ScreenRegion[] Displays(bool cursorOnly)
+    {
+        int flag = cursorOnly ? 1 : 0;
+        int count = ss_displays(flag, null, 0);
+        if (count <= 0) return [];
+        var displays = new Display[count];
+        int written = Math.Clamp(ss_displays(flag, displays, count), 0, count);
+        return displays.Take(written).Select(display => new ScreenRegion(display.X, display.Y, display.Width, display.Height)).ToArray();
+    }
+
+    internal static void Copy(byte[] png, EditorClipboard? selection)
+    {
+        string? json = selection == null ? null : JsonSerializer.Serialize(selection);
         if (ss_clipboard_write(png, png.Length, json) == 0) throw new IOException("Cannot write the clipboard.");
     }
-    private sealed record ClipboardObject(Mark Mark, byte[]? Image);
-    internal static Mark? Object()
+
+    internal static EditorClipboard? Selection()
     {
-        string? json = ReadString(ss_clipboard_object()); if (json == null || json.Length > 64_000_000) return null;
-        try { var data = JsonSerializer.Deserialize<ClipboardObject>(json); if (data == null) return null; data.Mark.ImagePng = data.Image; return data.Mark; } catch (JsonException) { return null; }
+        string? json = ReadString(ss_clipboard_object());
+        if (json == null || json.Length > 128_000_000) return null;
+        try
+        {
+            var selection = JsonSerializer.Deserialize<EditorClipboard>(json);
+            if (selection?.Items is { Length: > 0 and <= 10000 } items && items.All(item => item?.Mark != null))
+                return selection;
+            var old = JsonSerializer.Deserialize<EditorClipboard.Item>(json);
+            return old?.Mark == null ? null : new EditorClipboard([old], null);
+        }
+        catch (JsonException) { return null; }
     }
     internal static byte[]? Image()
     {
@@ -79,10 +106,35 @@ internal static class PlatformServices
             return Directory.Exists(resources) ? resources : Path.Combine(AppContext.BaseDirectory, "ocr");
         }
     }
-    internal static async Task<CaptureResult?> Capture(string mode, int delay, ScreenRegion? lastRegion)
+    internal static async Task<CaptureResult?> Capture(string mode, int delay, ScreenRegion? lastRegion, uint windowId = 0)
     {
+        var displays = mode switch
+        {
+            "all" => Native.Displays(false),
+            "monitor" => Native.Displays(true),
+            _ => []
+        };
         if (delay > 0) await Task.Delay(TimeSpan.FromSeconds(delay));
-        ScreenRegion? region = null;
+
+        if (mode == "all" && displays.Length > 1)
+        {
+            var captured = new List<(ScreenRegion Bounds, byte[] Png)>();
+            foreach (var display in displays)
+            {
+                byte[]? image = await CapturePng(display);
+                if (image == null) return null;
+                captured.Add((display, image));
+            }
+            return new(RenderEngine.ComposeDisplays(captured), null);
+        }
+
+        if (mode == "last" && (lastRegion == null || !Native.RegionAvailable(lastRegion))) mode = "region";
+        ScreenRegion? region = mode switch
+        {
+            "last" => lastRegion,
+            "monitor" => displays.FirstOrDefault(),
+            _ => null
+        };
         if (mode == "region")
         {
             region = await Native.SelectRegion();
@@ -90,31 +142,33 @@ internal static class PlatformServices
             // Let the window server remove the selection overlay before taking the shot.
             await Task.Delay(100);
         }
-        else if (mode == "last")
-        {
-            if (lastRegion == null) throw new InvalidOperationException(Words.T("Capture an area first."));
-            region = lastRegion;
-        }
         if (region != null && !Native.RegionAvailable(region))
             throw new InvalidOperationException(Words.T("The last area is outside the connected displays. Select it again."));
 
+        byte[]? png = await CapturePng(region, mode == "window", windowId);
+        return png == null ? null : new(png, mode == "region" ? region : null);
+    }
+
+    private static async Task<byte[]?> CapturePng(ScreenRegion? region, bool window = false, uint windowId = 0)
+    {
         string path = Path.Combine(Path.GetTempPath(), "screenshots-" + Guid.NewGuid().ToString("N") + ".png");
         try
         {
             var info = new ProcessStartInfo("/usr/sbin/screencapture") { UseShellExecute = false, RedirectStandardError = true };
             if (region != null)
                 info.ArgumentList.Add(FormattableString.Invariant($"-R{region.X},{region.Y},{region.Width},{region.Height}"));
-            else if (mode == "monitor") info.ArgumentList.Add("-m");
-            else { info.ArgumentList.Add("-i"); info.ArgumentList.Add("-w"); }
+            else if (window && windowId != 0) info.ArgumentList.Add(FormattableString.Invariant($"-l{windowId}"));
+            else if (window) { info.ArgumentList.Add("-i"); info.ArgumentList.Add("-w"); }
+            else info.ArgumentList.Add("-m");
+
             foreach (string arg in new[] { "-x", "-t", "png", path }) info.ArgumentList.Add(arg);
             using var process = Process.Start(info) ?? throw new IOException("Cannot start macOS screen capture.");
-            string error = await process.StandardError.ReadToEndAsync(); await process.WaitForExitAsync();
-            if (!File.Exists(path))
-            {
-                if (!string.IsNullOrWhiteSpace(error) && !error.Contains("cancel", StringComparison.OrdinalIgnoreCase)) throw new IOException("Screen capture was not completed. Check System Settings > Privacy & Security > Screen & System Audio Recording. " + error.Trim());
-                return null;
-            }
-            return new(await File.ReadAllBytesAsync(path), mode == "region" ? region : null);
+            string error = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            if (File.Exists(path)) return await File.ReadAllBytesAsync(path);
+            if (!string.IsNullOrWhiteSpace(error) && !error.Contains("cancel", StringComparison.OrdinalIgnoreCase))
+                throw new IOException(Words.T("Screen capture was not completed. Check Screen & System Audio Recording in System Settings.") + " " + error.Trim());
+            return null;
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
@@ -132,7 +186,7 @@ internal static class PlatformServices
         string engine = Path.Combine(AppContext.BaseDirectory, "tesseract");
         if (!File.Exists(engine)) engine = Path.Combine(OcrDirectory, "tesseract");
         if (!File.Exists(engine)) throw new FileNotFoundException("The bundled macOS OCR engine is missing.", engine);
-        if (language.Split('+').Any(s => s is not ("eng" or "rus" or "spa" or "fra" or "deu"))) throw new ArgumentException("Unsupported OCR language.");
+        if (language.Split('+').Any(s => !Preferences.OcrCodes.Contains(s))) throw new ArgumentException("Unsupported OCR language.");
         string path = Path.Combine(Path.GetTempPath(), "screenshots-ocr-" + Guid.NewGuid().ToString("N") + ".png");
         try
         {

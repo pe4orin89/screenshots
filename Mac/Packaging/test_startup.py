@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import verify_startup
+from macos_bundle import APP_NAME, LSREGISTER
 
 
 class StartupTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class StartupTests(unittest.TestCase):
             if command[0] == '/usr/bin/open':
                 self.assertEqual(command[1:5], ['-W', '-n', '-a', str(self.app.resolve())])
                 self.assertEqual(kwargs['cwd'], '/')
-                self.assertEqual(kwargs['timeout'], 45)
+                self.assertEqual(kwargs['timeout'], verify_startup.LAUNCH_TIMEOUT_SECONDS)
                 if status:
                     images = {name: str(self.report) + ('.png' if name == 'blue' else '-' + name + '.png') for name in ['blue', 'graphite', 'light', 'compact']}
                     self.report.write_text(json.dumps({'status': status, 'error': error, 'width': 1320, 'height': 860, 'images': images}))
@@ -65,13 +66,22 @@ class StartupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not executable'):
                 self.launch()
 
-    def test_disk_image_is_detached_when_editor_fails(self):
+    def test_copies_are_unregistered_before_detaching_when_editor_fails(self):
         calls = []
-        with patch.object(verify_startup.subprocess, 'run', side_effect=lambda args, **kwargs: calls.append(args)), \
+
+        def run(args, **kwargs):
+            calls.append(args)
+            if args[:2] == ['hdiutil', 'attach']:
+                (Path(args[args.index('-mountpoint') + 1]) / APP_NAME).mkdir()
+            elif args[0] == 'ditto':
+                Path(args[-1]).mkdir()
+
+        with patch.object(verify_startup.subprocess, 'run', side_effect=run), \
                 patch.object(verify_startup, 'verify_launch', side_effect=RuntimeError('Editor failed')):
             with self.assertRaisesRegex(RuntimeError, 'Editor failed'):
                 verify_startup.verify_disk_image(self.root / 'preview.dmg', self.root)
         self.assertEqual(calls[0][:2], ['hdiutil', 'attach'])
+        self.assertEqual(calls[2:4], [[LSREGISTER, '-u', calls[1][-1]], [LSREGISTER, '-u', calls[1][1]]])
         self.assertEqual(calls[-1][:2], ['hdiutil', 'detach'])
 
 

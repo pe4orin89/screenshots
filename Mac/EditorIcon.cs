@@ -15,6 +15,8 @@ internal sealed class EditorIcon : Control
     private readonly bool half;
     private static readonly Dictionary<string, string> Paths = new()
     {
+        ["grip"] = "M9,5 H9.2 M15,5 H15.2 M9,12 H9.2 M15,12 H15.2 M9,19 H9.2 M15,19 H15.2",
+        ["erase"] = "M3,15 L12,4 Q13,3 14,4 L21,10 Q22,11 21,12 L13,21 H8 Z M7,10 L16,18 M13,21 H22",
         ["check"] = "M5,12 L10,17 20,7",
         ["styles"] = "M5,6 H19 M5,12 H19 M5,18 H19 M8,4 V8 M15,10 V14 M10,16 V20",
         ["capture"] = "M3,7 H7 L9,4 H15 L17,7 H21 V20 H3 Z M12,9 A4,4 0 1 1 11.99,9",

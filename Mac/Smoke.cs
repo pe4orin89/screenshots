@@ -122,12 +122,43 @@ internal static class Smoke
             Require(screenshot.Width == 460 && screenshot.Objects.Count == 2 && screenshot.Objects[1].TextBlurRadius == 2, "canvas resize is undoable");
             screenshot.Undo();
             Require(screenshot.Objects.Count == 0 && screenshot.ImagePng!.SequenceEqual(RenderEngine.Png(sampleImage)), "text replacement is undoable");
-            using var surface = SKSurface.Create(new SKImageInfo(1100, 180)); surface.Canvas.Clear(SKColors.White);
-            using (var font = new SKPaint { Typeface = SKTypeface.FromFamilyName("Helvetica", SKFontStyle.Bold), TextSize = 56, Color = SKColors.Black, IsAntialias = true }) surface.Canvas.DrawText("Screenshots offline OCR 12345", 30, 100, font);
-            using var image = surface.Snapshot(); using var data = image.Encode(SKEncodedImageFormat.Png, 100); byte[] ocrSample = data.ToArray();
-            foreach (string language in new[] { "eng", "rus", "spa", "fra", "deu" })
+            byte[] blue = RenderEngine.Png(new Document { Width = 200, Height = 120, CanvasColor = "#FF2B5F9A" });
+            byte[] coral = RenderEngine.Png(new Document { Width = 80, Height = 100, CanvasColor = "#FFE57270" });
+            using (var desktop = SKBitmap.Decode(RenderEngine.ComposeDisplays([
+                (new ScreenRegion(-100, 0, 100, 60), blue),
+                (new ScreenRegion(0, -10, 80, 100), coral)])))
+                Require(desktop.Width == 360 && desktop.Height == 200 && desktop.GetPixel(2, 2).Alpha == 0 &&
+                    desktop.GetPixel(10, 30) == RenderEngine.Color("#FF2B5F9A") &&
+                    desktop.GetPixel(250, 10) == RenderEngine.Color("#FFE57270"),
+                    "mixed-DPI display composition preserves arrangement and gaps");
+            Require(Native.Displays(false).Any(display => display.Width > 0 && display.Height > 0) &&
+                Native.Displays(true).Length == 1, "AppKit lists displays and identifies the one under the pointer");
+
+            foreach (var (language, sentence, word) in new[]
             {
-                string text = PlatformServices.Ocr(ocrSample, language).GetAwaiter().GetResult(); Require(text.Contains("12345"), "bundled OCR " + language);
+                ("eng", "The quick brown fox jumps over the lazy dog.", "brown"),
+                ("rus", "Привет мир! Проверка русского текста.", "русского"),
+                ("spa", "Español: mañana, corazón, información.", "corazón"),
+                ("fra", "Français : été, élève, fenêtre, cœur.", "fenêtre"),
+                ("deu", "Deutsch: Grüße, Straße, schön, Größe.", "Straße")
+            })
+            {
+                using var surface = SKSurface.Create(new SKImageInfo(1200, 180));
+                surface.Canvas.Clear(SKColors.White);
+                using var font = new SKPaint
+                {
+                    Typeface = SKTypeface.FromFamilyName("Helvetica"), TextSize = 43,
+                    Color = SKColors.Black, IsAntialias = true
+                };
+                surface.Canvas.DrawText(sentence, 35, 105, font);
+                using var image = surface.Snapshot();
+                using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+                byte[] png = data.ToArray();
+                var text = PlatformServices.Ocr(png, language).GetAwaiter().GetResult();
+                var selection = PlatformServices.OcrSelection(png, language).GetAwaiter().GetResult();
+                Require(text.Contains(word, StringComparison.OrdinalIgnoreCase) &&
+                    selection.Text.Contains(word, StringComparison.OrdinalIgnoreCase) && selection.Bounds is { Width: > 0, Height: > 0 },
+                    "bundled OCR reads " + language + " text and returns selection bounds");
             }
             Console.WriteLine($"{passed} macOS rendering/native/OCR checks passed. Interactive capture, clipboard and UI still require manual testing."); return 0;
         }

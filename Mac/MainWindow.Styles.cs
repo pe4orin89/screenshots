@@ -1,9 +1,12 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Screenshots.Mac.Core;
 using static Screenshots.Mac.Dialogs;
 
@@ -22,20 +25,72 @@ public sealed partial class MainWindow
     }
     private void ApplyStyle(DrawingStyle style, bool selection)
     {
-        scene.FinishText(true); preferences.UseStyle(style);
-        if (selection && Active.Selected is Mark mark && style.Tools.TryGetValue(mark.Tool, out var appearance)) {
-            Active.Remember(); Appearance.Apply(appearance, mark, applyArrowBend: true);
-            if (mark.Tool == Tool.ProcessBlock) foreach (var edge in Active.Objects.Where(m => m.SourceBlockId == mark.Id)) edge.Color = mark.ConnectorColor ?? mark.Color;
+        scene.FinishText(true);
+        var targets = selection ? Active.SelectedObjects.Where(mark => style.Tools.ContainsKey(mark.Tool)).ToArray() : [];
+        if (selection && Active.SelectedIds.Count != 0)
+        {
+            if (targets.Length == 0) return;
+            Active.Remember();
+            foreach (var mark in targets.OrderBy(mark => mark.Tool == Tool.ProcessConnector))
+            {
+                var before = mark.Clone();
+                Appearance.Apply(style.Tools[mark.Tool], mark, applyArrowBend: true);
+                ApplyConnectorColour(before, mark);
+            }
         }
-        preferences.Save(PlatformServices.SettingsPath); Rebuild(); StyleCaption();
+        else
+        {
+            preferences.UseStyle(style);
+            preferences.Save(PlatformServices.SettingsPath);
+        }
+        Rebuild();
+        StyleCaption();
     }
+
     private void ShowStyles(Button anchor)
     {
         scene.FinishText(true);
-        var panel = new StackPanel { Width = 350, Spacing = 10 };
-        var list = new ListBox { ItemsSource = preferences.Styles.ToArray(), SelectedItem = preferences.Styles.FirstOrDefault(s => s.Id == preferences.SelectedStyleId), Height = Math.Clamp(preferences.Styles.Count * 40, 70, 230), Background = Palette["Input"], BorderBrush = Palette["Border"], BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
-        list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DrawingStyle>((style, _) => new TextBlock { Text = style?.Name ?? "", Margin = new Thickness(6, 8), TextTrimming = TextTrimming.CharacterEllipsis });
-        var hint = new TextBlock { Text = Words.T(preferences.Styles.Count == 0 ? "No saved styles yet." : "Each style stores separate settings for every tool."), FontSize = 11, Foreground = Palette["Muted"], TextWrapping = TextWrapping.Wrap };
+        const int visibleStyles = 5;
+        const double rowHeight = 26;
+        var styles = preferences.Styles.ToArray();
+        var border = new Thickness(1);
+        var panel = new StackPanel { Width = 350, Spacing = 6 };
+        var list = new ListBox
+        {
+            ItemsSource = styles,
+            SelectedItem = styles.FirstOrDefault(style => style.Id == preferences.SelectedStyleId),
+            IsVisible = styles.Length != 0,
+            Height = Math.Min(styles.Length, visibleStyles) * rowHeight + border.Top + border.Bottom,
+            Padding = new Thickness(0),
+            Background = Palette["Input"],
+            BorderBrush = Palette["Border"],
+            BorderThickness = border,
+            CornerRadius = new CornerRadius(6),
+            ItemTemplate = new FuncDataTemplate<DrawingStyle>((style, _) => new TextBlock
+            {
+                Text = style?.Name ?? "",
+                TextTrimming = TextTrimming.CharacterEllipsis
+            })
+        };
+        list.Styles.Add(new Style(selector => selector.OfType<ListBoxItem>())
+        {
+            Setters =
+            {
+                new Setter(ListBoxItem.HeightProperty, rowHeight),
+                new Setter(ListBoxItem.MinHeightProperty, rowHeight),
+                new Setter(ListBoxItem.MarginProperty, new Thickness(0)),
+                new Setter(ListBoxItem.PaddingProperty, new Thickness(8, 0)),
+                new Setter(ListBoxItem.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch),
+                new Setter(ListBoxItem.VerticalContentAlignmentProperty, VerticalAlignment.Center)
+            }
+        });
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Auto);
+        var hint = new TextBlock
+        {
+            Text = Words.T(styles.Length == 0 ? "No saved styles yet." : "Each style stores separate settings for every tool."),
+            FontSize = 11, Foreground = Palette["Muted"], TextWrapping = TextWrapping.Wrap
+        };
         Avalonia.Controls.Flyout flyout = null!;
         var apply = Command("Apply", "Apply", () => { if (list.SelectedItem is DrawingStyle style) { ApplyStyle(style, true); flyout.Hide(); } }, "capture");
         var edit = Command("Edit", "Edit", () => { if (list.SelectedItem is DrawingStyle style) { flyout.Hide(); Run(() => EditStyle(style, false)); } });
@@ -110,15 +165,16 @@ public sealed partial class MainWindow
         var italic = new CheckBox { Content = Words.T("Italic") };
         var outline = new CheckBox { Content = Words.T("Outline") };
         var flags = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var flag in new[] { bold, italic, outline })
+        foreach (var flag in new[] { bold, italic })
         {
             flag.Margin = new Thickness(0, 0, 12, 0);
             flags.Children.Add(flag);
         }
         var fontPanel = new StackPanel
         {
-            Spacing = 6, Children = { font, autoFit, sizeControl, flags, outlineControl, softnessControl }
+            Spacing = 6, Children = { font, autoFit, sizeControl, flags, softnessControl }
         };
+        var outlinePanel = new StackPanel { Spacing = 4, Children = { outline, outlineControl } };
         Button save = null!;
 
         void SetError(string? message)
@@ -128,7 +184,7 @@ public sealed partial class MainWindow
             save.IsEnabled = message == null;
         }
 
-        bool Capture(bool showError = true)
+        bool Capture(bool requireName = true)
         {
             if (syncing) return true;
             try
@@ -143,9 +199,17 @@ public sealed partial class MainWindow
                     if (!mark.AutoFitText) mark.FontSize = Read(size, 6, 600);
                     mark.Bold = bold.IsChecked == true;
                     mark.Italic = italic.IsChecked == true;
-                    mark.TextOutline = outline.IsChecked == true;
-                    mark.TextOutlineWidth = Read(outlineWidth, .25, 12);
                     mark.TextBlurRadius = Read(softness, 0, 4);
+                }
+                if (outlinePanel.IsVisible)
+                {
+                    bool enabled = outline.IsChecked == true;
+                    if (editingTool == Tool.Highlight) mark.HighlightOutline = enabled;
+                    else
+                    {
+                        mark.TextOutline = enabled;
+                    }
+                    if (enabled) mark.TextOutlineWidth = Read(outlineWidth, .25, 12);
                 }
                 if (effects.TryGetValue(editingTool, out var effect))
                 {
@@ -160,11 +224,11 @@ public sealed partial class MainWindow
                 draft.Name = name.Text ?? "";
                 string? problem = preferences.ValidateStyleName(draft.Name, create ? null : draft.Id);
                 SetError(problem);
-                return problem == null;
+                return !requireName || problem == null;
             }
             catch (ArgumentException e)
             {
-                if (showError) SetError(e.Message);
+                SetError(e.Message);
                 return false;
             }
         }
@@ -206,7 +270,8 @@ public sealed partial class MainWindow
             sizeControl.IsVisible = autoFit.IsChecked != true;
             bold.IsChecked = mark.Bold;
             italic.IsChecked = mark.Italic;
-            outline.IsChecked = mark.TextOutline;
+            outline.IsChecked = editingTool == Tool.Highlight ? mark.HighlightOutline : mark.TextOutline;
+            outlineControl.IsVisible = outline.IsChecked == true;
             outlineWidth.Text = Value(mark.TextOutlineWidth);
             softness.Text = Value(mark.TextBlurRadius);
 
@@ -217,7 +282,8 @@ public sealed partial class MainWindow
             noBackground.IsVisible = editingTool == Tool.Text;
             noBackground.Classes.Set("selected", RenderEngine.Color(mark.Fill).Alpha == 0);
             connector.IsVisible = editingTool == Tool.ProcessBlock;
-            outlineColour.IsVisible = fontPanel.IsVisible;
+            outlinePanel.IsVisible = fontPanel.IsVisible || editingTool == Tool.Highlight;
+            outlineColour.IsVisible = outlinePanel.IsVisible && outline.IsChecked == true;
             ColourButton(colour, editingTool switch { Tool.Step => "Number colour", Tool.Text => "Text colour", _ => "Colour" }, mark.Color);
             ColourButton(fill, editingTool switch { Tool.Step => "Circle colour", Tool.Text => "Background colour", _ => "Fill" }, mark.Fill);
             ColourButton(connector, "Arrow colour", mark.ConnectorColor ?? mark.Color);
@@ -254,7 +320,7 @@ public sealed partial class MainWindow
         Picker(outlineColour, m => m.TextOutlineColor, (m, v) => m.TextOutlineColor = v);
         noBackground.Click += (_, _) =>
         {
-            if (!Capture()) return;
+            if (!Capture(false)) return;
             draft.Tools[Tool.Text].Fill = "#00000000";
             noBackground.Classes.Set("selected", true);
             var background = draft.Tools[Tool.Text].Fill;
@@ -268,11 +334,18 @@ public sealed partial class MainWindow
             sizeControl.IsVisible = autoFit.IsChecked != true;
             PreviewStyle();
         };
-        foreach (var input in new[] { bold, italic, outline }) input.IsCheckedChanged += (_, _) => PreviewStyle();
+        foreach (var input in new[] { bold, italic }) input.IsCheckedChanged += (_, _) => PreviewStyle();
+        outline.IsCheckedChanged += (_, _) =>
+        {
+            if (!syncing && editingTool == Tool.Step) draft.Tools[editingTool].StepOutlineEnabled = outline.IsChecked == true;
+            outlineControl.IsVisible = outline.IsChecked == true;
+            outlineColour.IsVisible = outlinePanel.IsVisible && outline.IsChecked == true;
+            PreviewStyle();
+        };
         toolPicker.SelectionChanged += (_, _) =>
         {
             if (syncing || toolPicker.SelectedIndex < 0) return;
-            if (!Capture())
+            if (!Capture(false))
             {
                 syncing = true;
                 toolPicker.SelectedIndex = Array.IndexOf(tools, editingTool);
@@ -296,6 +369,7 @@ public sealed partial class MainWindow
         var settings = new StackPanel { Spacing = 8, Children = { colours, stroke, bendControl } };
         foreach (var effect in effects.Values) settings.Children.Add(effect.Row);
         settings.Children.Add(fontPanel);
+        settings.Children.Add(outlinePanel);
         body.Children.Add(header);
         body.Children.Add(Dialogs.Preview(preview));
         body.Children.Add(new Border

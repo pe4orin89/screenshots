@@ -62,7 +62,7 @@ jobs:
       - name: Upload test packages
         uses: actions/upload-artifact@v6
         with:
-          name: Screenshots-0.13.0-preview.4-macOS-arm64
+          name: Screenshots-0.13.0-preview.7-macOS-arm64
           path: |
             artifacts/macos-package/*.zip
             artifacts/macos-package/*.dmg

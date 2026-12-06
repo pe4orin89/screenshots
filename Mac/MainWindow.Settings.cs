@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -42,12 +43,16 @@ public sealed partial class MainWindow
 
         var shortcutError = InlineError();
         var shortcutInputs = new TextBox[CaptureShortcuts.Length];
-        var capture = new StackPanel { Spacing = 10, Children = { Hint("Select a field and press the shortcut.") } };
+        var capture = new StackPanel
+        {
+            Spacing = 10, Children = { Hint("Press a shortcut or press Delete to disable it.") }
+        };
         for (int i = 0; i < CaptureShortcuts.Length; i++)
         {
-            string title = Words.T(CaptureShortcuts[i].Label);
-            string scope = Words.T(IsGlobalShortcut(i) ? "Global" : "In editor only");
-            var input = ShortcutRecorder(title, mainEditor.captureHotkeys[i].Text, () => shortcutError.IsVisible = false);
+            string title = Words.T(CaptureShortcuts[i].Mode == "window" ? "Active window" : CaptureShortcuts[i].Label);
+            var existing = mainEditor.captureHotkeys[i].Text;
+            string scope = Words.T(existing.Length == 0 ? "Disabled" : IsGlobalShortcut(i) ? "Global" : "In editor only");
+            var input = ShortcutRecorder(title, existing, () => shortcutError.IsVisible = false);
             shortcutInputs[i] = input;
             var field = FormField(title, input);
             var caption = field.Children[0];
@@ -68,16 +73,32 @@ public sealed partial class MainWindow
         reset.HorizontalAlignment = HorizontalAlignment.Left;
         capture.Children.Add(reset);
 
-        var ocrCodes = new[] { "eng+rus", "eng", "rus", "spa", "fra", "deu", "eng+rus+spa+fra+deu" };
-        var ocr = new ComboBox
+        var ocrLanguages = new[] { "English", "Русский", "Español", "Français", "Deutsch" };
+        var selectedOcr = preferences.OcrLanguage.Split('+');
+        var choices = new UniformGrid { Columns = 2, RowSpacing = 6 };
+        var ocrInputs = Preferences.OcrCodes.Select((code, index) => new CheckBox
         {
-            ItemsSource = new[] { "English + Русский", "English", "Русский", "Español", "Français", "Deutsch", Words.T("All five languages") },
-            SelectedIndex = Math.Max(0, Array.IndexOf(ocrCodes, preferences.OcrLanguage))
-        };
+            Content = ocrLanguages[index], Tag = code, IsChecked = selectedOcr.Contains(code)
+        }).ToArray();
+        foreach (var input in ocrInputs) choices.Children.Add(input);
+        var recognitionError = InlineError();
+        foreach (var input in ocrInputs) input.IsCheckedChanged += (_, _) => recognitionError.IsVisible = false;
         var recognition = new StackPanel
         {
             Spacing = 10,
-            Children = { FormField("OCR language", ocr), Hint("Used for recognising and replacing text. Recognition runs offline.") }
+            Children = { Label("OCR languages"), choices, recognitionError,
+                Hint("Used for recognising and replacing text. Recognition runs offline.") }
+        };
+
+        var exportFormat = new ComboBox { ItemsSource = new[] { "PNG", "JPEG" }, SelectedItem = preferences.ExportFormat };
+        var (qualityControl, quality) = NumberSlider("JPEG quality", preferences.JpegQuality, 1, 100);
+        var formatError = InlineError();
+        quality.TextChanged += (_, _) => formatError.IsVisible = false;
+        var dataPath = new TextBox { Text = PlatformServices.Profile, IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
+        var files = new StackPanel
+        {
+            Spacing = 10, Children = { FormField("Default export format", exportFormat), qualityControl, formatError,
+                Label("Data folder"), dataPath, Button("Open data folder", () => Run(() => OpenDataFolder())) }
         };
 
         var keepHistory = new CheckBox { Content = Words.T("Keep screenshot history"), IsChecked = preferences.KeepHistory };
@@ -98,7 +119,8 @@ public sealed partial class MainWindow
         };
         var tabControl = new TabControl
         {
-            Items = { Page("General", general), Page("Capture settings", capture), Page("Recognition", recognition), Page("History", historyOptions) },
+            Items = { Page("General", general), Page("Capture settings", capture), Page("Recognition", recognition),
+                Page("History", historyOptions), Page("Files", files) },
             SelectedIndex = 0
         };
         tabControl.Classes.Add("settings-tabs");
@@ -109,13 +131,26 @@ public sealed partial class MainWindow
             if (parsed == null)
             {
                 tabControl.SelectedIndex = 1;
-                ShowError(shortcutError, "Use different shortcuts with Ctrl, Option or Command and a letter A–Z. Example: Ctrl+Option+S.");
+                ShowError(shortcutError, "Use unique shortcuts with Ctrl, Option or Command and a letter or number. Function keys also work.");
                 return;
             }
             if (!TryRead(historyLimit, 1, 1000, out double limit) || limit != Math.Truncate(limit))
             {
                 tabControl.SelectedIndex = 3;
                 ShowError(historyError, "Enter a whole number from 1 to 1000.");
+                return;
+            }
+            var ocrCodes = ocrInputs.Where(input => input.IsChecked == true).Select(input => (string)input.Tag!).ToArray();
+            if (ocrCodes.Length == 0)
+            {
+                tabControl.SelectedIndex = 2;
+                ShowError(recognitionError, "Select at least one OCR language.");
+                return;
+            }
+            if (!TryRead(quality, 1, 100, out double jpegQuality) || jpegQuality != Math.Truncate(jpegQuality))
+            {
+                tabControl.SelectedIndex = 4;
+                ShowError(formatError, "Enter a whole number from 1 to 100.");
                 return;
             }
             bool startAtLogin = login.IsChecked == true;
@@ -134,7 +169,9 @@ public sealed partial class MainWindow
             preferences.CaptureHotkeys = parsed.Select(shortcut => shortcut.Text).ToArray();
             preferences.InterfaceLanguage = codes[Math.Max(0, language.SelectedIndex)];
             preferences.Theme = (string?)themeCards.FirstOrDefault(card => card.IsChecked == true)?.Tag ?? preferences.Theme;
-            preferences.OcrLanguage = ocrCodes[Math.Max(0, ocr.SelectedIndex)];
+            preferences.OcrLanguage = string.Join('+', ocrCodes);
+            preferences.ExportFormat = (string?)exportFormat.SelectedItem == "JPEG" ? "JPEG" : "PNG";
+            preferences.JpegQuality = (int)jpegQuality;
             preferences.AlwaysOnTop = topmost.IsChecked == true;
             preferences.KeepHistory = keepHistory.IsChecked == true;
             preferences.HistoryLimit = (int)limit;
@@ -154,6 +191,16 @@ public sealed partial class MainWindow
             RegisterCaptureHotkeys();
             mainEditor.RefreshTrayMenu();
         }
+    }
+
+    private static async Task OpenDataFolder()
+    {
+        Directory.CreateDirectory(PlatformServices.Profile);
+        var launch = new ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+        launch.ArgumentList.Add(PlatformServices.Profile);
+        using var process = Process.Start(launch) ?? throw new IOException("Cannot open the data folder.");
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) throw new IOException("Cannot open the data folder.");
     }
 
     private RadioButton ThemeCard(string id, string label)

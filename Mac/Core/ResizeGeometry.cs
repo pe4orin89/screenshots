@@ -13,7 +13,7 @@ public static class ResizeGeometry
         width = Math.Max(minimum, width);
         height = Math.Max(minimum, height);
 
-        if (proportional)
+        if (proportional && original.Width > 0 && original.Height > 0)
         {
             double sx = width / original.Width, sy = height / original.Height;
             double scale = left || right

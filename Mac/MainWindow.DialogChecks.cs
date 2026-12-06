@@ -98,8 +98,10 @@ public sealed partial class MainWindow
                         sections.SelectedIndex = 2;
                         await Task.Delay(240);
                         dialog.UpdateLayout();
-                        if (!dialog.GetVisualDescendants().OfType<ComboBox>().Any(field => field.IsVisible && field.SelectedIndex >= 0))
-                            throw new InvalidOperationException("Recognition settings lost the OCR language menu.");
+                        var ocrLanguages = dialog.GetVisualDescendants().OfType<CheckBox>()
+                            .Where(field => field.IsEffectivelyVisible && field.Tag is string code && Preferences.OcrCodes.Contains(code)).ToArray();
+                        if (ocrLanguages.Length != 5 || !ocrLanguages.Any(field => field.IsChecked == true))
+                            throw new InvalidOperationException("Recognition settings lost the independent OCR language choices.");
                         CaptureUi(dialog, $"{report}-settings-ocr.png");
                     }
                     if (name == "style") await CheckStyleCardFields(dialog, report, suffix);
@@ -335,7 +337,7 @@ public sealed partial class MainWindow
 
     internal async Task CheckCompactToolbar(string report)
     {
-        double previousWidth = Width;
+        double previousWidth = Width, previousHeight = Height;
         string previousTheme = preferences.Theme;
         Rect OnWindow(Control control) => new(control.TranslatePoint(default, this)!.Value, control.Bounds.Size);
 
@@ -374,6 +376,7 @@ public sealed partial class MainWindow
                 ApplyTheme();
                 ChooseTool(Tool.ProcessBlock);
                 Width = 1320;
+                Height = previousHeight;
                 await Task.Delay(150);
                 Fit();
                 UpdateLayout();
@@ -382,6 +385,7 @@ public sealed partial class MainWindow
                 CaptureUi(this, $"{report}-island-{suffix}.png");
 
                 Width = MinWidth;
+                Height = MinHeight;
                 await Task.Delay(150);
                 Fit();
                 UpdateLayout();
@@ -417,6 +421,14 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("Scrolling shifted the island or left the bottom edge unreachable.");
             }
 
+            ChooseTool(Tool.Select);
+            toolButtons[Tool.RegionSelect].RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            if (scene.Tool != Tool.RegionSelect || !toolButtons[Tool.RegionSelect].Classes.Contains("selected") ||
+                extraTools.Classes.Contains("selected"))
+                throw new InvalidOperationException("The island region button did not activate area copying.");
+            ChooseTool(Tool.ProcessBlock);
+            UpdateLayout();
+            await CheckIslandDrag();
             double viewportHeight = viewport.Bounds.Height;
             ToggleFocus();
             UpdateLayout();
@@ -528,12 +540,92 @@ public sealed partial class MainWindow
             ApplyTheme();
             ChooseTool(Tool.Select);
             Width = previousWidth;
+            Height = previousHeight;
             UpdateLayout();
             Fit();
         }
         Console.WriteLine("PASS floating island layout, repeated tool switching through the three-dot menu, canvas viewport and tab titles.");
         Console.WriteLine("PASS centred editor buttons, menu command icons and no highlighter shape controls.");
         Console.WriteLine("PASS a single tool option opens directly and multiple options use a menu.");
+    }
+
+    internal async Task CheckStylesPopover(string report)
+    {
+        var originalStyles = preferences.Styles;
+        var originalStyle = preferences.SelectedStyleId;
+        string originalTheme = preferences.Theme;
+        double originalWidth = Width, originalHeight = Height;
+        try
+        {
+            Width = MinWidth;
+            Height = MinHeight;
+            foreach (string theme in new[] { "Blue", "Graphite", "Light" })
+            {
+                preferences.Theme = theme;
+                ApplyTheme();
+                await Task.Delay(150);
+                UpdateLayout();
+                foreach (int count in new[] { 5, 7 })
+                {
+                    preferences.Styles = Enumerable.Range(1, count).Select(index => new DrawingStyle { Name = $"Style {index}" }).ToList();
+                    preferences.SelectedStyleId = preferences.Styles[0].Id;
+                    stylesAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                    if (FlyoutBase.GetAttachedFlyout(stylesAction) is not Flyout { Content: Control panel } flyout)
+                        throw new InvalidOperationException("The Styles button did not open its popover.");
+                    try
+                    {
+                        await Task.Delay(150);
+                        var presenter = panel.GetVisualAncestors().OfType<FlyoutPresenter>().First();
+                        presenter.UpdateLayout();
+                        var list = panel.GetVisualDescendants().OfType<ListBox>().Single();
+                        var scroll = (ScrollViewer)list.Scroll!;
+                        var clip = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>()
+                            .First(part => part.TemplatedParent == scroll);
+                        var outerScroll = list.GetVisualAncestors().OfType<ScrollViewer>().First();
+                        int[] VisibleRows() => Enumerable.Range(0, count).Where(index =>
+                        {
+                            if (list.ContainerFromIndex(index) is not Control row || row.TranslatePoint(default, clip) is not Point top)
+                                return false;
+                            return top.Y >= -.5 && top.Y + row.Bounds.Height <= clip.Bounds.Height + .5;
+                        }).ToArray();
+
+                        var rows = VisibleRows();
+                        if (!rows.SequenceEqual(Enumerable.Range(0, 5)) || list.SelectedIndex != 0 ||
+                            (scroll.Extent.Height > scroll.Viewport.Height + .5) != (count > 5))
+                            throw new InvalidOperationException($"{theme}: expected styles 1–5 fully visible with {count} styles. Visible indices: {string.Join(", ", rows)}.");
+
+                        foreach (string label in new[] { "Apply", "Edit", "Update from tools", "Save new style" })
+                        {
+                            var button = panel.GetVisualDescendants().OfType<Button>().Single(item => Equals(item.Content, Words.T(label)));
+                            if (!button.IsEnabled || button.TranslatePoint(default, outerScroll) is not Point top ||
+                                top.Y < 0 || top.Y + button.Bounds.Height > outerScroll.Viewport.Height + .5)
+                                throw new InvalidOperationException($"{theme}: the Styles popover clips or disables {label}.");
+                        }
+                        if (count == 5) CaptureUi(presenter, $"{report}-styles-popover-{theme.ToLowerInvariant()}.png");
+                        else
+                        {
+                            scroll.Offset = new Vector(0, scroll.Extent.Height - scroll.Viewport.Height);
+                            presenter.UpdateLayout();
+                            if (!VisibleRows().SequenceEqual(Enumerable.Range(2, 5)))
+                                throw new InvalidOperationException($"{theme}: the Styles list cannot scroll to the last style.");
+                        }
+                    }
+                    finally { flyout.Hide(); }
+                }
+            }
+        }
+        finally
+        {
+            preferences.Styles = originalStyles;
+            preferences.SelectedStyleId = originalStyle;
+            preferences.Theme = originalTheme;
+            ApplyTheme();
+            StyleCaption();
+            Width = originalWidth;
+            Height = originalHeight;
+            UpdateLayout();
+        }
+        Console.WriteLine("PASS five full Styles rows and all actions at minimum window size in three themes, with scrolling for additional styles.");
     }
 
     private static void CheckMenuIcons(ContextMenu menu)

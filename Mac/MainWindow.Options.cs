@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         var mark = Active.Selected ?? preferences.For(scene.Tool);
         var panel = new StackPanel { Width = 270, Spacing = 14 };
         Flyout flyout = null!;
-        var values = new[] { "#FFFFFFFF", "#FFE5E7EB", "#FFD1D5DB", "#FF6B7280", "#FF252528", "#FF000000", "#FFEA6474", "#FFFFD166", "#FFFFEDC2", "#FFDDEFE5", "#FF4DBF8D", "#FF53D8CB", "#FFD9E9F5", "#FF5AA5FF", "#FFA88CFF", "#FFF0DDF1" };
+        var values = Enumerable.Range(0, SavedPalette.Colours.Length).Select(index => SavedPalette.At(preferences, index)).ToArray();
         void Add(string title, string initial, Action<Mark, string> change, bool allowNoBackground = false)
         {
             string selected = initial;
@@ -115,8 +115,53 @@ public sealed partial class MainWindow
             Add(fillLabel, mark.Fill, (m, c) => { m.Fill = c; if (m.Tool == Tool.Step) m.StepColorsSeparated = true; }, mark.Tool == Tool.Text);
         }
         if (mark.Tool == Tool.ProcessBlock) Add("Arrow colour", mark.ConnectorColor ?? mark.Color, (m, c) => m.ConnectorColor = c);
+        if (mark.Tool == Tool.Highlight)
+            panel.Children.Add(Command("Outline", "Outline", () =>
+            {
+                flyout.Hide();
+                ShowMarkerOutline(anchor);
+            }));
         return flyout = Options(anchor, "Colour", panel);
     }
+    private void ShowMarkerOutline(Button anchor)
+    {
+        var document = Active;
+        var original = document.Selected;
+        var draft = (original ?? preferences.For(Tool.Highlight)).Clone();
+        var toggle = new CheckBox { Content = Words.T("Outline"), IsChecked = draft.HighlightOutline };
+        var (control, width) = NumberSlider("Outline width", draft.TextOutlineWidth, .25, 12, .25);
+        var colourButton = Command("Outline colour", "Outline colour", () => Run(async () =>
+        {
+            string initial = draft.TextOutlineColor;
+            string? result = await Colour(this, initial, value =>
+            {
+                draft.TextOutlineColor = value;
+                if (original != null) scene.PreviewMark(document, draft, original);
+            });
+            draft.TextOutlineColor = result ?? initial;
+            if (original != null) scene.PreviewMark(document, draft, original);
+        }));
+        var error = InlineError();
+        var panel = new StackPanel { Width = 260, Spacing = 8, Children = { toggle, control, colourButton, error } };
+        void Update()
+        {
+            draft.HighlightOutline = toggle.IsChecked == true;
+            control.IsVisible = colourButton.IsVisible = draft.HighlightOutline;
+            if (draft.HighlightOutline && TryRead(width, .25, 12, out var value)) draft.TextOutlineWidth = value;
+            if (original != null) scene.PreviewMark(document, draft, original);
+        }
+        toggle.IsCheckedChanged += (_, _) => Update();
+        width.TextChanged += (_, _) => Update();
+        Update();
+        AppearanceOptions(anchor, "Outline", panel, document, original, draft, error,
+            () =>
+            {
+                draft.HighlightOutline = toggle.IsChecked == true;
+                if (draft.HighlightOutline) draft.TextOutlineWidth = Read(width, .25, 12);
+            },
+            target => Appearance.Apply(draft, target));
+    }
+
     private Flyout ShapeOptions(Button anchor)
     {
         scene.FinishText(true);
@@ -125,7 +170,7 @@ public sealed partial class MainWindow
         var draft = (original ?? preferences.For(scene.Tool)).Clone();
         var panel = new StackPanel { Width = 260, Spacing = 8 };
         var error = InlineError();
-        var fields = new List<(TextBox Input, double Min, double Max)>();
+        var fields = new List<Action>();
 
         void Preview()
         {
@@ -135,13 +180,20 @@ public sealed partial class MainWindow
         TextBox Add(string caption, double initial, double min, double max, Action<Mark, double> apply, double step = 1)
         {
             var (control, input) = NumberSlider(caption, initial, min, max, step);
-            fields.Add((input, min, max));
+            double lastValue = initial;
+            void Update(double value)
+            {
+                if (value == lastValue) return;
+                lastValue = value;
+                apply(draft, value);
+            }
+            fields.Add(() => Update(Read(input, min, max)));
             panel.Children.Add(control);
             input.TextChanged += (_, _) =>
             {
                 if (!TryRead(input, min, max, out double value)) return;
                 error.IsVisible = false;
-                apply(draft, value);
+                Update(value);
                 Preview();
             };
             return input;
@@ -179,7 +231,7 @@ public sealed partial class MainWindow
         panel.Children.Add(error);
         return AppearanceOptions(anchor, effect ? "Strength" : "Shape", panel, document, original, draft, error, () =>
         {
-            foreach (var field in fields) Read(field.Input, field.Min, field.Max);
+            foreach (var commit in fields) commit();
         }, next =>
         {
             Appearance.Apply(draft, next);
@@ -234,7 +286,12 @@ public sealed partial class MainWindow
         family.TextChanged += (_, _) => UpdateDraft();
         size.TextChanged += (_, _) => { error.IsVisible = false; UpdateDraft(); };
         softness.TextChanged += (_, _) => { error.IsVisible = false; UpdateDraft(); };
-        foreach (var toggle in new[] { autoFit, bold, italic, outline }) toggle.IsCheckedChanged += (_, _) => UpdateDraft();
+        foreach (var toggle in new[] { autoFit, bold, italic }) toggle.IsCheckedChanged += (_, _) => UpdateDraft();
+        outline.IsCheckedChanged += (_, _) =>
+        {
+            if (draft.Tool == Tool.Step) draft.StepOutlineEnabled = outline.IsChecked == true;
+            UpdateDraft();
+        };
         return AppearanceOptions(anchor, "Text options", panel, document, original, draft, error, () =>
         {
             if (!draft.AutoFitText) Read(size, 6, 600);

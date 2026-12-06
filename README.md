@@ -2,7 +2,7 @@
 
 An offline screenshot editor for Windows and macOS. Capture your screen, add annotations, sketch simple diagrams and save the result locally.
 
-**[Windows 0.12.3](https://github.com/pe4orin89/screenshots/releases/latest)** · **[macOS Preview 4](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.4)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
+**[Windows 0.12.3](https://github.com/pe4orin89/screenshots/releases/latest)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
 ![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
@@ -63,15 +63,15 @@ The first script runs the checks and builds the regular package. The second adds
 
 ## macOS preview on Apple Silicon
 
-**[Download the Preview 4 DMG](https://github.com/pe4orin89/screenshots/releases/download/v0.13.0-preview.4/Screenshots-0.13.0-preview.4-macOS-arm64.dmg)** · **[macOS guide](Mac/README.md)**
+**[Download the Preview 7 DMG](https://github.com/pe4orin89/screenshots/releases/download/v0.13.0-preview.7/Screenshots-0.13.0-preview.7-macOS-arm64.dmg)** · **[macOS guide](Mac/README.md)**
 
 Requires an Apple Silicon Mac running macOS 14 or later. Open the DMG and drag Screenshots into Applications. The macOS guide covers first-launch approval and screen capture permissions.
 
-Preview 4 adds draggable tabs, repeat capture, local history, image stitching and similar-font suggestions for offline text replacement. The floating toolbar sits above the canvas in all three themes.
+Preview 7 adds a movable tool island, area selection for copying, an independent screenshot layer and a compact Styles menu that shows up to five saved styles at once.
 
-![Screenshots Preview 4 for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
+![Screenshots Preview 7 for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
 
-[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png)
+[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png) · [Styles menu on macOS](Docs/images/editor-macos-styles-en.png)
 
 ## License
 

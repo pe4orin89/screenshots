@@ -9,6 +9,17 @@ public sealed class Preferences
     public string? InterfaceLanguage { get; set; }
     public string Theme { get; set; } = "Blue";
     public string OcrLanguage { get; set; } = "eng+rus";
+    public string ExportFormat { get; set; } = "PNG";
+    public int JpegQuality { get; set; } = 92;
+    public List<string?> PaletteColors { get; set; } = new();
+    public static readonly string[] OcrCodes = ["eng", "rus", "spa", "fra", "deu"];
+
+    public static string NormalizeOcrLanguages(string? languages)
+    {
+        var codes = (languages ?? "").Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var selected = OcrCodes.Where(code => codes.Contains(code, StringComparer.OrdinalIgnoreCase)).ToArray();
+        return selected.Length == 0 ? "eng+rus" : string.Join('+', selected);
+    }
     public string[]? CaptureHotkeys { get; set; }
     public ScreenRegion? LastRegion { get; set; }
     public bool KeepHistory { get; set; } = true;
@@ -84,7 +95,15 @@ public sealed class Preferences
 
     public static Preferences Load(string path)
     {
-        try { return JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path)) ?? new(); }
+        try
+        {
+            var preferences = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path)) ?? new();
+            preferences.OcrLanguage = NormalizeOcrLanguages(preferences.OcrLanguage);
+            preferences.ExportFormat = preferences.ExportFormat == "JPEG" ? "JPEG" : "PNG";
+            preferences.JpegQuality = Math.Clamp(preferences.JpegQuality, 1, 100);
+            preferences.PaletteColors ??= [];
+            return preferences;
+        }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }
 

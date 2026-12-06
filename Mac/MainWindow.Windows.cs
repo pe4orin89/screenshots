@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Threading;
 using Screenshots.Mac.Core;
 
 namespace Screenshots.Mac;
@@ -31,8 +32,15 @@ public sealed partial class MainWindow
         editor.AddDocument(document);
         editor.Show();
         mainEditor.detachedEditors.Add(editor);
-        CloseTab(document);
-        if (drop != null) editor.Activate();
+        CloseTab(document, remember: false);
+        editor.Activate();
+        editor.scene.Focus();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!editor.IsVisible) return;
+            editor.Activate();
+            editor.scene.Focus();
+        }, DispatcherPriority.Input);
         mainEditor.SaveSession();
     }
 
@@ -40,7 +48,7 @@ public sealed partial class MainWindow
     {
         if (IsMainEditor || !documents.Contains(document)) return;
         scene.FinishText(true);
-        CloseTab(document);
+        CloseTab(document, remember: false);
         mainEditor.AddDocument(document);
         mainEditor.RestoreEditor();
         mainEditor.SaveSession();
@@ -72,9 +80,10 @@ public sealed partial class MainWindow
         }
     }
 
-    private void CaptureInActiveEditor(int index)
+    private void CaptureInActiveEditor(string mode, bool shortcut = false)
     {
         var target = mainEditor.lastActiveEditor;
-        (target?.IsVisible == true ? target : mainEditor).CaptureWithShortcut(index);
+        var editor = target?.IsVisible == true ? target : mainEditor;
+        editor.Run(() => editor.Capture(mode, shortcut));
     }
 }

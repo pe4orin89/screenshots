@@ -6,6 +6,10 @@ import plistlib
 import subprocess
 import tempfile
 
+from macos_bundle import APP_NAME, mounted_app, unregister_app
+
+LAUNCH_TIMEOUT_SECONDS = 75
+
 
 def verify_launch(app, report):
     app, report = app.resolve(), report.resolve()
@@ -24,7 +28,7 @@ def verify_launch(app, report):
     # the build. A successful console/OCR smoke test does not prove GUI startup.
     result = subprocess.run(['/usr/bin/open', '-W', '-n', '-a', str(app), '--args',
                              '--startup-test', str(report)],
-                            cwd='/', capture_output=True, text=True, timeout=75)
+                            cwd='/', capture_output=True, text=True, timeout=LAUNCH_TIMEOUT_SECONDS)
     report.with_suffix('.launch.log').write_text(result.stdout + result.stderr, encoding='utf-8')
     if result.returncode:
         raise RuntimeError('Launch Services rejected the installed app: ' + result.stderr.strip())
@@ -47,15 +51,10 @@ def verify_launch(app, report):
 
 
 def verify_disk_image(dmg, output):
-    with tempfile.TemporaryDirectory(prefix='screenshots-install-check-') as temporary:
-        folder = Path(temporary)
-        mounted = folder / 'mounted'
-        mounted.mkdir()
-        subprocess.run(['hdiutil', 'attach', '-readonly', '-nobrowse', '-mountpoint', str(mounted), str(dmg)], check=True)
+    with mounted_app(dmg) as source, tempfile.TemporaryDirectory(prefix='screenshots-install-check-') as temporary:
+        installed = Path(temporary) / APP_NAME
         try:
-            installed = folder / 'Installed Applications/Screenshots.app'
-            installed.parent.mkdir()
-            subprocess.run(['ditto', str(mounted / 'Screenshots.app'), str(installed)], check=True)
+            subprocess.run(['ditto', str(source), str(installed)], check=True)
             return verify_launch(installed, output / 'startup-check.json')
         finally:
-            subprocess.run(['hdiutil', 'detach', str(mounted)], check=True)
+            unregister_app(installed)

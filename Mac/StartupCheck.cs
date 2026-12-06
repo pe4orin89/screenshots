@@ -74,9 +74,13 @@ internal static class StartupCheck
                     await editorChecks.CheckCompactToolbar(report!);
                     await editorChecks.CheckInteractions(report!);
                     await editorChecks.CheckDialogLayouts(report!);
+                    await editorChecks.CheckStylesPopover(report!);
                     await editorChecks.CheckCanvasZoom(report!);
                     await editorChecks.CheckLiveCanvasOptions(report!);
                     await editorChecks.CheckCanvasColourPreview(report!);
+                    editorChecks.CheckSessionAndClipboard();
+                    await editorChecks.CheckScreenshotAndConnections(report!);
+                    await editorChecks.CheckNewSettingsAndClear(report!);
                 }
                 Write(new { status = "passed", width = (int)window.ClientSize.Width, height = (int)window.ClientSize.Height, image = report + ".png", images });
                 deadline.Cancel();

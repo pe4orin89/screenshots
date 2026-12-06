@@ -38,8 +38,10 @@ public sealed partial class MainWindow
         for (int i = 0; i < trayCaptureItems.Length; i++)
         {
             int index = i;
-            trayCaptureItems[index] = Add(Words.T(CaptureShortcuts[index].Label), () => CaptureInActiveEditor(index), CaptureModeIcon(CaptureShortcuts[index].Mode));
+            trayCaptureItems[index] = Add(Words.T(CaptureShortcuts[index].Label), () => CaptureInActiveEditor(CaptureShortcuts[index].Mode), CaptureModeIcon(CaptureShortcuts[index].Mode));
         }
+        Add(Words.T("Main display"), () => CaptureInActiveEditor("main"), "monitor");
+        Add(Words.T("All displays"), () => CaptureInActiveEditor("all"), "monitor");
         RefreshTrayMenu();
         menu.Add(new NativeMenuItemSeparator());
         Add(Words.T("Quit"), Quit, "power");

@@ -7,7 +7,7 @@ namespace Screenshots.Mac;
 
 public sealed partial class MainWindow
 {
-    private record CaptureHotkey(string Text, byte Letter, KeyModifiers Modifiers, PhysicalKey Key);
+    private record CaptureHotkey(string Text, byte Code, KeyModifiers Modifiers, PhysicalKey Key);
     private CaptureHotkey[] captureHotkeys = [];
     private static readonly (string Name, KeyModifiers Flag)[] HotkeyModifiers =
     {
@@ -20,7 +20,7 @@ public sealed partial class MainWindow
 
     private static CaptureHotkey[] ReadCaptureHotkeys(string?[]? saved)
     {
-        // A saved Preview 3 profile has three entries. Preserve those bindings.
+        // Preview 3 stored three bindings. Keep those and add the repeat binding.
         if (saved is { Length: 3 })
             foreach (string repeat in new[] { CaptureShortcuts[3].DefaultGesture, "Ctrl+Option+Shift+R", "Ctrl+Option+Command+R", "Ctrl+Option+Shift+Command+R" })
                 if (ParseCaptureHotkeys([.. saved, repeat]) is { } migrated) return migrated;
@@ -33,10 +33,14 @@ public sealed partial class MainWindow
         var parsed = new List<CaptureHotkey>();
         foreach (string? text in values)
         {
-            var parts = text?.Split('+', StringSplitOptions.TrimEntries);
-            if (parts == null || parts.Length < 2) return null;
-            string letter = parts[^1].ToUpperInvariant();
-            if (letter.Length != 1 || letter[0] is < 'A' or > 'Z') return null;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                parsed.Add(new("", 0, KeyModifiers.None, PhysicalKey.None));
+                continue;
+            }
+            var parts = text.Split('+', StringSplitOptions.TrimEntries);
+            string name = parts[^1].ToUpperInvariant();
+            if (!ShortcutKey(name, out byte code, out PhysicalKey key)) return null;
 
             KeyModifiers modifiers = KeyModifiers.None;
             foreach (string part in parts[..^1])
@@ -45,28 +49,62 @@ public sealed partial class MainWindow
                 if (flag == KeyModifiers.None || (modifiers & flag) != 0) return null;
                 modifiers |= flag;
             }
-            if (modifiers == KeyModifiers.Shift ||
-                parsed.Any(previous => previous.Letter == letter[0] && previous.Modifiers == modifiers)) return null;
 
-            string canonical = string.Join("+", HotkeyModifiers.Where(modifier => modifiers.HasFlag(modifier.Flag))
-                .Select(modifier => modifier.Name).Append(letter));
-            parsed.Add(new(canonical, (byte)letter[0], modifiers, Enum.Parse<PhysicalKey>(letter)));
+            if (!ShortcutModifiers(code, modifiers) || parsed.Any(previous => previous.Code == code && previous.Modifiers == modifiers))
+                return null;
+            parsed.Add(new(ShortcutText(name, modifiers), code, modifiers, key));
         }
         return parsed.ToArray();
     }
 
+    private static bool ShortcutKey(string name, out byte code, out PhysicalKey key)
+    {
+        code = 0;
+        key = PhysicalKey.None;
+        if (name.Length == 1 && name[0] is >= 'A' and <= 'Z')
+        {
+            code = (byte)name[0];
+            return Enum.TryParse(name, out key);
+        }
+        if (name.Length == 1 && name[0] is >= '0' and <= '9')
+        {
+            code = (byte)name[0];
+            return Enum.TryParse("Digit" + name, out key);
+        }
+        if (name.StartsWith('F') && int.TryParse(name.AsSpan(1), out int function) && function is >= 1 and <= 20 &&
+            Enum.TryParse(name, out key))
+        {
+            code = (byte)(128 + function);
+            return true;
+        }
+        return false;
+    }
+
+    private static bool ShortcutModifiers(byte code, KeyModifiers modifiers) =>
+        code > 128 || (modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0;
+
+    private static string ShortcutText(string key, KeyModifiers modifiers) =>
+        string.Join("+", HotkeyModifiers.Where(modifier => modifiers.HasFlag(modifier.Flag)).Select(modifier => modifier.Name).Append(key));
+
     private static TextBox ShortcutRecorder(string title, string initial, Action recorded)
     {
-        var input = new TextBox { Text = initial, IsReadOnly = true };
+        var input = new TextBox { Text = initial, IsReadOnly = true, Watermark = Words.T("Disabled") };
         Avalonia.Automation.AutomationProperties.SetName(input, title);
-        input.AddHandler(InputElement.KeyDownEvent, (_, key) =>
+        input.AddHandler(InputElement.KeyDownEvent, (sender, key) =>
         {
-            string letter = key.PhysicalKey.ToString();
-            if (letter.Length != 1 || letter[0] is < 'A' or > 'Z') return;
+            if (key.Key is Key.Back or Key.Delete && key.KeyModifiers == KeyModifiers.None)
+            {
+                key.Handled = true;
+                input.Text = "";
+                recorded();
+                return;
+            }
+            string name = key.PhysicalKey.ToString();
+            if (name.StartsWith("Digit", StringComparison.Ordinal)) name = name[5..];
+            if (!ShortcutKey(name, out byte code, out _)) return;
             key.Handled = true;
-            if ((key.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0) return;
-            input.Text = string.Join("+", HotkeyModifiers.Where(modifier => key.KeyModifiers.HasFlag(modifier.Flag))
-                .Select(modifier => modifier.Name).Append(letter));
+            if (!ShortcutModifiers(code, key.KeyModifiers)) return;
+            input.Text = ShortcutText(name, key.KeyModifiers);
             recorded();
         }, RoutingStrategies.Tunnel);
         return input;
@@ -76,8 +114,8 @@ public sealed partial class MainWindow
     {
         if (!IsMainEditor) { mainEditor.RegisterCaptureHotkeys(); return; }
         if (StartupCheck.Active) return;
-        nativeShortcut ??= index => Dispatcher.UIThread.Post(() => CaptureInActiveEditor(index));
-        byte[] letters = captureHotkeys.Select(shortcut => shortcut.Letter).ToArray();
+        nativeShortcut ??= index => Dispatcher.UIThread.Post(() => CaptureInActiveEditor(CaptureShortcuts[index].Mode, true));
+        byte[] keys = captureHotkeys.Select(shortcut => shortcut.Code).ToArray();
         byte[] flags = captureHotkeys.Select(shortcut =>
         {
             int mask = 0;
@@ -85,6 +123,6 @@ public sealed partial class MainWindow
                 if (shortcut.Modifiers.HasFlag(HotkeyModifiers[i].Flag)) mask |= 1 << i;
             return (byte)mask;
         }).ToArray();
-        registeredHotkeys = Native.ss_hotkeys_start(nativeShortcut, letters, flags);
+        registeredHotkeys = Native.ss_hotkeys_start(nativeShortcut, keys, flags);
     }
 }

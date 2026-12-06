@@ -9,13 +9,15 @@ import plistlib
 import shutil
 import struct
 import subprocess
+import tempfile
 import urllib.request
 import urllib.error
 import xml.etree.ElementTree as ET
 import zipfile
+from macos_bundle import APP_NAME, unregister_app
 from verify_startup import verify_disk_image
 
-VERSION = '0.13.0-preview.4'
+VERSION = '0.13.0-preview.7'
 LICENSE_NAMES = ('LICENSE', 'LICENSE.txt', 'LICENSE.md', 'licence.md', 'license.txt',
                  'license.md', 'COPYING', 'COPYING.txt', 'COPYING.md')
 OTHER_PLATFORM_PACKAGES = {'avalonia.desktop', 'avalonia.win32', 'avalonia.x11',
@@ -179,6 +181,7 @@ def main():
     parser.add_argument('--output', type=Path, default=root / 'artifacts/macos-package')
     parser.add_argument('--verify-inputs', action='store_true')
     parser.add_argument('--verify-licenses', action='store_true')
+    parser.add_argument('--install', action='store_true', help='Update the app in /Applications after packaging and verification')
     args = parser.parse_args()
     manifest = json.loads((root / 'ocr/components.json').read_text())
     for entry in manifest['files']:
@@ -201,11 +204,25 @@ def main():
         raise RuntimeError('Package this app on an Apple Silicon macOS runner.')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    app = output / 'Screenshots.app'
-    if app.exists():
-        raise FileExistsError('Use a fresh package directory: ' + str(app))
+    with tempfile.TemporaryDirectory(prefix='screenshots-package-') as temporary:
+        staging = Path(temporary)
+        try:
+            dmg = build_package(root, args.publish, args.ocr, output, staging)
+        finally:
+            unregister_app(staging / APP_NAME)
+    if args.install:
+        from install_app import install_disk_image
+        install_disk_image(dmg)
+
+
+def build_package(root, publish, ocr, output, staging):
+    archive = output / f'Screenshots-{VERSION}-macOS-arm64.zip'
+    dmg = output / f'Screenshots-{VERSION}-macOS-arm64.dmg'
+    if archive.exists() or dmg.exists() or (output / 'startup-check.json').exists():
+        raise FileExistsError(f'Use a fresh package directory: {output}')
+    app = staging / APP_NAME
     macos, resources = app / 'Contents/MacOS', app / 'Contents/Resources'
-    shutil.copytree(args.publish, macos, ignore=shutil.ignore_patterns('*.pdb', '*.xml', '*.exe', '*.lib'))
+    shutil.copytree(publish, macos, ignore=shutil.ignore_patterns('*.pdb', '*.xml', '*.exe', '*.lib'))
     resources.mkdir(parents=True)
     shutil.copy2(root / 'Mac/Packaging/Info.plist', app / 'Contents/Info.plist')
     (app / 'Contents/PkgInfo').write_bytes(b'APPL????')
@@ -215,7 +232,7 @@ def main():
     png = icon.read_bytes()
     (resources / 'AppIcon.icns').write_bytes(b'icns' + struct.pack('>I', 16 + len(png)) + b'ic08' + struct.pack('>I', 8 + len(png)) + png)
     icon.unlink()
-    stage_ocr(root, args.ocr, macos, resources)
+    stage_ocr(root, ocr, macos, resources)
     notices = resources / 'licenses'
     notices.mkdir()
     for file in (root / 'ocr/licenses').iterdir():
@@ -267,20 +284,22 @@ def main():
              'signing': 'ad-hoc; not Developer ID signed or notarized', 'nativeDependencies': linkage,
              'files': [{'path': str(p.relative_to(app)), 'sha256': sha(p), 'bytes': p.stat().st_size} for p in app.rglob('*') if p.is_file()]}
     shutil.copy2(root / 'Mac/README.md', output / 'README.md')
-    archive = output / f'Screenshots-{VERSION}-macOS-arm64.zip'
     run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, archive)
-    dmgroot = output / 'disk-image'
+    dmgroot = staging / 'disk-image'
     dmgroot.mkdir()
     shutil.copytree(app, dmgroot / app.name, symlinks=True)
     os.symlink('/Applications', dmgroot / 'Applications')
-    dmg = output / f'Screenshots-{VERSION}-macOS-arm64.dmg'
-    run('hdiutil', 'create', '-volname', 'Screenshots Preview', '-srcfolder', dmgroot, '-ov', '-format', 'UDZO', dmg)
+    try:
+        run('hdiutil', 'create', '-volname', 'Screenshots Preview', '-srcfolder', dmgroot, '-ov', '-format', 'UDZO', dmg)
+    finally:
+        unregister_app(dmgroot / APP_NAME)
     audit['guiStartupCheck'] = verify_disk_image(dmg, output)
     (output / 'BUILD-AUDIT.json').write_text(json.dumps(audit, indent=2) + '\n')
     with (output / 'SHA256SUMS.txt').open('w') as f:
         for file in [archive, dmg]:
             f.write(sha(file) + '  ' + file.name + '\n')
     print('Packaged', archive, 'and', dmg)
+    return dmg
 
 
 if __name__ == '__main__':

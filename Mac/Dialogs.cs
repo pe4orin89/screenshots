@@ -186,7 +186,7 @@ internal static class Dialogs
         window.Opened += (_, _) => input.Focus();
         return await window.ShowDialog<string?>(owner);
     }
-    internal static async Task<string?> Colour(Window owner, string initial, Action<string>? previewChanged = null)
+    internal static async Task<string?> Colour(Window owner, string initial, Action<string>? previewChanged = null, Screenshots.Mac.Core.Preferences? preferences = null)
     {
         var window = Window(owner, "Colour", 400, 600);
         var panel = new StackPanel { Spacing = 9 };
@@ -261,10 +261,54 @@ internal static class Dialogs
             }
         });
         var swatches = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (string value in new[] { "#FFFFFFFF", "#FFE5E7EB", "#FF111827", "#FF000000", "#FFEA6474", "#FFFFD166", "#FF57D5C9", "#FF5AA5FF", "#FFA88CFF", "#FF4DBF8D", "#00000000" })
+        for (int i = 0; i < SavedPalette.Colours.Length; i++)
         {
-            string colour = value; var b = new Button { Width = 27, Height = 27, Margin = new Thickness(2), Background = new SolidColorBrush(Avalonia.Media.Color.Parse(value)), BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, CornerRadius = new CornerRadius(15) }; ToolTip.SetTip(b, value); b.Click += (_, _) => Set(colour); swatches.Children.Add(b);
+            int index = i;
+            string value = SavedPalette.At(preferences, index);
+            var button = new Button
+            {
+                Width = 27, Height = 27, Margin = new Thickness(2), BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Gray, CornerRadius = new CornerRadius(15)
+            };
+            void UpdateSwatch()
+            {
+                button.Background = new SolidColorBrush(Color.Parse(value));
+                ToolTip.SetTip(button, preferences == null ? value : value + " · " + Words.T("Right-click to edit swatch"));
+            }
+            UpdateSwatch();
+            button.Click += (_, _) => Set(value);
+            if (preferences != null)
+            {
+                var replace = new MenuItem { Header = Words.T("Save current colour here") };
+                var reset = new MenuItem { Header = Words.T("Reset swatch") };
+                async void Store(string? next)
+                {
+                    try
+                    {
+                        SavedPalette.Replace(preferences, index, next);
+                        value = SavedPalette.At(preferences, index);
+                        UpdateSwatch();
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        await Message(window, "Error", error.Message);
+                    }
+                }
+                replace.Click += (_, _) => Store(displayedColour);
+                reset.Click += (_, _) => Store(null);
+                button.ContextMenu = new ContextMenu { Items = { replace, reset } };
+            }
+            swatches.Children.Add(button);
         }
+        var clear = new Button
+        {
+            Width = 27, Height = 27, Margin = new Thickness(2), BorderBrush = Brushes.Gray,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15),
+            Content = new EditorIcon("close", 14)
+        };
+        ToolTip.SetTip(clear, Words.T("Transparent"));
+        clear.Click += (_, _) => Set("#00000000");
+        swatches.Children.Add(clear);
         panel.Children.Add(swatches);
         var valueRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,42"), ColumnSpacing = 8 };
         valueRow.Children.Add(hex);

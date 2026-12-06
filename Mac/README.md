@@ -1,10 +1,18 @@
 # Screenshots for Apple Silicon — development preview
 
-**[Download Screenshots 0.13.0 Preview 4](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.4)** for Apple Silicon and macOS 14 or later.
+**[Download Screenshots 0.13.0 Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** for Apple Silicon and macOS 14 or later.
+
+## Preview 7
+
+- Drag the dotted handle to move the tool island. Double-click it to reset. Select an area to copy beside the pointer, and type a percentage in the zoom field.
+- Copy areas and editable groups within Screenshots. Other apps receive the complete image. Reopen a closed tab with Command+Shift+T. Restarting restores the active tab and its save path.
+- A new capture opens with its screenshot on a Background layer and the canvas size and colour stored separately. Opening an older project turns its embedded screenshot into an editable layer. Select the layer in **Layers** to resize it while keeping the canvas size. Hold Shift to preserve proportions in both layer resizing and **Transform screenshot**.
+- In Settings, set the export format and JPEG quality, open the data folder, choose any combination of OCR languages and disable individual shortcuts. To save a custom palette colour, right-click a swatch and choose **Save current colour here**.
+- The Styles popover shows up to five saved styles at once. Scroll the list to reach additional styles.
 
 ## Highlights in Preview 4
 
-- **Repeat last area.** Capture a region once, then choose **Repeat last area** in the capture menu or press **Control + Option + R**. The app remembers the screen rectangle across launches. If the saved rectangle is outside the connected displays, select the area again. The shortcut can be recorded in Settings.
+- **Repeat last area.** Capture a region once, then choose **Repeat last area** in the capture menu or press **Control + Option + R**. The app remembers the screen rectangle across launches. If the saved rectangle is outside the connected displays, the command opens area selection again. The shortcut can be recorded in Settings.
 - **Stitch images.** Open **Image → Stitch images**, add files, then arrange them vertically or horizontally. Set the gap and add captions if needed. Preview the result and open it as a new tab.
 - **Screenshot history.** Open **More → Screenshot history** to preview, reopen or delete entries. Use **Clear history** to delete the archive after confirmation. Captures, imported or pasted images, and stitching results are added immediately. Open tabs are saved separately. Under **Settings → History**, turn recording on or off and choose a limit of 1–1000 items. The default limit is 100.
 - **Similar fonts.** When replacing text in an image, offline OCR locates the original lettering. The editor compares it with installed fonts and suggests a family, size and style. Choose another suggestion or adjust the settings manually.
@@ -22,21 +30,21 @@
 
 ## Compact interface
 
-The compact editor uses blue, graphite and light-grey palettes. The top bar holds the split capture button with delay, Open, Paste, tabs, Copy and Save. The primary annotation tools and the Image menu share a floating island at the top of the canvas viewport. The viewport uses the full space between the command bars. The bottom bar holds Undo and Redo on the left and Styles, Layers and zoom on the right. In narrower windows, the options button opens a single setting directly or lists multiple settings. The canvas colour picker previews the background on the canvas while it is open. Style cards align the sliders and numeric fields across tools. Focus mode hides the tool island and command bars, and Escape restores them. macOS keeps its native window controls, file dialogs and keyboard conventions.
+The compact editor uses blue, graphite and light-grey palettes. The top bar holds the split capture button with delay, Open, Paste, tabs, Copy and Save. The primary annotation tools and the Image menu share a floating island at the top of the canvas viewport. The viewport uses the full space between the command bars. The bottom bar holds Undo and Redo on the left and Styles, Layers and zoom on the right. The options button opens a single setting directly or lists multiple settings. The canvas colour picker previews the background on the canvas while it is open. Style cards align the sliders and numeric fields across tools. Focus mode hides the tool island and command bars, and Escape restores them. macOS keeps its native window controls, file dialogs and keyboard conventions.
 
 The build now opens the installed app and captures all three themes, plus a narrow-window layout, for visual review. Interface alignment does not imply full Windows feature parity; the preview limitations below still apply.
 
 ## Requirements and installation
 
 - An **Apple Silicon Mac** (M1 or later), running **macOS 14 Sonoma or later**. Intel Macs are not supported.
-- Open the `.dmg` and drag **Screenshots.app** to **Applications**, or extract the ZIP and move the app there. No separate .NET, Homebrew, OCR engine, account or server is required at runtime.
+- Open the `.dmg` and drag **Screenshots.app** to **Applications**, or extract the ZIP and move the app there. For an update in Finder, quit Screenshots first and choose **Replace** when copying it to Applications. Eject the disk image and open Screenshots from Applications. No separate .NET, Homebrew, OCR engine, account or server is required at runtime.
 - The preview uses an **ad-hoc signature**. A downloaded copy may require first-launch approval. See [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
 - On first capture, macOS may request permission under **System Settings → Privacy & Security → Screen & System Audio Recording** (called Screen Recording on some versions). Allow Screenshots if you want screen capture, then restart the app if macOS requests it. Opening and editing local images does not require capture permission.
 
 ## Available in this preview
 
-- Native macOS region, window and main-display capture, with optional delay. Escape cancels interactive capture.
-- Default **Control + Option + S / W / M / R** shortcuts for area, window, main display and repeat capture. The capture menu and Help show the current bindings. To change one in Settings, select its field and press the new key combination. Settings also shows whether each shortcut is global or available only in the editor. A shortcut keeps the editor visible so it can be captured. Button capture hides it until capture finishes or is cancelled.
+- Native macOS region and window capture, capture of the display under the pointer or the main display, and a composite of all displays, with optional delay. Escape cancels interactive capture.
+- Default **Control + Option + S / W / M / R** shortcuts for area, active window, display under the pointer and repeat capture. The capture menu and Help show the current bindings. To change one in Settings, select its field and press the new key combination. Delete disables that shortcut. Settings also shows whether each shortcut is global or available only in the editor. A shortcut keeps the editor visible so it can be captured. Button capture hides it until capture finishes or is cancelled.
 - Open images, paste from the native clipboard, use separate tabs and create blank canvases. Open tabs are restored after restarting the app. Closing a tab does not ask for confirmation.
 - Editable arrows, lines, shapes, pen strokes, highlights, text, numbered circles, pixelation, blur, magnification, spotlight and simple connected process blocks.
 - Independent defaults for each tool, canvas background colours and transparency, colour palette and native macOS eyedropper.
@@ -45,7 +53,7 @@ The build now opens the installed app and captures all three themes, plus a narr
 - Blue, graphite and light grey themes. The interface and Help are available in English, Russian, Spanish, French and German. First launch follows the macOS preferred language with English as the fallback. A saved language choice takes priority.
 - **Offline OCR** with bundled macOS ARM64 Tesseract 5.5.0 and the English, Russian, Spanish, French and German models. Recognise the selected region or the whole image. Models and the engine are packaged with the app, not downloaded at runtime.
 
-Use the image menu or the canvas context menu to replace text. Select a region to recognise it offline, then edit the result and adjust its font, colours and softness. The replacement stays editable, and the background is estimated from the region edges. Use Resize canvas from the same menu and drag an edge or corner to add space or trim it without scaling the image. Choose Transform screenshot to scale the screenshot layer itself, including past the edge of the canvas. Hold Shift to keep proportions when resizing the canvas or the screenshot.
+Use the image menu or the canvas context menu to replace text. Select a region to recognise it offline, then edit the result and adjust its font, colours, outline and softness. The replacement stays editable, and the background is estimated from the region edges. Use Resize canvas from the same menu and drag an edge or corner to add space or trim it without scaling the image. Choose Transform screenshot to scale the screenshot layer itself, including past the edge of the canvas. Hold Shift to keep proportions when resizing the canvas or the screenshot.
 
 ## Editing shortcuts
 
@@ -55,11 +63,11 @@ Use the image menu or the canvas context menu to replace text. Select a region t
 | Command + O | Open image or `.shot` |
 | Command + V | Paste editable object, or image into the current canvas |
 | Command + Shift + V | Paste image into a new tab |
-| Command + C | Copy full image; also preserve the selected editable object for pasting inside Screenshots |
-| Command + S | Save PNG, JPEG or `.shot` |
+| Command + C | Copy full image and keep the selected area or editable objects for pasting inside Screenshots |
+| Command + S / Command + Shift + S | Save to the current path / choose a path and format |
 | Command + Z / Command + Shift + Z | Undo / redo |
 | Command + D | Duplicate selected object |
-| Command + W | Close active tab |
+| Command + W / Command + Shift + T | Close / reopen a tab |
 | Delete | Delete selected object |
 | Escape | Clear selection |
 | Command + mouse wheel | Zoom around the pointer |
@@ -69,7 +77,7 @@ Use the image menu or the canvas context menu to replace text. Select a region t
 | Escape while editing | Cancel text editing |
 | Command + Q | Quit completely |
 
-Drag the visible handle on a shape to resize it. For arrows, drag an endpoint to resize or the middle handle to change the bend. New arrows start straight. Shape and text sliders preview changes on a selected object; Apply records a single edit. Screenshot transformation shows handles on the image content. Hover over a process block in Select or Process Block to reveal its four connection points. Drag from a point to another block. The connection follows horizontal and vertical segments between the ports. With Step number, Arrow or Connector, drag from a numbered step to the canvas or another step. The arrow follows the attached steps when they move.
+Drag the visible handle on a shape to resize it. For arrows, drag an endpoint to resize or either bend handle to adjust the curve. New arrows start straight. Shape and text sliders preview changes on a selected object; Apply records a single edit. Screenshot transformation follows the visible image edges, including rotated layers with transparent padding. Hover over a process block in Select or Process Block to reveal its four connection points. Drag from a point to another block. Connections follow horizontal and vertical segments with rounded corners. Select a connection and drag an endpoint to reconnect it. With Step number, Arrow or Connector, drag from a numbered step to the canvas or another step. The arrow follows the attached steps when they move.
 
 The checkerboard is an editor-only indication of transparency; it is not exported. JPEG uses a white background because JPEG cannot store transparency. Changing the canvas background does not remove opaque pixels already contained in an imported screenshot.
 
@@ -77,7 +85,7 @@ Preferences and restored tabs are stored in `~/Library/Application Support/Scree
 
 ## Build on GitHub Actions
 
-Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.4-macOS-arm64**.
+Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.7-macOS-arm64**.
 
 The build requires network access for NuGet and the pinned OCR source companion already distributed with Windows 0.12.3. That is a build-time requirement. The finished app is intended to work offline.
 
@@ -85,21 +93,31 @@ If GitHub is reachable from your terminal but unavailable to the coding agent, r
 
 Add `--watch` to keep the helper open after a failed build. When a new fix is committed locally on the same preview branch, it pushes that commit and follows the next build automatically. It stops after downloading a successful DMG; Ctrl+C stops it earlier. Add `--keep-watching` with `--watch` to also stay open after a successful download while the interface screenshots are reviewed. The macOS project references the native macOS backend directly; the dependency audit rejects Windows, X11 and D-Bus backends.
 
-The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. It then mounts the finished DMG, copies the app into a separate installation folder and opens it through Launch Services, as Finder does. The editor must open and render its main window, then exit cleanly. This startup check uses an isolated profile, does not register global shortcuts and saves a report and window image with the build artifacts. A failing check prevents test packages from being uploaded as successful builds.
+The workflow builds the editor, compiles the AppKit bridge, builds the OCR engine from checksum-verified sources, verifies the five model checksums, strips Intel slices from native libraries, rejects Homebrew-linked dependencies, signs the test bundle and runs rendering/OCR checks. It then mounts the finished DMG and opens a temporary copy through Launch Services, as Finder does. The editor must open and render its main window, then exit cleanly. The startup check uses an isolated profile and saves a report and window image with the build artifacts. Packaging unregisters and removes its temporary app bundles after the checks. A failing check prevents test packages from being uploaded as successful builds.
 
 For a local Apple Silicon build, install the .NET 10 SDK, Python 3.12+, CMake and Xcode Command Line Tools. Then run the same commands in `.github/workflows/macos-arm64-preview.yml`. The Windows WPF project is separate from this port.
+
+## Update the local installation
+
+When packaging locally, pass `--install` to update Screenshots after the build passes its checks. For an existing disk image, run the updater from the checkout:
+
+```bash
+python3 Mac/Packaging/install_app.py /path/to/Screenshots-macOS-arm64.dmg
+```
+
+The updater verifies the bundle, asks the installed app to quit so it can save its session, and swaps the contents of `/Applications/Screenshots.app` in place. It starts the app from that path. This workflow uses the same Python and Xcode tools as the local build.
 
 ## Real-Mac test checklist
 
 Automated checks do not replace these interactive tests:
 
 1. Start the app from Applications without administrator privileges or a separate .NET installation.
-2. Test capture permission denied, allowed, and capture cancelled with Escape. Test all three global shortcuts, including capturing this editor.
-3. Copy an image from Preview or a browser into Screenshots; copy a selection and the full image back out. Check editable internal object paste separately.
-4. Draw, move, resize and delete annotations; edit multiline text twice; zoom near each corner; check transparency under blur and pixelation.
+2. Test capture permission denied, allowed, and capture cancelled with Escape. Test region, repeat, active window and display capture. Move the pointer to another monitor and check both display commands.
+3. Copy an image from Preview or a browser into Screenshots; copy with an area selected and confirm another app pastes the full image. Paste groups inside Screenshots and check that their connections stay editable.
+4. Draw, move, resize and delete annotations; edit multiline text twice; type 110% and 400%, scroll to each edge and check a rotated screenshot with Shift.
 5. Save PNG, JPEG and `.shot`, reopen the project, restart and verify tab restoration. Save a style, edit its per-tool card, update it and delete it; verify duplicate-name validation and restored selection. Exchange a `.shot` with Windows and check font differences.
 6. Disconnect the network and recognise text in each of the five bundled OCR languages.
-7. Check all three themes, all five interface languages, Retina scaling, always-on-top, window resizing and modal dialog buttons. Test close-to-menu-bar, minimise, Dock/menu-bar restore and explicit Quit.
+7. Check all three themes, all five interface languages, Retina scaling, a 600-point-wide window and the modal buttons. Drag and reset the island in each theme. Test close-to-menu-bar, minimise, Dock/menu-bar restore and explicit Quit.
 
 Report the macOS version, the exact action, the expected result and a screenshot of any failure. The packaged build runs automated startup, editing and offline OCR checks on Apple Silicon. Use this checklist for manual testing on your Mac.
 

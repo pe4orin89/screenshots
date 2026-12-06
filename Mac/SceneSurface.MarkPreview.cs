@@ -74,11 +74,22 @@ public sealed partial class SceneSurface
             if (added.Underlay != null) objects.Add(added.Underlay);
             if (added.Draft.Text.Length > 0) objects.Add(added.Draft);
         }
+        var image = Document.ImagePng;
+        if (screenshotDraft != null)
+        {
+            if (ScreenshotLayer is Mark layer)
+                objects = objects.Select(mark => mark == layer ? screenshotDraft : mark).ToList();
+            else
+            {
+                objects = objects.Prepend(screenshotDraft).ToList();
+                image = null;
+            }
+        }
         if (canvasColourPreview == null && ReferenceEquals(objects, Document.Objects)) return Document;
         return new Document
         {
             Width = Document.Width, Height = Document.Height, CanvasColor = DisplayedCanvasColour,
-            ImagePng = Document.ImagePng, Objects = objects
+            ImagePng = image, Objects = objects
         };
     }
 

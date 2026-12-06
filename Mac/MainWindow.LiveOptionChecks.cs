@@ -126,9 +126,16 @@ public sealed partial class MainWindow
             DragCanvas(from, to);
             Require(document.Selected?.Id == editableArrow.Id && Math.Abs(editableArrow.EndX - to.X) < .001 &&
                 Math.Abs(editableArrow.EndY - to.Y) < .001, "The visible endpoint must resize an up-left arrow.");
-            var midpoint = RenderEngine.ArrowMidpoint(editableArrow);
-            DragCanvas(midpoint, new Pt(midpoint.X, midpoint.Y - 32));
-            Require(Math.Abs(editableArrow.ArrowCurve) > .05, "The bend handle must follow the visible arrow.");
+            var controlsBefore = RenderEngine.ArrowControlPoints(editableArrow);
+            var firstPoint = RenderEngine.ArrowPoint(editableArrow, 1d / 3);
+            DragCanvas(firstPoint, firstPoint + new Pt(0, -32));
+            Require(editableArrow.ArrowControl1 != controlsBefore.Control1 && editableArrow.ArrowControl2 == controlsBefore.Control2,
+                "The first arrow handle changes its own control point.");
+            var firstControl = editableArrow.ArrowControl1;
+            var secondPoint = RenderEngine.ArrowPoint(editableArrow, 2d / 3);
+            DragCanvas(secondPoint, secondPoint + new Pt(0, 25));
+            Require(editableArrow.ArrowControl1 == firstControl && editableArrow.ArrowControl2 != controlsBefore.Control2,
+                "The second arrow handle changes its own control point.");
 
             var padded = new Document
             {
@@ -187,6 +194,7 @@ public sealed partial class MainWindow
                 }
 
                 var block = fonts.Objects.Single(mark => mark.Tool == Tool.ProcessBlock);
+                var blockDefault = preferences.For(Tool.ProcessBlock);
                 fonts.SelectedId = block.Id;
                 Rebuild();
                 byte[] fixedText = Paint();
@@ -201,8 +209,10 @@ public sealed partial class MainWindow
                 blockControls.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Apply")))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var fittedBlock = fonts.Selected!;
-                Require(fittedBlock.AutoFitText && fittedBlock.FontSize == 70 && Preferences.Load(PlatformServices.SettingsPath).For(Tool.ProcessBlock).AutoFitText,
-                    "Auto-fit commits to the block and the tool preset while preserving the manual size.");
+                var savedDefault = Preferences.Load(PlatformServices.SettingsPath).For(Tool.ProcessBlock);
+                Require(fittedBlock.AutoFitText && fittedBlock.FontSize == 70 &&
+                    savedDefault.AutoFitText == blockDefault.AutoFitText && savedDefault.FontSize == blockDefault.FontSize,
+                    "Auto-fit changes only the selected block and preserves its manual size and the tool defaults.");
                 Pt largeCorner = new(fittedBlock.EndX, fittedBlock.EndY);
                 Pt smallCorner = new(345, 128);
                 float large = RenderEngine.TextEditorMetrics(fittedBlock).Size;
@@ -332,15 +342,15 @@ public sealed partial class MainWindow
         Console.WriteLine("PASS live canvas hue, opacity, HEX and transparency, nested Cancel, Apply and one-step undo.");
     }
 
-    private void DragCanvas(Pt from, Pt to)
+    private void DragCanvas(Pt from, Pt to, KeyModifiers modifiers = KeyModifiers.None, KeyModifiers? releaseModifiers = null)
     {
         using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
         Point SurfacePoint(Pt point) => scene.TranslatePoint(new Point(point.X * scene.Zoom, point.Y * scene.Zoom), this)!.Value;
         var press = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
         var move = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other);
         var release = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
-        scene.RaiseEvent(new PointerPressedEventArgs(scene, pointer, this, SurfacePoint(from), 1, press, KeyModifiers.None));
-        scene.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, scene, pointer, this, SurfacePoint(to), 2, move, KeyModifiers.None));
-        scene.RaiseEvent(new PointerReleasedEventArgs(scene, pointer, this, SurfacePoint(to), 3, release, KeyModifiers.None, MouseButton.Left));
+        scene.RaiseEvent(new PointerPressedEventArgs(scene, pointer, this, SurfacePoint(from), 1, press, modifiers));
+        scene.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, scene, pointer, this, SurfacePoint(to), 2, move, modifiers));
+        scene.RaiseEvent(new PointerReleasedEventArgs(scene, pointer, this, SurfacePoint(to), 3, release, releaseModifiers ?? modifiers, MouseButton.Left));
     }
 }

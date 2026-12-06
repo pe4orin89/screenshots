@@ -21,7 +21,7 @@ public sealed partial class SceneSurface:Decorator
             CancelCanvasResize();
             ClearGroupGesture();
             activeTool = value;
-            ClipToBounds = value != Tool.CanvasResize;
+            ClipToBounds = value is not (Tool.CanvasResize or Tool.Select);
             InvalidateVisual();
         }
     }
@@ -30,8 +30,8 @@ public sealed partial class SceneSurface:Decorator
     public double Zoom {get;private set;}=1;
     public Box? Region {get;private set;}
     private WriteableBitmap? bitmap;private Pt down,last;private bool pressed,dragging,moving;private Mark? draft;private Mark? linkSource, hoverBlock; private int sourcePort; private Pt linkPointer; private Mark? arrowSource;
-    public SceneSurface(){Focusable=true;ClipToBounds=true;}
-    public void SetDocument(Document document){FinishText(true);CancelCanvasResize();ClearGroupGesture();transformScreenshot=false;measuredScreenshot=null;markPreview=null;canvasColourPreview=null;hoverBlock=null;Document=document;Region=null;Rebuild();}
+    public SceneSurface(){Focusable=true;}
+    public void SetDocument(Document document){FinishText(true);CancelCanvasResize();ClearGroupGesture();if(Tool==Tool.CanvasResize)Tool=Tool.Select;transformScreenshot=false;measuredScreenshot=null;markPreview=null;canvasColourPreview=null;hoverBlock=null;Document=document;Region=null;Rebuild();}
     public void SetZoom(double zoom){Zoom=Math.Clamp(zoom,.05,8);Width=Document.Width*Zoom;Height=Document.Height*Zoom;UpdateInlineAppearance();InvalidateMeasure();InvalidateArrange();InvalidateVisual();}
     public void Rebuild()
     {
@@ -48,7 +48,7 @@ public sealed partial class SceneSurface:Decorator
         }
         using var pixels = bitmap.Lock();
         using var surface = SKSurface.Create(new SKImageInfo(Document.Width, Document.Height, SKColorType.Bgra8888, SKAlphaType.Premul), pixels.Address, pixels.RowBytes);
-        RenderEngine.Draw(surface, GetRenderDocument(), editing?.Mark.Id, arrowSource == null ? null : draft, transformedPreview != null);
+        RenderEngine.Draw(surface, GetRenderDocument(), editing?.Mark.Id, arrowSource == null ? null : draft);
     }
 
     public override void Render(DrawingContext context)
@@ -56,11 +56,6 @@ public sealed partial class SceneSurface:Decorator
         base.Render(context);if(bitmap==null)return;
         // Repeating image brush keeps large / zoomed transparent canvases cheap to draw.
         context.FillRectangle(Checker(),new Rect(0,0,Bounds.Width,Bounds.Height));
-        if (transformedPreview != null)
-        {
-            context.FillRectangle(new SolidColorBrush(Avalonia.Media.Color.Parse(DisplayedCanvasColour ?? "#00000000")), CanvasBounds);
-            DrawTransformedScreenshot(context, transformedPreview);
-        }
         context.DrawImage(bitmap,new Rect(0,0,bitmap.PixelSize.Width,bitmap.PixelSize.Height),new Rect(0,0,Width,Height));
         if (BlockPortsEnabled && (hoverBlock ?? linkSource ?? Document.Selected) is { Tool: Tool.ProcessBlock } block)
             for (int port = 0; port < 4; port++)
@@ -70,7 +65,9 @@ public sealed partial class SceneSurface:Decorator
             var target = HitBlock(linkPointer);
             if (target == linkSource) target = null;
             int targetPort = target == null ? 0 : NearestPort(target, linkPointer);
-            var points = BlockConnection.Route(linkSource, sourcePort, target, targetPort, linkPointer);
+            var points = editedConnection != null && editSourcePort && target != null
+                ? BlockConnection.Route(target, targetPort, linkSource, sourcePort)
+                : BlockConnection.Route(linkSource, sourcePort, target, targetPort, linkPointer);
             for (int i = 1; i < points.Count; i++)
             {
                 var start = ViewPoint(points[i - 1]);
@@ -89,56 +86,107 @@ public sealed partial class SceneSurface:Decorator
 
     private Pt World(Point p)=>new(Math.Clamp(p.X/Zoom,0,Document.Width),Math.Clamp(p.Y/Zoom,0,Document.Height));
     private Box BoundsOf(Mark mark) => Document.ResolveArrow(mark).CanvasBounds();
-    private Mark? Hit(Pt p)=>Document.Objects.LastOrDefault(m=>(SelectableObject(m)||m.IsScreenshotLayer&&m.Id==Document.SelectedId)&&BoundsOf(m).Contains(p,5/Zoom));
+    private Mark? Hit(Pt point) => Document.Objects.LastOrDefault(mark =>
+        (SelectableObject(mark) || mark.IsScreenshotLayer && mark.Id == Document.SelectedId) &&
+        BoundsOf(mark).Contains(point, 5 / Zoom)) ?? HitConnection(point);
+    private bool IsAreaTool => Tool is Tool.RegionSelect or Tool.Crop or Tool.RemoveStrip;
     private Mark? HitStep(Pt p) => Document.Objects.LastOrDefault(mark =>
         mark.Tool == Tool.Step && (mark.FromCanvas(p) - new Pt(mark.X, mark.Y)).Length <= mark.Bounds().Width / 2 + 5 / Zoom);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        base.OnPointerPressed(e);if(IsInlineSource(e.Source))return;if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;FinishText(true);Focus();down=last=World(e.GetPosition(this));var hit=Hit(down);
+        base.OnPointerPressed(e);
+        var view = e.GetPosition(this);
+        if (IsInlineSource(e.Source) || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        FinishText(true);
+        Focus();
+        down = last = World(view);
         if (Tool == Tool.CanvasResize) { BeginCanvasResize(e); return; }
-        if(e.ClickCount>=2&&hit?.Tool is Tool.Text or Tool.ProcessBlock){Document.SelectedId=hit.Id;BeginText(hit,false);InvalidateVisual();Changed?.Invoke();return;}
-        if (BeginGroupGesture(e, hit)) return;
-        if(Tool==Tool.Eyedropper)return;
-        if(Tool==Tool.Text){if(hit?.Tool is Tool.Text or Tool.ProcessBlock){Document.SelectedId=hit.Id;BeginText(hit,false);}else{var m=Defaults(Tool.Text);m.X=down.X;m.Y=down.Y;m.Text="";Document.Objects.Add(m);Document.SelectedId=m.Id;BeginText(m,true);}Changed?.Invoke();return;}
-        if (BlockPortsEnabled && HitBlock(down) is Mark block)
+        var hit = IsAreaTool ? null : Hit(down);
+        if (e.ClickCount >= 2 && hit?.Tool is Tool.Text or Tool.ProcessBlock)
         {
-            int port = NearestPort(block, down);
-            if (Tool == Tool.ProcessConnector || (block.BlockPort(port) - down).Length <= 7 / Zoom)
+            Document.SelectedId = hit.Id;
+            BeginText(hit, false);
+            InvalidateVisual();
+            Changed?.Invoke();
+            return;
+        }
+        if (Tool == Tool.Eyedropper) return;
+        objectHandle = ObjectHandle.None;
+        if (ObjectHandlesEnabled && Document.Selected is Mark selected &&
+            !e.KeyModifiers.HasFlag(KeyModifiers.Meta) &&
+            HitObjectHandle(CanvasPoint(view), selected) is var handle && handle != ObjectHandle.None)
+        {
+            BeginObjectHandle(selected, handle, CanvasPoint(view));
+            pressed = true;
+            moving = dragging = false;
+            e.Pointer.Capture(this);
+            return;
+        }
+        if (BeginConnection(e) || BeginGroupGesture(e, hit)) return;
+        if (Tool == Tool.Text)
+        {
+            if (hit?.Tool is Tool.Text or Tool.ProcessBlock)
             {
-                linkSource = block; sourcePort = port; linkPointer = down;
-                pressed = true; dragging = false; draft = null;
-                e.Pointer.Capture(this);
-                return;
+                Document.SelectedId = hit.Id;
+                BeginText(hit, false);
             }
+            else
+            {
+                var text = Defaults(Tool.Text);
+                text.X = down.X;
+                text.Y = down.Y;
+                text.Text = "";
+                Document.Objects.Add(text);
+                Document.SelectedId = text.Id;
+                BeginText(text, true);
+            }
+            Changed?.Invoke();
+            return;
         }
         arrowSource = Tool is Tool.Step or Tool.Arrow or Tool.ProcessConnector ? HitStep(down) : null;
         if (arrowSource != null)
         {
-            pressed = true; dragging = moving = false; objectHandle = ObjectHandle.None;
-            linkSource = null; draft = null;
+            pressed = true;
+            dragging = moving = false;
+            draft = null;
             e.Pointer.Capture(this);
             return;
         }
-        if(Tool==Tool.Step){Document.Remember();var m=Defaults(Tool.Step);m.X=down.X;m.Y=down.Y;m.Number=Document.Objects.Where(a=>a.Tool==Tool.Step).Select(a=>a.Number).DefaultIfEmpty(0).Max()+1;Document.Objects.Add(m);Document.SelectedId=m.Id;Rebuild();Changed?.Invoke();return;}
-        pressed=true;dragging=false;draft=null;linkSource=null;
-        bool selectingArea=Tool is Tool.RegionSelect or Tool.Crop or Tool.ProcessConnector;
-        objectHandle = ObjectHandlesEnabled && Document.Selected is Mark selected
-            ? HitObjectHandle(down, selected)
-            : ObjectHandle.None;
-        moving = !selectingArea && objectHandle == ObjectHandle.None && hit != null && (Tool == Tool.Select || hit.Id == Document.SelectedId);
-        if (Tool == Tool.Select && objectHandle == ObjectHandle.None) Document.SelectedId = hit?.Id;
-        e.Pointer.Capture(this);InvalidateVisual();
+        if (Tool == Tool.Step)
+        {
+            Document.Remember();
+            var number = Defaults(Tool.Step);
+            number.X = down.X;
+            number.Y = down.Y;
+            number.Number = Document.Objects.Where(mark => mark.Tool == Tool.Step).Select(mark => mark.Number).DefaultIfEmpty(0).Max() + 1;
+            Document.Objects.Add(number);
+            Document.SelectedId = number.Id;
+            Rebuild();
+            Changed?.Invoke();
+            return;
+        }
+
+        pressed = true;
+        dragging = false;
+        draft = null;
+        moving = !IsAreaTool && hit != null && hit.Tool != Tool.ProcessConnector &&
+            (Tool == Tool.Select || hit.Id == Document.SelectedId);
+        if (Tool == Tool.Select || hit?.Tool == Tool.ProcessConnector) Document.SelectedId = hit?.Id;
+        e.Pointer.Capture(this);
+        InvalidateVisual();
     }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (canvasGrip >= 0) { UpdateCanvasResize(e.GetPosition(this), e.KeyModifiers); return; }
-        Pt point = World(e.GetPosition(this));
+        var view = e.GetPosition(this);
+        if (canvasGrip >= 0) { UpdateCanvasResize(view, e.KeyModifiers); return; }
+        Pt point = World(view);
         if (UpdateGroupGesture(point, e.KeyModifiers)) return;
         var nextHover = BlockPortsEnabled ? HitBlock(point) : null;
         if (nextHover != hoverBlock) { hoverBlock = nextHover; InvalidateVisual(); }
-        if (!pressed || !dragging && (point - down).Length * Zoom < 5) return;
+        if (!pressed || !dragging && ((objectHandle == ObjectHandle.None ? point : CanvasPoint(view)) - down).Length * Zoom < 5) return;
         if (linkSource != null)
         {
             dragging = true;
@@ -154,49 +202,116 @@ public sealed partial class SceneSurface:Decorator
                 draft = Defaults(Tool.Arrow);
                 draft.SourceBlockId = arrowSource.Id;
                 draft.ArrowCurve = 0;
-                draft.X = arrowSource.X; draft.Y = arrowSource.Y;
+                draft.X = arrowSource.X;
+                draft.Y = arrowSource.Y;
             }
             UpdateStepArrow(draft!, point);
             Rebuild();
             return;
         }
-        if(!dragging){dragging=true;if(Tool is not (Tool.RegionSelect or Tool.Crop)&&linkSource==null&&(Tool!=Tool.ProcessBlock||moving||objectHandle!=ObjectHandle.None))Document.Remember();
-            if(!moving&&objectHandle==ObjectHandle.None&&Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.ProcessConnector)){draft=Defaults(Tool);draft.X=down.X;draft.Y=down.Y;draft.EndX=down.X;draft.EndY=down.Y;if(Tool==Tool.Pen)draft.Points.Add(down);Document.Objects.Add(draft);Document.SelectedId=draft.Id;}
+        if (!dragging)
+        {
+            dragging = true;
+            bool drawing = !moving && objectHandle == ObjectHandle.None && Tool is not (Tool.Select or Tool.ProcessConnector) && !IsAreaTool;
+            if (moving || objectHandle != ObjectHandle.None || drawing && Tool != Tool.ProcessBlock) Document.Remember();
+            if (drawing)
+            {
+                draft = Defaults(Tool);
+                draft.X = draft.EndX = down.X;
+                draft.Y = draft.EndY = down.Y;
+                if (Tool == Tool.Pen) draft.Points.Add(down);
+                Document.Objects.Add(draft);
+                Document.SelectedId = draft.Id;
+            }
         }
-        if (objectHandle != ObjectHandle.None && Document.Selected is Mark sized) MoveObjectHandle(sized, point);
-        else if(moving&&Document.Selected is Mark moved)moved.Move(point.X-last.X,point.Y-last.Y);
-        else if(draft!=null){Pt end=point;if(e.KeyModifiers.HasFlag(KeyModifiers.Shift)&&Tool is Tool.Rectangle or Tool.Ellipse){double side=Math.Max(Math.Abs(point.X-down.X),Math.Abs(point.Y-down.Y));end=new(down.X+Math.Sign(point.X-down.X)*side,down.Y+Math.Sign(point.Y-down.Y)*side);}draft.EndX=end.X;draft.EndY=end.Y;if(Tool==Tool.Pen)draft.Points.Add(point);}
-        else if(Tool is Tool.RegionSelect or Tool.Crop){Document.SelectedId=null;Region=Box.Between(down,point);}
-        last=point;Rebuild();
+        if (objectHandle != ObjectHandle.None && Document.Selected is Mark sized)
+            MoveObjectHandle(sized, CanvasPoint(view), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        else if (moving && Document.Selected is Mark moved) moved.Move(point.X - last.X, point.Y - last.Y);
+        else if (draft != null)
+        {
+            Pt end = point;
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && Tool is Tool.Rectangle or Tool.Ellipse)
+            {
+                double side = Math.Max(Math.Abs(point.X - down.X), Math.Abs(point.Y - down.Y));
+                end = new(down.X + Math.Sign(point.X - down.X) * side, down.Y + Math.Sign(point.Y - down.Y) * side);
+            }
+            draft.EndX = end.X;
+            draft.EndY = end.Y;
+            if (Tool == Tool.Pen) draft.Points.Add(point);
+        }
+        else if (IsAreaTool)
+        {
+            Document.SelectedId = null;
+            Region = Box.Between(down, point);
+        }
+        last = point;
+        Rebuild();
     }
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        base.OnPointerReleased(e);if (canvasGrip >= 0) { CompleteCanvasResize(e); return; } if(CompleteGroupGesture(e)||!pressed)return;Pt point=World(e.GetPosition(this));var created=draft;var sourceStep=arrowSource;var sourceBlock=linkSource;var releasedHandle=objectHandle;pressed=false;e.Pointer.Capture(null);
-        if (sourceStep != null && created != null)
+        base.OnPointerReleased(e);
+        if (canvasGrip >= 0) { CompleteCanvasResize(e); return; }
+        if (CompleteGroupGesture(e) || !pressed) return;
+        var view = e.GetPosition(this);
+        var point = World(view);
+        var created = draft;
+        var wasDragging = dragging;
+        if (arrowSource is { } step && created != null)
         {
             UpdateStepArrow(created, point);
-            if (created.TargetBlockId != null || (sourceStep.FromCanvas(point) - new Pt(sourceStep.X, sourceStep.Y)).Length > sourceStep.Bounds().Width / 2)
+            if (created.TargetBlockId != null || (step.FromCanvas(point) - new Pt(step.X, step.Y)).Length > step.Bounds().Width / 2)
             {
                 Document.Remember();
                 Document.Objects.Add(created);
                 Document.SelectedId = created.Id;
             }
         }
-        if (dragging && sourceBlock != null && HitBlock(point) is Mark target && target != sourceBlock)
+        if (linkSource is Mark block) CompleteConnection(point, block);
+        else if (objectHandle != ObjectHandle.None && wasDragging && Document.Selected is Mark transformed)
         {
-            Document.Remember();
-            var connector = Defaults(Tool.ProcessConnector);
-            connector.SourceBlockId = sourceBlock.Id; connector.TargetBlockId = target.Id;
-            connector.SourcePort = sourcePort; connector.TargetPort = NearestPort(target, point);
-            connector.Color = sourceBlock.ConnectorColor ?? connector.Color;
-            Document.Objects.Insert(0, connector);
-            Document.SelectedId = connector.Id;
+            var pointer = CanvasPoint(view);
+            if (pointer != lastObjectGripPoint)
+                MoveObjectHandle(transformed, pointer, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
         }
-        else if(!dragging && releasedHandle == ObjectHandle.None){Document.SelectedId=Hit(point)?.Id;Region=null;}
-        if(Tool==Tool.Crop&&Region is Box crop&&crop.Width>=2&&crop.Height>=2){byte[] png=RenderEngine.Crop(Document,crop);Document.Remember();Document.ImagePng=png;Document.Width=(int)crop.Width;Document.Height=(int)crop.Height;Document.Objects.Clear();Document.SelectedId=null;Document.CanvasColor=null;Region=null;}
-        if(created?.Tool==Tool.ProcessBlock)BeginText(created,true);
-        Rebuild();Changed?.Invoke();
-        if (Tool == Tool.RegionSelect && dragging && Region is Box area && area.Width >= 2 && area.Height >= 2) RegionSelected?.Invoke(area);
+        else if (!wasDragging && objectHandle == ObjectHandle.None)
+        {
+            Document.SelectedId = IsAreaTool ? null : Hit(point)?.Id;
+            Region = null;
+        }
+
+        pressed = false;
+        e.Pointer.Capture(null);
+        if (IsAreaTool && wasDragging) Region = Box.Between(down, point);
+        if (Region is Box area && area.Width >= 2 && area.Height >= 2)
+        {
+            if (Tool == Tool.Crop)
+            {
+                byte[] png = RenderEngine.Crop(Document, area);
+                var content = RenderEngine.GetScreenshotContent(png);
+                var layer = RenderEngine.CreateScreenshotLayer(png, content);
+                Document.Remember();
+                Document.ImagePng = null;
+                Document.Width = content.PixelWidth;
+                Document.Height = content.PixelHeight;
+                Document.Objects.Clear();
+                Document.Objects.Add(layer);
+                Document.SelectedId = null;
+                Document.CanvasColor = null;
+                Region = null;
+            }
+            else if (Tool == Tool.RemoveStrip)
+            {
+                try { RenderEngine.RemoveStrip(Document, area); }
+                catch (InvalidDataException) { ResizeRejected?.Invoke(); }
+                Region = null;
+            }
+        }
+        if (created?.Tool == Tool.ProcessBlock) BeginText(created, true);
+        Rebuild();
+        Changed?.Invoke();
+        if (Tool == Tool.RegionSelect && wasDragging && Region is Box selectedArea && selectedArea.Width >= 2 && selectedArea.Height >= 2)
+            RegionSelected?.Invoke(selectedArea);
     }
     private void UpdateStepArrow(Mark arrow, Pt point)
     {
@@ -214,7 +329,7 @@ public sealed partial class SceneSurface:Decorator
     }
     public void ClearRegion(){Region=null;InvalidateVisual();}
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){CancelCanvasResize();ClearGroupGesture();bool clearPreview = pressed && arrowSource != null && draft != null;
-        pressed=false;draft=null;arrowSource=null;linkSource=null;objectHandle=ObjectHandle.None;InvalidateVisual();
+        pressed=false;draft=null;arrowSource=null;linkSource=null;editedConnection=null;objectHandle=ObjectHandle.None;InvalidateVisual();
         if (clearPreview) Rebuild();
         base.OnPointerCaptureLost(e);}
     private static ImageBrush? checker;

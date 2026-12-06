@@ -18,13 +18,12 @@ public static partial class RenderEngine
     public static SKSurface Create(Document d)=>SKSurface.Create(new SKImageInfo(d.Width,d.Height,SKColorType.Bgra8888,SKAlphaType.Premul))??throw new InvalidOperationException("Cannot allocate the canvas.");
     public static byte[] Background(Document d){using var s=Create(d);s.Canvas.Clear(SKColors.Transparent);if(d.ImagePng is byte[] png){using var b=SKBitmap.Decode(png);if(b!=null)s.Canvas.DrawBitmap(b,0,0);}using var i=s.Snapshot();using var data=i.Encode(SKEncodedImageFormat.Png,100);return data.ToArray();}
     public static byte[] Png(Document d){using var s=Create(d);Draw(s,d);using var i=s.Snapshot();using var data=i.Encode(SKEncodedImageFormat.Png,100);return data.ToArray();}
-    public static byte[] Jpeg(Document d){using var s=Create(d);Draw(s,d);using var f=Create(d);f.Canvas.Clear(SKColors.White);using var i=s.Snapshot();f.Canvas.DrawImage(i,0,0);using var o=f.Snapshot();using var data=o.Encode(SKEncodedImageFormat.Jpeg,92);return data.ToArray();}
+    public static byte[] Jpeg(Document d, int quality = 92){using var s=Create(d);Draw(s,d);using var f=Create(d);f.Canvas.Clear(SKColors.White);using var i=s.Snapshot();f.Canvas.DrawImage(i,0,0);using var o=f.Snapshot();using var data=o.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 1, 100));return data.ToArray();}
     private static void DrawBase(SKCanvas c,Document d){c.Clear(Color(d.CanvasColor));if(d.ImagePng is byte[] png){using var b=SKBitmap.Decode(png);if(b!=null)c.DrawBitmap(b,0,0);}}
-    public static void Draw(SKSurface surface,Document d,Guid? exclude=null,Mark? preview=null,bool omitScreenshot=false)
+    public static void Draw(SKSurface surface,Document d,Guid? exclude=null,Mark? preview=null)
     {
-        var c=surface.Canvas;if(omitScreenshot)c.Clear(SKColors.Transparent);else DrawBase(c,d);
+        var c=surface.Canvas;DrawBase(c,d);
         foreach(var mark in preview == null ? d.Objects : d.Objects.Append(preview)){
-            if (omitScreenshot && mark.IsScreenshotLayer) continue;
             var m = d.ResolveArrow(mark);
             if(m.Tool is Tool.Pixelate or Tool.Blur or Tool.Magnify){Effect(surface,m);continue;}
             if (m.Tool == Tool.Spotlight)
@@ -56,7 +55,16 @@ public static partial class RenderEngine
                 break;
             case Tool.Arrow: DrawArrow(c, m, line); break;
             case Tool.Pen:using(var path=new SKPath()){if(m.Points.Count>0){path.MoveTo(P(m.Points[0]));foreach(var p in m.Points.Skip(1))path.LineTo(P(p));c.DrawPath(path,line);}}break;
-            case Tool.Highlight:fill.Color=line.Color.WithAlpha(90);c.DrawRect(box,fill);break;
+            case Tool.Highlight:
+                fill.Color = line.Color.WithAlpha((byte)Math.Round(line.Color.Alpha * (90d / 255)));
+                c.DrawRect(box, fill);
+                if (m.HighlightOutline)
+                {
+                    line.Color = Color(m.TextOutlineColor);
+                    line.StrokeWidth = (float)Math.Clamp(m.TextOutlineWidth, .25, 12);
+                    c.DrawRect(box, line);
+                }
+                break;
             case Tool.Text:if(fill.Color.Alpha>0)c.DrawRect(box,fill);if(!hideText)DrawText(c,m,box,false);break;
             case Tool.Step: DrawStep(c, m, fill, line.Color); break;
             case Tool.Image:if(m.ImagePng is byte[] png){using var bitmap=SKBitmap.Decode(png);using var paint=new SKPaint{IsAntialias=true,FilterQuality=SKFilterQuality.High,BlendMode=m.ReplacesUnderlay?SKBlendMode.Src:SKBlendMode.SrcOver};if(bitmap!=null)c.DrawBitmap(bitmap,box,paint);}break;
@@ -65,11 +73,11 @@ public static partial class RenderEngine
                 var source = d.Objects.Find(mark => mark.Id == m.SourceBlockId);
                 var target = d.Objects.Find(mark => mark.Id == m.TargetBlockId);
                 if (source != null && target != null)
-                    DrawConnector(c, line, BlockConnection.Route(source, m.SourcePort, target, m.TargetPort));
+                    DrawConnector(c, line, BlockConnection.Route(source, m.SourcePort, target, m.TargetPort), filledHead: true);
                 break;
         }
     }
-    private static void DrawConnector(SKCanvas canvas, SKPaint stroke, IReadOnlyList<Pt> points)
+    private static void DrawConnector(SKCanvas canvas, SKPaint stroke, IReadOnlyList<Pt> points, bool filledHead = false)
     {
         if (points.Count < 2) return;
         Pt end = points[^1];
@@ -93,13 +101,29 @@ public static partial class RenderEngine
         Pt wing = normal * Math.Max(head * .5, stroke.StrokeWidth * .45);
         using var shaft = new SKPath();
         shaft.MoveTo(P(points[0]));
-        foreach (var point in points.Skip(1)) shaft.LineTo(P(point));
+        for (int i = 1; i < points.Count - 1; i++)
+        {
+            var corner = points[i];
+            var incoming = points[i - 1] - corner;
+            var outgoing = points[i + 1] - corner;
+            double radius = Math.Min(10, Math.Min(incoming.Length, outgoing.Length) / 2);
+            if (radius <= .001) continue;
+            shaft.LineTo(P(corner + incoming * (radius / incoming.Length)));
+            shaft.QuadTo(P(corner), P(corner + outgoing * (radius / outgoing.Length)));
+        }
+        shaft.LineTo(P(end));
         canvas.DrawPath(shaft, stroke);
         using var tip = new SKPath();
         tip.MoveTo(P(basePoint + wing));
         tip.LineTo(P(end));
         tip.LineTo(P(basePoint - wing));
-        canvas.DrawPath(tip, stroke);
+        if (filledHead)
+        {
+            tip.Close();
+            using var fill = new SKPaint { Color = stroke.Color, IsAntialias = true };
+            canvas.DrawPath(tip, fill);
+        }
+        else canvas.DrawPath(tip, stroke);
     }
 
     private static SKPaint? TextOutlinePaint(Mark mark, SKPaint text)
@@ -131,11 +155,16 @@ public static partial class RenderEngine
         text.MeasureText(value, ref bounds);
         float x = (float)mark.X - bounds.MidX, y = (float)mark.Y - bounds.MidY;
         using var outline = TextOutlinePaint(mark, text);
-        if (outline != null)
+        if (mark.StepOutlineEnabled ?? mark.TextOutline)
         {
-            canvas.DrawCircle((float)mark.X, (float)mark.Y, radius - outline.StrokeWidth / 2, outline);
-            canvas.DrawText(value, x, y, outline);
+            using var ring = new SKPaint
+            {
+                Color = Color(mark.TextOutlineColor), IsAntialias = true, Style = SKPaintStyle.Stroke,
+                StrokeWidth = (float)Math.Clamp(mark.TextOutlineWidth, .25, 12)
+            };
+            canvas.DrawCircle((float)mark.X, (float)mark.Y, radius - ring.StrokeWidth / 2, ring);
         }
+        if (outline != null) canvas.DrawText(value, x, y, outline);
         canvas.DrawText(value, x, y, text);
     }
 
@@ -234,7 +263,7 @@ public static partial class RenderEngine
         path.Close();
         return path;
     }
-    private static (Pt Start, Pt Control1, Pt Control2, Pt End) ArrowControlPoints(Mark mark)
+    internal static (Pt Start, Pt Control1, Pt Control2, Pt End) ArrowControlPoints(Mark mark)
     {
         Pt start = new(mark.X, mark.Y), end = new(mark.EndX, mark.EndY), delta = end - start;
         var bend = new Pt(-delta.Y, delta.X) * mark.ArrowCurve;
@@ -249,7 +278,7 @@ public static partial class RenderEngine
             curve.Control2 * (3 * u * t * t) + curve.End * (t * t * t);
     }
 
-    internal static Pt ArrowMidpoint(Mark mark) => ArrowPoint(ArrowControlPoints(mark), .5);
+    internal static Pt ArrowPoint(Mark mark, double position) => ArrowPoint(ArrowControlPoints(mark), position);
 
     private static void DrawArrow(SKCanvas canvas, Mark mark, SKPaint stroke)
     {
