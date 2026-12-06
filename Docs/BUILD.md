@@ -20,7 +20,7 @@ Global shortcuts, the clipboard and other desktop features depend on an interact
 
 The `ocr` folder contains a prepared Tesseract 5.5.0 x64 engine, five language models and license notices. This is sufficient to build the editor. The engine accepts PNG input; Leptonica 1.85.0, libpng 1.6.44 and zlib 1.3.1 are linked statically.
 
-To rebuild the engine, use the companion `Screenshots-0.11.1-OCR-Sources.zip` from Releases. Its version identifies the first release of this OCR build; Screenshots 0.12.3 uses the same engine.
+To rebuild the engine, use the companion `Screenshots-0.11.1-OCR-Sources.zip` from Releases. Its version identifies the first release of the OCR build included in Screenshots 0.13.0.
 
 1. Copy its four `source-archives` files into `artifacts/ocr-source-inputs`.
 2. Install MSVC C++ Build Tools, Windows SDK, CMake/Ninja and Python 3.12+.

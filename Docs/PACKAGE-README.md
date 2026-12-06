@@ -10,6 +10,13 @@ The **Standalone** package includes .NET and OCR. OCR needs no internet connecti
 
 Press **F1** for help. On first launch, the interface follows your Windows display language when supported; otherwise it uses English. Choose a language in **Settings** to override the automatic choice. Saved choices are kept on later launches. OCR languages are selected separately.
 
+## Canvas and tabs
+
+- Drag the grip on the left of the tool island to move it. Double-click the grip to restore its position.
+- Choose **Select area to copy** on the island to mark a region. Ctrl+C copies the region for pasting as an image layer in the editor. Other apps receive the full screenshot.
+- Open **Image** on the island to stitch images, resize the canvas or transform the screenshot layer. Hold Shift while resizing the screenshot to keep its proportions.
+- Drag tabs to reorder them or pull a tab away from the strip to open it in a separate window.
+
 ## Tool settings and styles
 
 - With nothing selected, colour, fill, width and other edits configure the active tool.

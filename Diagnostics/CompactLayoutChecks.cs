@@ -269,23 +269,23 @@ public static class CompactLayoutChecks
     }
     private static void Save(Visual visual, Size size, string path)
     { var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual); bitmap.Freeze(); Storage.SaveImage(bitmap, path); }
-    private static BitmapSource Sample() => ImageOperations.Render(1100, 680, dc =>
+    internal static BitmapSource Sample() => ImageOperations.Render(1100, 680, dc =>
     {
         Brush B(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        void Text(string value, int size, string hex, double x, double y) => dc.DrawText(new FormattedText(value, CultureInfo.GetCultureInfo("ru-RU"), FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, B(hex), 1), new Point(x, y));
+        void Text(string value, int size, string hex, double x, double y) => dc.DrawText(new FormattedText(value, CultureInfo.GetCultureInfo("en-US"), FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, B(hex), 1), new Point(x, y));
         dc.DrawRectangle(B("#F5F7FA"), null, new Rect(0, 0, 1100, 680));
         dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 1100, 64));
-        Text("Проект", 20, "#172D43", 30, 18); Text("Обзор       Задачи       Материалы", 14, "#62758C", 178, 24);
-        Text("План релиза", 32, "#172D43", 60, 108); Text("Пример снимка для проверки интерфейса", 15, "#62758C", 62, 156);
+        Text("Project", 20, "#172D43", 30, 18); Text("Overview       Tasks       Assets", 14, "#62758C", 178, 24);
+        Text("Release plan", 32, "#172D43", 60, 108);
         for (int i = 0; i < 3; i++)
         {
             var card = new Rect(60 + i * 330, 215, 310, 128); dc.DrawRoundedRectangle(Brushes.White, new Pen(B("#E0E7EF"), 1), card, 10, 10);
-            Text(new[] { "Захват", "Разметка", "Экспорт" }[i], 19, "#172D43", card.X + 22, card.Y + 22);
-            Text(new[] { "Область и окно", "Стрелки и подписи", "Сохранить и скопировать" }[i], 14, "#62758C", card.X + 22, card.Y + 62);
+            Text(new[] { "Capture", "Annotate", "Export" }[i], 19, "#172D43", card.X + 22, card.Y + 22);
+            Text(new[] { "Regions and windows", "Arrows, shapes and text", "Save and copy" }[i], 14, "#62758C", card.X + 22, card.Y + 62);
         }
         dc.DrawRoundedRectangle(Brushes.White, new Pen(B("#E0E7EF"), 1), new Rect(60, 372, 970, 230), 10, 10);
-        Text("Рабочие материалы", 19, "#172D43", 84, 395);
+        Text("Project checklist", 19, "#172D43", 84, 395);
         for (int i = 0; i < 3; i++)
-        { dc.DrawLine(new Pen(B("#E9EEF4"), 1), new Point(84, 442 + i * 48), new Point(1006, 442 + i * 48)); Text(new[] { "Главный экран", "Подсказки для пользователя", "Настройки приложения" }[i], 14, "#415B75", 84, 455 + i * 48); Text("Готово", 13, "#168576", 905, 455 + i * 48); }
+        { dc.DrawLine(new Pen(B("#E9EEF4"), 1), new Point(84, 442 + i * 48), new Point(1006, 442 + i * 48)); Text(new[] { "Main screen", "User help", "Application settings" }[i], 14, "#415B75", 84, 455 + i * 48); Text("Ready", 13, "#168576", 905, 455 + i * 48); }
     });
 }

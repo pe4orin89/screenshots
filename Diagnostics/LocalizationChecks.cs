@@ -54,7 +54,7 @@ public static class LocalizationChecks
             var window = new MainWindow(true, true);
             try
             {
-                window.PrepareRenderPreview(SelfTest.MakeSample(900, 580), EditorTool.Text);
+                window.PrepareRenderPreview(CompactLayoutChecks.Sample(), EditorTool.Text);
                 var content = (FrameworkElement)window.Content;
                 foreach (var size in new[] { new Size(1000, 560), new Size(1420, 900) })
                 {
@@ -73,6 +73,21 @@ public static class LocalizationChecks
                     Layout(child, new Size(310, 540)); Translated(child);
                 }
                 Save(content, new Size(1420, 900), Path.Combine(root, "editor-" + languageId + ".png"));
+                if (languageId == "en")
+                {
+                    var size = new Size(1420, 900);
+                    string previousTheme = ThemeService.CurrentId;
+                    try
+                    {
+                        foreach (var theme in ThemeService.Choices)
+                        {
+                            ThemeService.Apply(theme.Id);
+                            Layout(content, size);
+                            Save(content, size, Path.Combine(root, $"editor-{theme.Id}-en.png"));
+                        }
+                    }
+                    finally { ThemeService.Apply(previousTheme); }
+                }
                 var detached = window.DetachTab(window.HostedTabs.First().Id, false);
                 try { Require(detached != null, "Cannot detach in translated UI"); Layout((FrameworkElement)detached!.Content, new Size(1000, 560)); Translated((FrameworkElement)detached.Content); }
                 finally { detached?.DisposeRenderPreview(); }
@@ -89,7 +104,16 @@ public static class LocalizationChecks
                 {
                     var content = (FrameworkElement)window.Content; var size = window is SettingsWindow ? new Size(740, 780) : new Size(700, 600);
                     Layout(content, size); Translated(content); Require(!Russian(window.Title), "Untranslated modal title");
-                    if (window is StyleEditorDialog) { var tabs = Descendants(content).OfType<TabControl>().Single(); tabs.SelectedIndex = 1; Layout(content, size); Translated(content); }
+                    if (window is StyleEditorDialog)
+                    {
+                        var tools = Descendants(content).OfType<ComboBox>().Single(combo => combo.Name == "StyleToolInput");
+                        for (int index = 0; index < tools.Items.Count; index++)
+                        {
+                            tools.SelectedIndex = index;
+                            Layout(content, size);
+                            Translated(content);
+                        }
+                    }
                     if (window is SettingsWindow)
                     {
                         var language = Descendants(content).OfType<ComboBox>().Single(combo => combo.Name == "LanguageCombo");
