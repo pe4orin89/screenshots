@@ -21,6 +21,12 @@ An offline screenshot editor for Windows. Capture your screen, add annotations, 
 
 [Graphite theme](Docs/images/editor-graphite-en.png) · [Light-grey theme](Docs/images/editor-light-en.png)
 
+## macOS preview on Apple Silicon
+
+![Screenshots for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
+
+[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png)
+
 ## Tool gallery
 
 These examples show the Windows editor. The [Apple Silicon macOS preview](https://github.com/pe4orin89/screenshots/blob/macos-arm64-preview/Mac/README.md) is developed separately and currently has a smaller feature set.
