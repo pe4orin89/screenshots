@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
@@ -8,46 +9,73 @@ namespace Screenshots.Controls;
 
 public sealed partial class DrawingSurface
 {
-    // Opaque patches cover their underlay. Clipping underneath creates a seam at antialiased edges.
     private bool ReplacesLowerPixels(Annotation layer)
-        => layer.Tool == EditorTool.Image && layer.ReplacesUnderlay &&
-            (layer.ImagePng is not byte[] png || !GetLayerBitmap(png).IsOpaque)
-            || (layer.Tool is EditorTool.Pixelate or EditorTool.Blur)
-                && System.Math.Abs(layer.EndX - layer.X) >= 1 && System.Math.Abs(layer.EndY - layer.Y) >= 1;
+    {
+        // Opaque images can cover their underlay normally, including at a fractional edge.
+        if (layer.Tool == EditorTool.Image && layer.ReplacesUnderlay)
+            return layer.ImagePng is not byte[] png || !GetLayerBitmap(png).IsOpaque;
+        if (layer.Tool is not (EditorTool.Pixelate or EditorTool.Blur)) return false;
+        var area = PrimitiveBounds(layer);
+        return area.Width >= 1 && area.Height >= 1 && !GetRedactionBitmap(layer, area).IsOpaque;
+    }
+
     private void DrawLayerStack(DrawingContext dc, IReadOnlyList<Annotation> layers, int count, bool drawBase, Rect canvas)
     {
-        bool replacements = false;
-        for (int i = 0; i < count; i++) if (ReplacesLowerPixels(layers[i])) { replacements = true; break; }
-        if (!replacements)
+        var masks = new bool[count];
+        int lastMask = -1;
+        for (int i = 0; i < count; i++)
+        {
+            masks[i] = ReplacesLowerPixels(layers[i]);
+            if (masks[i]) lastMask = i;
+        }
+        if (lastMask < 0)
         {
             if (drawBase) DrawBaseImage(dc);
             for (int i = 0; i < count; i++) DrawAnnotation(dc, layers[i]);
             return;
         }
+
         // A replacement supplies the entire RGBA value of its area, including zero
         // alpha. Exclude that area from lower layers instead of painting over them.
-        var clips = new Geometry?[count + 1]; Geometry? covered = null, visible = null;
-        for (int i = count - 1; i >= 0; i--)
+        var clips = new Geometry?[lastMask + 1];
+        Geometry? covered = null, visible = null;
+        for (int i = lastMask; i >= 0; i--)
         {
-            clips[i + 1] = visible; var layer = layers[i];
-            if (!ReplacesLowerPixels(layer)) continue;
+            clips[i] = visible;
+            if (!masks[i]) continue;
+            var layer = layers[i];
             var region = new RectangleGeometry(new Rect(new Point(layer.X, layer.Y), new Point(layer.EndX, layer.EndY))) { Transform = new MatrixTransform(AnnotationTransforms.Full(layer)) };
             covered = covered == null ? region : new CombinedGeometry(GeometryCombineMode.Union, covered, region);
             visible = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(canvas), covered); visible.Freeze();
         }
-        clips[0] = visible;
-        if (drawBase)
+        if (drawBase) DrawWithReplacementClip(dc, visible, false, DrawBaseImage);
+        for (int i = 0; i <= lastMask; i++)
         {
-            var baseClip = clips[0]; if (baseClip != null) dc.PushClip(baseClip);
-            try { DrawBaseImage(dc); }
-            finally { if (baseClip != null) dc.Pop(); }
+            var layer = layers[i];
+            DrawWithReplacementClip(dc, clips[i], masks[i], context => DrawAnnotation(context, layer));
         }
-        for (int i = 0; i < count; i++)
+        for (int i = lastMask + 1; i < count; i++) DrawAnnotation(dc, layers[i]);
+    }
+
+    private static void DrawWithReplacementClip(DrawingContext dc, Geometry? clip, bool mask, Action<DrawingContext> draw)
+    {
+        if (clip == null && !mask)
         {
-            var clip = clips[i + 1]; if (clip != null) dc.PushClip(clip);
-            try { DrawAnnotation(dc, layers[i]); }
-            finally { if (clip != null) dc.Pop(); }
+            draw(dc);
+            return;
         }
+        var drawing = new DrawingGroup();
+        using (var context = drawing.Open()) draw(context);
+        if (drawing.Bounds.IsEmpty) return;
+        bool clipped = clip != null && !clip.FillContains(new RectangleGeometry(drawing.Bounds));
+        if (mask || clipped)
+        {
+            // The replacement and the lower clip must make the same pixel coverage decision.
+            // Smoothing the two edges separately leaves a translucent line where they meet.
+            RenderOptions.SetEdgeMode(drawing, EdgeMode.Aliased);
+            if (clipped) drawing.ClipGeometry = clip;
+        }
+        dc.DrawDrawing(drawing);
     }
 
     private void DrawBaseImage(DrawingContext dc)

@@ -29,8 +29,64 @@ public static class TransparentFilterChecks
         surface.Add(new Annotation { Tool = EditorTool.Text, X = 80, Y = 130, Text = "Alpha", FontFamily = "Arial", FontSize = 28, Color = "#C8A78BFA" }); return surface;
     }
     private static Annotation Filter(EditorTool tool, Int32Rect area) => new() { Tool = tool, X = area.X, Y = area.Y, EndX = area.X + area.Width, EndY = area.Y + area.Height, PixelSize = 16, BlurRadius = 14, ReplacesUnderlay = false };
+    private static BitmapSource RenderZoom(DrawingSurface surface, double zoom)
+    {
+        surface.SuppressSamplingOverlays(true);
+        surface.Zoom = zoom;
+        surface.LayoutTransform = new ScaleTransform(zoom, zoom);
+        var host = new Border { Child = surface };
+        var size = new Size(Math.Ceiling(surface.Width * zoom), Math.Ceiling(surface.Height * zoom));
+        host.Measure(size);
+        host.Arrange(new Rect(size));
+        host.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(host);
+        host.Child = null;
+        return bitmap;
+    }
+
     public static void Run(string root, Action<string, Action> check)
     {
+        foreach (var tool in new[] { EditorTool.Image, EditorTool.Pixelate, EditorTool.Blur })
+        foreach (byte alpha in new byte[] { 128, 255 })
+            check($"{tool} leaves a uniform background seamless at alpha {alpha} when zoomed and transformed", () =>
+            {
+                var colour = Color.FromArgb(alpha, 167, 139, 250);
+                var image = ImageOperations.Render(300, 220, dc => dc.DrawRectangle(
+                    new SolidColorBrush(colour), null, new Rect(0, 0, 300, 220)));
+                var reference = new DrawingSurface();
+                reference.SetDocument(image);
+                var actual = new DrawingSurface();
+                actual.SetDocument(image);
+                var area = new Int32Rect(71, 61, 143, 91);
+                if (tool == EditorTool.Image)
+                {
+                    var input = actual.PrototypeInput(new Rect(area.X, area.Y, area.Width, area.Height));
+                    actual.ApplyPrototypeChange(PrototypeService.Change(input, colour, null));
+                }
+                else actual.Add(Filter(tool, area));
+                var rotation = Matrix.Identity;
+                rotation.RotateAt(17, 142, 106);
+                rotation.Translate(.35, .65);
+                foreach (var transform in new[] { Matrix.Identity, new Matrix(1, 0, 0, 1, .35, .65), rotation })
+                {
+                    actual.UpdateSelected(layer => layer.Transform = AffineTransform.From(transform));
+                    Equal(reference.RenderBitmap(), actual.RenderBitmap(), $"{tool} export at {transform}", 2);
+                    foreach (double zoom in new[] { .73, 1.1, 1.25, 4.0 })
+                        Equal(RenderZoom(reference, zoom), RenderZoom(actual, zoom), $"{tool} display at {zoom}x with {transform}", 2);
+                }
+            });
+        check("Replacement masks preserve antialiasing of annotations outside the affected area", () =>
+        {
+            var source = ImageOperations.Render(300, 220, _ => { });
+            var surface = new DrawingSurface();
+            surface.SetDocument(source);
+            surface.Add(new Annotation { Tool = EditorTool.Ellipse, X = 28, Y = 40, EndX = 83, EndY = 109,
+                Thickness = 3, Color = "#FF192D43" });
+            var expected = RenderZoom(surface, 1.1);
+            surface.ApplyPrototypeChange(PrototypeService.Change(surface.PrototypeInput(new Rect(123, 51, 135, 117)), Colors.Transparent, null));
+            Equal(expected, RenderZoom(surface, 1.1), "Replacement changed antialiasing outside the mask");
+        });
         check("Existing pixelate and blur objects retain empty, translucent and opaque background alpha without a white fill or double blending", () =>
         {
             foreach (var tool in new[] { EditorTool.Pixelate, EditorTool.Blur }) foreach (byte alpha in new byte[] { 0, 80, 128, 255 })

@@ -15,7 +15,7 @@ public sealed partial class DrawingSurface : FrameworkElement
 {
     private List<Annotation> _objects = new();
     private readonly List<DocumentSnapshot> _undo = new(), _redo = new();
-    private readonly Dictionary<string, BitmapSource> _obscured = new();
+    private readonly Dictionary<string, LayerBitmap> _obscured = new();
     private Annotation? _active;
     private DocumentSnapshot? _before;
     private Point _start;

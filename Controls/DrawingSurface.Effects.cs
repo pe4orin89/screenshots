@@ -40,17 +40,19 @@ public sealed partial class DrawingSurface
     private void DrawRedaction(DrawingContext dc, Annotation annotation, Rect area)
     {
         if (Image == null || area.Width < 1 || area.Height < 1) return;
+        dc.DrawImage(GetRedactionBitmap(annotation, area).Source, area);
+    }
+    private LayerBitmap GetRedactionBitmap(Annotation annotation, Rect area)
+    {
         double strength = annotation.Tool == EditorTool.Blur ? (double.IsFinite(annotation.BlurRadius) ? Math.Clamp(annotation.BlurRadius, 1, 100) : 16) : (double.IsFinite(annotation.PixelSize) ? Math.Clamp(annotation.PixelSize, 2, 200) : 14);
         string key = annotation.Id + ":" + annotation.Tool + ":" + area + ":" + strength;
         if (!_obscured.TryGetValue(key, out var obscured))
         {
             var source = ContentBelow(annotation, area);
-            obscured = ImageOperations.Obscure(source, new Int32Rect(0, 0, source.PixelWidth, source.PixelHeight), annotation.Tool == EditorTool.Blur, strength);
+            obscured = new LayerBitmap(ImageOperations.Obscure(source, new Int32Rect(0, 0, source.PixelWidth, source.PixelHeight), annotation.Tool == EditorTool.Blur, strength));
             _obscured[key] = obscured;
         }
-        // DrawLayerStack already removes lower pixels inside this footprint.
-        // Keep the filter's alpha rather than filling or blending its background.
-        dc.DrawImage(obscured, area);
+        return obscured;
     }
     private void DrawMagnification(DrawingContext dc, Annotation annotation, Rect area, Pen pen)
     {
