@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Collections.Generic;
@@ -28,12 +29,12 @@ public static class OcrService
         foreach (string file in new[] { EnginePath }.Concat(SupportedLanguages.Select(id => Path.Combine(LanguageDirectory, id + ".traineddata"))))
             if (!File.Exists(file)) throw new FileNotFoundException(L.T("Не найден компонент встроенного OCR. Распакуйте архив приложения целиком, включая папку ocr."), file);
     }
-    internal static ProcessStartInfo StartInfo(int pageSegmentation = 3, bool tsv = false)
+    internal static ProcessStartInfo StartInfo(int pageSegmentation = 3, bool tsv = false, string? languageArgument = null)
     {
         ValidatePackage();
         // Use relative model paths plus binary stdin/stdout: no ANSI conversion of user paths.
         var start = new ProcessStartInfo(EnginePath) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(EnginePath)!, RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true, StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (string argument in new[] { "stdin", "stdout", "--tessdata-dir", "tessdata", "-l", LanguageArgument, "--oem", "1", "--psm", pageSegmentation.ToString(CultureInfo.InvariantCulture) }) start.ArgumentList.Add(argument);
+        foreach (string argument in new[] { "stdin", "stdout", "--tessdata-dir", "tessdata", "-l", languageArgument ?? LanguageArgument, "--oem", "1", "--psm", pageSegmentation.ToString(CultureInfo.InvariantCulture) }) start.ArgumentList.Add(argument);
         if (tsv) foreach (string argument in new[] { "-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0" }) start.ArgumentList.Add(argument);
         start.Environment["TESSDATA_PREFIX"] = "tessdata";
         start.Environment["PATH"] = Environment.GetFolderPath(Environment.SpecialFolder.System);
@@ -66,11 +67,37 @@ public static class OcrService
     }
     public static string? FindTesseract()
         => File.Exists(EnginePath) ? EnginePath : null;
-    public static async Task<OcrSelection> RecognizeSelectionAsync(BitmapSource image, CancellationToken cancellationToken)
+    public static Task<OcrSelection> RecognizeSelectionAsync(BitmapSource image, CancellationToken cancellationToken)
+        => RecognizeSelectionAsync(image, cancellationToken, null);
+
+    internal static async Task<string?> RecognizeLatinIdentifierAlternativeAsync(BitmapSource image, OcrSelection original, CancellationToken cancellationToken)
+    {
+        string text = original.Text;
+        var languages = NormalizeLanguages(App.Settings.OcrLanguages);
+        if (languages[0] != "rus" || !languages.Contains("eng") || text.Length > 32 ||
+            !text.Any(c => c is >= '\u0400' and <= '\u052f') || !text.Any(char.IsAsciiDigit) ||
+            !text.All(c => char.IsLetter(c) || char.IsAsciiDigit(c) || c is '-' or '_' or '.' or '/')) return null;
+
+        // A short code can have similar OCR scores in both alphabets. Keep its digits and separators fixed.
+        string englishFirst = string.Join('+', languages.OrderBy(id => id != "eng"));
+        OcrSelection alternative;
+        try { alternative = await RecognizeSelectionAsync(image, cancellationToken, englishFirst).ConfigureAwait(false); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception) { return null; }
+        if (alternative.Text == text || alternative.Text.Length != text.Length || alternative.Confidence + 12 < original.Confidence)
+            return null;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (char.IsLetter(text[i]) ? !char.IsAsciiLetter(alternative.Text[i]) : alternative.Text[i] != text[i]) return null;
+        }
+        return alternative.Text;
+    }
+
+    private static async Task<OcrSelection> RecognizeSelectionAsync(BitmapSource image, CancellationToken cancellationToken, string? languageArgument)
     {
         double scale = Math.Min(3, Math.Min(2400.0 / image.PixelWidth, 1200.0 / image.PixelHeight));
         var enlarged = ImageOperations.Resize(image, Math.Max(1, (int)Math.Round(image.PixelWidth * scale)), Math.Max(1, (int)Math.Round(image.PixelHeight * scale))); enlarged.Freeze();
-        using var process = Process.Start(StartInfo(6, true)) ?? throw new InvalidOperationException(L.T("Не удалось запустить локальное OCR."));
+        using var process = Process.Start(StartInfo(6, true, languageArgument)) ?? throw new InvalidOperationException(L.T("Не удалось запустить локальное OCR."));
         Task<string> stderr = process.StandardError.ReadToEndAsync(), stdout = process.StandardOutput.ReadToEndAsync();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); timeout.CancelAfter(TimeSpan.FromSeconds(45));
         try

@@ -65,6 +65,26 @@ public static class SelfTest
             Assert(restored.Image.PixelWidth == surface.Image!.PixelWidth && restored.Objects.Count == surface.Objects.Count, "Project mismatch");
             Assert(restored.Objects[0].Text == surface.Objects[0].Text && restored.Objects[0].FontSize == 56, "Text properties lost");
         });
+        Check("Project saves leave existing temporary files alone and keep the last committed version when a save fails", () =>
+        {
+            string directory = Path.Combine(root, "project-save-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, "work.shot"), existingTemp = path + ".tmp";
+            File.WriteAllText(existingTemp, "Existing file");
+            ProjectFile.Save(path, new DocumentSnapshot { Image = sample });
+
+            using (File.OpenRead(path))
+            {
+                bool blocked = false;
+                try { ProjectFile.Save(path, surface.Snapshot()); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { blocked = true; }
+                Assert(blocked, "A locked project was replaced");
+            }
+            Assert(File.ReadAllText(existingTemp) == "Existing file" && Directory.GetFiles(directory).Length == 2,
+                "Project save deleted an existing file or left a staged archive after failure");
+            var committed = ProjectFile.Load(path);
+            Assert(committed.Objects.Count == 0 && committed.Image.PixelWidth == sample.PixelWidth, "A failed save damaged the prior project");
+        });
         Check("Draft recovery, settings and cache isolation", () =>
         {
             var store = new Storage(Path.Combine(root, "storage"));

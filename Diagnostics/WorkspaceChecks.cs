@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -72,6 +73,43 @@ public static class WorkspaceChecks
             File.WriteAllText(Path.Combine(directory, "workspace", "tabs.json"), "{interrupted");
             var restored = new Storage(directory).Workspace.Load();
             Require(restored.Tabs.Count == 2 && restored.Warnings.Count == 1 && restored.Tabs.All(t => t.Title != "Changed after backup"), "Recovery copy did not restore the previous workspace");
+        });
+        check("A missing workspace entry does not prevent recovering and resaving the other tabs", () =>
+        {
+            string directory = Path.Combine(root, "workspace-partial-" + Guid.NewGuid().ToString("N"));
+            var storage = new Storage(directory);
+            var workspace = MakeWorkspace();
+            storage.Workspace.Save(workspace.Tabs, workspace.Active!.Id);
+            string path = Path.Combine(directory, "workspace", "tabs.json");
+            var damaged = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            damaged["Tabs"]!.AsArray().Insert(0, null);
+            File.WriteAllText(path, damaged.ToJsonString());
+
+            var recoveredStore = new Storage(directory).Workspace;
+            var recovered = recoveredStore.Load();
+            Require(recovered.Tabs.Count == 2 && recovered.Warnings.Count == 1 && recovered.ActiveId == workspace.Active.Id,
+                "An empty entry blocked valid tabs from reopening");
+            recoveredStore.Save(recovered.Tabs, recovered.ActiveId);
+            Require(new Storage(directory).Workspace.Load().Tabs.Count == 2, "Resaving the recovered tabs lost a document");
+        });
+        check("Opening a history snapshot creates a working copy and Ctrl+S uses a separate destination", () =>
+        {
+            string path = Path.Combine(App.Store.HistoryDirectory, $"snapshot-{Guid.NewGuid():N}.png");
+            Storage.SaveImage(SelfTest.MakeSample(180, 110), path);
+            var window = new MainWindow(true, true);
+            try
+            {
+                window.OpenHistoryCopy(path);
+                var tab = window.HostedTabs.Single();
+                Require(tab.SavedPath == null && window.DirectSavePath() == null, "The working copy would overwrite its history entry");
+                tab.SavedPath = path;
+                Require(window.DirectSavePath() == null, "A tab restored from an old workspace can overwrite its history entry");
+                string destination = Path.Combine(root, "history-copy.png");
+                Storage.SaveImage(tab.State.Document!.Image, destination);
+                tab.SavedPath = destination;
+                Require(window.DirectSavePath() == destination && File.Exists(path), "A regular export path was not retained");
+            }
+            finally { window.DisposeRenderPreview(); }
         });
         check("Step numbers remain visually centred at several sizes and digit counts", () => CheckNumbers(root));
         check("Curved arrows have editable bends and a tapered tail", () => CheckArrows(root));

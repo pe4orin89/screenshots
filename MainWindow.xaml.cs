@@ -266,9 +266,7 @@ public partial class MainWindow : Window
     {
         Surface.FinishInlineText(true); Surface.CancelGesture();
         if (Surface.Image == null) { SetStatus(L.T("Сначала сделайте снимок")); return false; }
-        string? path = !saveAs ? _workspace.Active?.SavedPath : null;
-        if (path != null && !new[] { ".png", ".jpg", ".jpeg", ".shot" }.Contains(Path.GetExtension(path).ToLowerInvariant())) path = null;
-        if (path != null && Directory.Exists(Path.GetDirectoryName(path))) return SaveToPath(path);
+        if (!saveAs && DirectSavePath() is string path) return SaveToPath(path);
         string folder = Directory.Exists(App.Settings.SaveDirectory) ? App.Settings.SaveDirectory : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         string stem = L.T("Снимок_") + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"), name = stem;
         for (int suffix = 2; new[] { ".png", ".jpg", ".jpeg", ".shot" }.Any(extension => File.Exists(Path.Combine(folder, name + extension))); suffix++) name = stem + " (" + suffix + ")";
@@ -276,6 +274,17 @@ public partial class MainWindow : Window
         if (Directory.Exists(folder)) dialog.InitialDirectory = folder;
         if (dialog.ShowDialog(this) != true) return false;
         return SaveToPath(dialog.FileName);
+    }
+    internal string? DirectSavePath()
+    {
+        string? path = _workspace.Active?.SavedPath;
+        if (path == null || Path.GetExtension(path).ToLowerInvariant() is not (".png" or ".jpg" or ".jpeg" or ".shot")) return null;
+        string? directory = Path.GetDirectoryName(path);
+        if (directory == null || !Directory.Exists(directory)) return null;
+        bool history = Path.GetFullPath(directory).Equals(App.Store.HistoryDirectory, StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileName(directory).Equals("history", StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(Path.Combine(App.Store.HistoryDirectory, Path.GetFileName(path)));
+        return history ? null : path;
     }
     private bool SaveToPath(string path)
     {
@@ -318,10 +327,12 @@ public partial class MainWindow : Window
         var dialog = new HistoryWindow(App.Store) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.SelectedPath is string path)
         {
-            try { LoadDocument(Storage.LoadImage(path), TimedTabTitle(L.T("Снимок "), File.GetLastWriteTime(path)), savedPath: path, dirty: false); }
+            try { OpenHistoryCopy(path); }
             catch (Exception ex) { ReportError(ex); }
         }
     }
+    internal void OpenHistoryCopy(string path)
+        => LoadDocument(Storage.LoadImage(path), TimedTabTitle(L.T("Снимок "), File.GetLastWriteTime(path)), dirty: false);
     private void SettingsClick(object sender, RoutedEventArgs e) => ShowSettings();
     private void HotkeyStatusClick(object sender, MouseButtonEventArgs e) => ShowSettings();
     private void ShowSettings()

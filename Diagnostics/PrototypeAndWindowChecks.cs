@@ -89,6 +89,48 @@ public static class PrototypeAndWindowChecks
             Require(result.Count == 3 && result.All(c => c.Size > 20 && c.Size < 38) && result.Select(c => c.Family).Distinct().Count() == 3 && result[0].Family == "Arial", "Font matching did not propose the source font and size");
             using var cancelled = new CancellationTokenSource(); cancelled.Cancel(); bool stopped = false; try { FontMatchService.Match(sample, new("New label", glyph, 99), Colors.White, Colors.Black, new[] { "Arial" }, cancelled.Token); } catch (OperationCanceledException) { stopped = true; } Require(stopped, "Font matching ignored cancellation");
         });
+        check("Font matching includes installed faces outside the common list and preserves the numeral shapes", () =>
+        {
+            const string label = "REQ-094";
+            const string family = "Constantia";
+            var origin = new Point(8.35, 7.6);
+            var text = PrototypeService.Measure(label, family, 40, false, false);
+            var sample = ImageOperations.Render(260, 80, dc =>
+            {
+                dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 260, 80));
+                dc.DrawText(text, origin);
+            });
+            var match = FontMatchService.Match(sample, new(label, text.BuildGeometry(origin).Bounds, 99), Colors.Black, Colors.White,
+                new[] { "Times New Roman", "Georgia", "Cambria", family }, CancellationToken.None).FirstOrDefault();
+            Require(match is { Family: family, Bold: false, Italic: false } && Math.Abs(match.Size - 40) <= 1,
+                "A common face was ranked above the installed source font");
+        });
+        check("Font matching checks the alphabet of a short identifier against the raster before picking the face", () =>
+        {
+            var previous = App.Settings.OcrLanguages;
+            try
+            {
+                App.Settings.OcrLanguages = new() { "rus", "eng" };
+                const string label = "REQ-094";
+                var origin = new Point(10, 4);
+                var text = PrototypeService.Measure(label, "Times New Roman", 37, false, false);
+                var sample = ImageOperations.Render(180, 51, dc =>
+                {
+                    dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 180, 51));
+                    dc.DrawText(text, origin);
+                });
+                var selection = new OcrSelection("ВЕО-094", text.BuildGeometry(origin).Bounds, 91);
+                var result = FontMatchService.MatchSelectionAsync(sample, selection, Colors.Black, Colors.White,
+                    new[] { "Times New Roman", "Georgia", "Cambria" }, CancellationToken.None).GetAwaiter().GetResult();
+                Require(result.Text == label && result.Matches.FirstOrDefault()?.Family == "Times New Roman",
+                    $"The ambiguous identifier selected {result.Text} in {result.Matches.FirstOrDefault()?.Family}");
+
+                App.Settings.OcrLanguages = new() { "rus" };
+                Require(OcrService.RecognizeLatinIdentifierAlternativeAsync(sample, selection, CancellationToken.None).GetAwaiter().GetResult() == null,
+                    "Font matching activated an OCR language disabled in settings");
+            }
+            finally { App.Settings.OcrLanguages = previous; }
+        });
         check("Prototype dialog retains Apply and Cancel at short heights and large text sizes", () =>
         {
             var image = SelfTest.MakeSample(400, 180); var input = new PrototypeInput(image, new Int32Rect(60, 60, 200, 40), new Point());

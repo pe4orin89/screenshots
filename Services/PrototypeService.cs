@@ -53,7 +53,12 @@ public static class PrototypeService
         return Color.FromRgb((byte)group.Average(c => (double)c.R), (byte)group.Average(c => (double)c.G), (byte)group.Average(c => (double)c.B));
     }
     internal static FormattedText Measure(string text, string family, double size, bool bold, bool italic)
-        => new(string.IsNullOrEmpty(text) ? " " : text, L.Culture, FlowDirection.LeftToRight, new Typeface(new FontFamily(family), italic ? FontStyles.Italic : FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), Math.Clamp(size, 6, 600), Brushes.White, 1);
+        => Measure(text, new Typeface(new FontFamily(family), italic ? FontStyles.Italic : FontStyles.Normal,
+            bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), size);
+
+    internal static FormattedText Measure(string text, Typeface typeface, double size)
+        => new(string.IsNullOrEmpty(text) ? " " : text, L.Culture, FlowDirection.LeftToRight,
+            typeface, Math.Clamp(size, 6, 600), Brushes.White, 1);
     public static Annotation TextAnnotation(string text, string referenceText, Rect inkBounds, string family, double size, bool bold, bool italic, Color ink)
     {
         var geometry = Measure(referenceText, family, size, bold, italic).BuildGeometry(new Point()); Rect bounds = geometry.Bounds;

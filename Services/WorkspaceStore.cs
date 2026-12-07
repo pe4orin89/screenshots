@@ -78,7 +78,7 @@ public sealed class WorkspaceStore
         {
             try
             {
-                if (entry.Id == Guid.Empty || !ids.Add(entry.Id)) throw new InvalidDataException(L.T("Некорректная запись вкладки."));
+                if (entry == null || entry.Id == Guid.Empty || !ids.Add(entry.Id)) throw new InvalidDataException(L.T("Некорректная запись вкладки."));
                 if (entry.IsEmpty)
                 {
                     tabs.Add(new ScreenshotTab { Id = entry.Id, Title = entry.Title, IsDirty = false, State = new EditorSessionState { Style = entry.Style ?? new(), Tool = entry.Tool, ToolThickness = entry.ToolThickness, ToolSettings = entry.ToolSettings } });
@@ -102,7 +102,8 @@ public sealed class WorkspaceStore
             catch (Exception ex)
             {
                 _log(ex); _preserveUnreferencedImages = true;
-                warnings.Add(L.T("Не удалось открыть вкладку «") + entry.Title + L.T("». Её файлы сохранены."));
+                warnings.Add(entry == null ? L.T("Некорректная запись вкладки.") :
+                    L.T("Не удалось открыть вкладку «") + entry.Title + L.T("». Её файлы сохранены."));
             }
         }
         return new WorkspaceRestoreResult { Tabs = tabs, ActiveId = saved.ActiveId, Warnings = warnings };
@@ -140,16 +141,23 @@ public sealed class WorkspaceStore
         File.WriteAllText(temporary, JsonSerializer.Serialize(saved, _json));
         if (previous != null) File.Copy(Manifest, Backup, true);
         File.Move(temporary, Manifest, true);
-        // Keep images referenced by the current manifest and its recovery copy.
-        var keep = saved.Tabs.Select(t => t.ImageFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        void KeepAssets(SavedWorkspace state) { foreach (var obj in state.Tabs.SelectMany(t => t.Objects)) if (AnnotationAssets.ValidName(obj.ImageAsset)) keep.Add(obj.ImageAsset!); }
-        KeepAssets(saved);
-        if (previous != null) KeepAssets(previous);
-        else if (File.Exists(Backup)) { try { KeepAssets(Read(Backup)); } catch { } }
-        if (previous != null) foreach (var old in previous.Tabs) keep.Add(old.ImageFile);
-        else if (File.Exists(Backup)) { try { foreach (var old in Read(Backup).Tabs) keep.Add(old.ImageFile); } catch { } }
         if (!_preserveUnreferencedImages)
         {
+            // Keep images referenced by the current manifest and its recovery copy.
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void KeepFiles(SavedWorkspace state)
+            {
+                foreach (var tab in state.Tabs.OfType<SavedTab>())
+                {
+                    keep.Add(tab.ImageFile);
+                    if (tab.Objects == null) continue;
+                    foreach (var obj in tab.Objects.OfType<Annotation>())
+                        if (AnnotationAssets.ValidName(obj.ImageAsset)) keep.Add(obj.ImageAsset!);
+                }
+            }
+            KeepFiles(saved);
+            if (previous != null) KeepFiles(previous);
+            else if (File.Exists(Backup)) { try { KeepFiles(Read(Backup)); } catch (Exception ex) { _log(ex); } }
             foreach (string file in Directory.EnumerateFiles(_root, "*.png").Where(p => Path.GetFileName(p).StartsWith("tab-", StringComparison.Ordinal) || AnnotationAssets.ValidName(Path.GetFileName(p))))
             {
                 if (!keep.Contains(Path.GetFileName(file))) { try { File.Delete(file); } catch (IOException ex) { _log(ex); } }

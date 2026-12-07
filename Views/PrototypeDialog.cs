@@ -141,15 +141,17 @@ public sealed class PrototypeDialog : Window
         {
             var cropped = new CroppedBitmap(_input.Image, _input.Area); cropped.Freeze();
             var ocr = await OcrService.RecognizeSelectionAsync(cropped, _cancel.Token); if (_closed) return;
-            _reference = string.IsNullOrWhiteSpace(ocr.Text) ? " " : ocr.Text;
-            if (_edit == null && !_userTextEdited) { _settingOcrText = true; try { _text.Text = ocr.Text; } finally { _settingOcrText = false; } }
             if (!ocr.Bounds.IsEmpty) _inkBounds = ocr.Bounds;
             var background = _edit == null ? _background : PrototypeService.EstimateBackground(_input.Image, _input.Area).Color;
             var ink = PrototypeService.EstimateInk(cropped, ocr.Bounds, background);
             if (_edit == null) _ink = ink;
-            var families = ((string[])_family.ItemsSource!); var matches = await FontMatchService.MatchAsync(cropped, ocr, background, ink, families, _cancel.Token); if (_closed) return;
+            var families = (string[])_family.ItemsSource!;
+            var (recognized, matches) = await FontMatchService.MatchSelectionAsync(cropped, ocr, background, ink, families, _cancel.Token);
+            if (_closed) return;
+            _reference = string.IsNullOrWhiteSpace(recognized) ? " " : recognized;
+            if (_edit == null && !_userTextEdited) { _settingOcrText = true; try { _text.Text = recognized; } finally { _settingOcrText = false; } }
             _matches.ItemsSource = matches; if (_edit == null && matches.Count > 0) _matches.SelectedIndex = 0;
-            _status.Text = string.IsNullOrWhiteSpace(ocr.Text) ? L.T("Текст не найден. Введите надпись и выберите шрифт вручную.") : L.T("Это подбор похожего шрифта. При необходимости поправьте размер и начертание.");
+            _status.Text = string.IsNullOrWhiteSpace(recognized) ? L.T("Текст не найден. Введите надпись и выберите шрифт вручную.") : L.T("Это подбор похожего шрифта. При необходимости поправьте размер и начертание.");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!_closed) _status.Text = L.T("Автоматический подбор недоступен. Можно настроить текст вручную: ") + ex.Message; }

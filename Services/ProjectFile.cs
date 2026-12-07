@@ -12,7 +12,8 @@ public static class ProjectFile
 {
     public static void Save(string path, DocumentSnapshot snapshot)
     {
-        string temporary = path + ".tmp";
+        path = Path.GetFullPath(path);
+        string temporary = Path.Combine(Path.GetDirectoryName(path)!, $"project-{Guid.NewGuid():N}.tmp");
         try
         {
             using (var archive = ZipFile.Open(temporary, ZipArchiveMode.Create))
@@ -31,7 +32,7 @@ public static class ProjectFile
             }
             File.Move(temporary, path, true);
         }
-        catch { if (File.Exists(temporary)) File.Delete(temporary); throw; }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
     public static DocumentSnapshot Load(string path)
     {
