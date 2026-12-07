@@ -2,7 +2,7 @@
 
 An offline screenshot editor for Windows and macOS. Capture your screen, add annotations, sketch simple diagrams and save the result locally.
 
-**[Windows 0.13.0](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
+**[Windows 0.13.1](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.1)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
 ![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
@@ -13,7 +13,7 @@ An offline screenshot editor for Windows and macOS. Capture your screen, add ann
 - **Editable objects:** move, resize, rotate, duplicate, reorder, undo and redo. Copy editable selections within the editor and the complete image into other applications.
 - **Tabs and canvases:** reorder tabs, drag them into separate windows and recover open documents on restart. Resize and rotate the screenshot layer using handles on the visible image. Change the canvas boundaries and background in the Image menu.
 - **Simple diagrams:** rounded blocks with text and attached connectors that can be moved to different blocks.
-- **Text tools:** fonts, sizes, outlines, saved styles and replacement text with suggestions for similar installed fonts.
+- **Text tools:** fonts, sizes, outlines and saved styles. Replace text with suggestions for similar installed fonts and reopen an applied replacement from Layers on Windows.
 - **Independent tool settings:** separate colours, fills and widths, with saved presets for every tool. Step numbers have separate numeral and circle colours.
 - **Offline OCR:** English, Russian, Spanish, French and German. The standalone package needs no internet connection or separate Tesseract installation for OCR.
 - **Export:** PNG, JPEG and editable `.shot` projects, plus image stitching and local history.
@@ -69,7 +69,7 @@ Sketch notes with text, shapes and freehand drawing, then expand the canvas as n
 
 ## Get started on Windows
 
-1. Download `Screenshots-0.13.0-Standalone-win-x64.zip` from **Assets**. [Windows release](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0)
+1. Download `Screenshots-0.13.1-Standalone-win-x64.zip` from **Assets**. [Windows release](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.1)
 2. Extract the entire folder and run `Screenshots.exe`.
 3. If an earlier version is running, choose **Exit** from its system tray menu first.
 

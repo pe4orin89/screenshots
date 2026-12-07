@@ -15,6 +15,7 @@ Press **F1** for help. On first launch, the interface follows your Windows displ
 - Drag the grip on the left of the tool island to move it. Double-click the grip to restore its position.
 - Choose **Select area to copy** on the island to mark a region. Ctrl+C copies the region for pasting as an image layer in the editor. Other apps receive the full screenshot.
 - Open **Image** on the island to stitch images, resize the canvas or transform the screenshot layer. Hold Shift while resizing the screenshot to keep its proportions.
+- Select the text or its patch in **Layers**, then choose **Edit text replacement…** to reopen an applied replacement.
 - Drag tabs to reorder them or pull a tab away from the strip to open it in a separate window.
 
 ## Tool settings and styles

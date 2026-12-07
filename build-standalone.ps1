@@ -53,7 +53,8 @@ try {
     [xml]$definition = [IO.File]::ReadAllText((Join-Path $projectRoot 'Screenshots.csproj'))
     $appVersion = [string]$definition.Project.PropertyGroup.Version
     $packageName = 'Screenshots-' + $appVersion + '-Standalone-win-x64'
-    $publishStaging = Join-Path $buildRoot $packageName
+    $packageFolder = 'Screenshots-' + $appVersion
+    $publishStaging = Join-Path $buildRoot $packageFolder
     # Official app-relative runtime discovery: no global or environment-variable fallback.
     # https://learn.microsoft.com/dotnet/core/deploying/#configure-net-install-search-behavior
     dotnet publish (Join-Path $projectRoot 'Screenshots.csproj') -c Release --self-contained false --nologo -p:UseSharedCompilation=false -nr:false --configfile (Join-Path $projectRoot 'NuGet.Config') -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=runtime -o $publishStaging
@@ -144,7 +145,7 @@ OCR работает локально на русском, английском,
     Compress-Archive -LiteralPath $publishStaging -DestinationPath $archiveStaging -CompressionLevel Optimal
     $verificationRoot = Join-Path $buildRoot 'Проверка переноса'
     Expand-Archive -LiteralPath $archiveStaging -DestinationPath $verificationRoot
-    $extractedApp = Join-Path $verificationRoot $packageName
+    $extractedApp = Join-Path $verificationRoot $packageFolder
     $fakeProfile = Join-Path $buildRoot 'isolated-user-profile'
     $checkRoot = Join-Path $fakeProfile 'Screenshots\data'
     $fakeDotnet = Join-Path $buildRoot 'no-global-dotnet'
