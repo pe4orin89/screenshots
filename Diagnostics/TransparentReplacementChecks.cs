@@ -159,7 +159,7 @@ public static class TransparentReplacementChecks
                 original.TextOutline = true;
                 original.TextOutlineWidth = 1.75;
                 original.TextOutlineColor = "#FFFFE084";
-                original.TextBlurRadius = .7;
+                original.TextBlurRadius = legacy ? 0 : .7;
                 surface.ApplyPrototypeChange(PrototypeService.Change(
                     surface.PrototypeInput(new Rect(40, 35, 400, 85)), Colors.AliceBlue, original));
                 var snapshot = surface.Snapshot();
@@ -203,7 +203,7 @@ public static class TransparentReplacementChecks
                         var initial = dialog.BuildChange().Text!;
                         Require(textInput.Text == "Edited label" && initial.FontFamily == "Arial" && initial.FontSize == 24.5 &&
                             initial.Bold && initial.Italic && initial.Color == original.Color && initial.TextOutline &&
-                            initial.TextOutlineWidth == 1.75 && Math.Abs(initial.TextBlurRadius - .7) < .001,
+                            initial.TextOutlineWidth == 1.75 && Math.Abs(initial.TextBlurRadius - original.TextBlurRadius) < .001,
                             "Reopening reset text or formatting");
                         textInput.Text = "Updated label";
                         update = dialog.BuildChange() with
@@ -237,6 +237,46 @@ public static class TransparentReplacementChecks
             var image = ImageOperations.Render(280, 90, dc => dc.DrawText(new FormattedText("BLACK", L.Culture, FlowDirection.LeftToRight, new Typeface("Arial"), 32, Brushes.Black, 1), new Point(20, 20)));
             var bounds = PrototypeService.Measure("BLACK", "Arial", 32, false, false).BuildGeometry(new Point(20, 20)).Bounds; var ink = PrototypeService.EstimateInk(image, bounds, Colors.Transparent); Require(ink == Colors.Black, "Transparent black text became white or invisible");
             var result = FontMatchService.Match(image, new("BLACK", bounds, 99), Colors.Transparent, ink, new[] { "Arial", "Segoe UI", "Consolas" }, CancellationToken.None); Require(result.Count == 3 && result[0].Family == "Arial" && result[0].Size > 27 && result[0].Size < 37, "Transparent font matching ignored alpha");
+        });
+        check("Replacement ink sampling uses the background around each OCR word and ignores unrelated pixels between words", () =>
+        {
+            var ink = Color.FromRgb(242, 207, 89);
+            var label = PrototypeService.Measure("TEXT", "Arial", 26, false, false);
+            var first = new Point(26, 34);
+            var second = new Point(246, 34);
+            var image = ImageOperations.Render(360, 132, dc =>
+            {
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 360, 132));
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(34, 53, 65)), null, new Rect(14, 23, 120, 55));
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(55, 37, 68)), null, new Rect(230, 23, 120, 55));
+                dc.DrawRectangle(Brushes.DarkGreen, null, new Rect(140, 23, 80, 55));
+                label.SetForegroundBrush(new SolidColorBrush(ink));
+                dc.DrawText(label, first);
+                dc.DrawText(label, second);
+            });
+            var words = new[] { label.BuildGeometry(first).Bounds, label.BuildGeometry(second).Bounds };
+            var estimated = PrototypeService.EstimateInk(image, Rect.Union(words[0], words[1]), Colors.White, words);
+            Require(PrototypeService.Distance(estimated, ink) < 6, $"Read a panel or divider colour as text: {estimated}");
+        });
+        check("Replacement ink sampling retains low-contrast stroke colours and translucent text on a transparent background", () =>
+        {
+            foreach (var (ink, background) in new[]
+            {
+                (Color.FromRgb(39, 49, 66), Color.FromRgb(24, 35, 48)),
+                (Color.FromArgb(96, 55, 160, 210), Colors.Transparent)
+            })
+            {
+                var origin = new Point(22.5, 16.25);
+                var label = PrototypeService.Measure("NOTE", "Arial", 32, true, false);
+                label.SetForegroundBrush(new SolidColorBrush(ink));
+                var image = ImageOperations.Render(180, 75, dc =>
+                {
+                    dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, 180, 75));
+                    dc.DrawText(label, origin);
+                });
+                var estimated = PrototypeService.EstimateInk(image, label.BuildGeometry(origin).Bounds, background);
+                Require(PrototypeService.Distance(estimated, ink) < 6, $"Expected text colour {ink}, got {estimated}");
+            }
         });
     }
 }

@@ -2,7 +2,7 @@
 
 An offline screenshot editor for Windows and macOS. Capture your screen, add annotations, sketch simple diagrams and save the result locally.
 
-**[Windows 0.13.2](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.2)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
+**[Windows 0.13.3](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.3)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
 ![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
@@ -69,7 +69,7 @@ Sketch notes with text, shapes and freehand drawing, then expand the canvas as n
 
 ## Get started on Windows
 
-1. Download `Screenshots-0.13.2-Standalone-win-x64.zip` from **Assets**. [Windows release](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.2)
+1. Download `Screenshots-0.13.3-Standalone-win-x64.zip` from **Assets**. [Windows release](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.3)
 2. Extract the entire folder and run `Screenshots.exe`.
 3. If an earlier version is running, choose **Exit** from its system tray menu first.
 

@@ -131,6 +131,46 @@ public static class PrototypeAndWindowChecks
             }
             finally { App.Settings.OcrLanguages = previous; }
         });
+        check("Text replacement compares both cases per OCR word and keeps confirmed mixed-case names", () =>
+        {
+            var actual = new[] { "Hello", "WORLD", "Новый", "ТЕКСТ", "eBook", "iPhone" };
+            var origins = new[] { new Point(20, 18), new Point(140, 18), new Point(20, 66), new Point(140, 66), new Point(270, 66), new Point(392, 66) };
+            const double size = 32;
+            var labels = actual.Select(word => PrototypeService.Measure(word, "Arial", size, false, false)).ToArray();
+            var image = ImageOperations.Render(530, 130, dc =>
+            {
+                dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 530, 130));
+                for (int i = 0; i < labels.Length; i++) dc.DrawText(labels[i], origins[i]);
+            });
+            var words = labels.Select((label, index) => label.BuildGeometry(origins[index]).Bounds).ToArray();
+            var bounds = words.Aggregate(Rect.Empty, Rect.Union);
+            const string expected = "Hello WORLD\nНовый ТЕКСТ eBook iPhone";
+            const string recognized = "hello world\nНОВЫЙ текст ebook iPhone";
+            var result = FontMatchService.MatchSelectionAsync(image, new OcrSelection(recognized, bounds, 88) { WordBounds = words },
+                Colors.Black, Colors.White, new[] { "Arial", "Segoe UI", "Consolas" }, CancellationToken.None).GetAwaiter().GetResult();
+            Require(result.Text == expected, $"Case comparison returned {result.Text}");
+        });
+        check("Text replacement estimates size from the glyphs on separate lines with different spacing", () =>
+        {
+            const double size = 28;
+            const string phrase = "Test\nsize";
+            var first = PrototypeService.Measure("Test", "Arial", size, false, false);
+            var second = PrototypeService.Measure("size", "Arial", size, false, false);
+            var top = new Point(20, 12);
+            var bottom = new Point(20, 105);
+            var image = ImageOperations.Render(220, 150, dc =>
+            {
+                dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 220, 150));
+                dc.DrawText(first, top);
+                dc.DrawText(second, bottom);
+            });
+            var words = new[] { first.BuildGeometry(top).Bounds, second.BuildGeometry(bottom).Bounds };
+            var result = FontMatchService.MatchSelectionAsync(image, new OcrSelection(phrase, Rect.Union(words[0], words[1]), 99) { WordBounds = words },
+                Colors.Black, Colors.White, new[] { "Arial" }, CancellationToken.None).GetAwaiter().GetResult();
+            var best = result.Matches.FirstOrDefault();
+            Require(result.Text == phrase && best != null && Math.Abs(best.Size - size) < 2,
+                $"Line spacing inflated the suggested size to {best?.Size} px");
+        });
         check("Prototype dialog retains Apply and Cancel at short heights and large text sizes", () =>
         {
             var image = SelfTest.MakeSample(400, 180); var input = new PrototypeInput(image, new Int32Rect(60, 60, 200, 40), new Point());

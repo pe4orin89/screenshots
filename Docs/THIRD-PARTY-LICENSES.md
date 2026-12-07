@@ -1,4 +1,4 @@
-# Screenshots 0.13.2 — Third-party components
+# Screenshots 0.13.3 — Third-party components
 
 The original Screenshots editor code is licensed under MIT: Copyright (c) 2026 Pavel Shpagin. The full text is in `LICENSE`. Third-party components retain their own terms and are not relicensed under MIT.
 
@@ -18,7 +18,7 @@ The `ocr` folder contains one native executable, `tesseract.exe` (3,371,520 byte
 
 Static linking does not remove the libraries' license requirements. Optional TIFF/JBIG, GIF/JPEG/WebP/OpenJPEG, libarchive, curl, OpenMP, training and test utilities are disabled in this OCR build. The editor converts its OCR input to PNG.
 
-The companion **Screenshots-0.11.1-OCR-Sources.zip** contains the original source archives, builder, open-source licenses and build configuration for the OCR engine included in Screenshots 0.13.2. Its SHA-256 is `12f7f72502b3c6fa6926b64fbe789900baa66c6915afc52bfaa74cbbf4389ce7`. Include this companion with the release assets.
+The companion **Screenshots-0.11.1-OCR-Sources.zip** contains the original source archives, builder, open-source licenses and build configuration for the OCR engine included in Screenshots 0.13.3. Its SHA-256 is `12f7f72502b3c6fa6926b64fbe789900baa66c6915afc52bfaa74cbbf4389ce7`. Include this companion with the release assets.
 
 `ocr/components.json` records each distributed OCR file, its SHA-256 and native imports. The source companion includes the build record with the compiler, Windows SDK, source hashes and commands. Upstream archives are preserved unchanged; their source and build files retain their respective licenses. The builder performs no downloads. Identical output across different compilers or build dates is not guaranteed.
 
@@ -43,4 +43,4 @@ Microsoft runtime components remain subject to their own use and redistribution 
 - Microsoft static deployment guidance: https://learn.microsoft.com/cpp/windows/deployment-in-visual-cpp#static-linking
 - .NET license information: https://github.com/dotnet/core/blob/main/license-information.md and https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
 
-This inventory describes Screenshots 0.13.2. Keep the original vendor license texts and notices included with the package.
+This inventory describes Screenshots 0.13.3. Keep the original vendor license texts and notices included with the package.

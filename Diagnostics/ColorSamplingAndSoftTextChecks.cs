@@ -129,8 +129,13 @@ public static class ColorSamplingAndSoftTextChecks
             {
                 var content = (FrameworkElement)dialog.Content; content.Measure(new Size(790, 650)); content.Arrange(new Rect(0, 0, 790, 650)); content.UpdateLayout();
                 var nodes = Descendants(content).ToArray(); var checkbox = nodes.OfType<CheckBox>().Single(x => x.Name == "PrototypeSoftenText"); var slider = nodes.OfType<Slider>().Single(x => x.Name == "PrototypeSoftnessSlider"); var preview = nodes.OfType<Image>().Single();
-                nodes.OfType<TextBox>().Single(x => x.Name == "PrototypeTextInput").Text = "New text"; var sharp = PrototypeService.Pixels((BitmapSource)preview.Source);
-                Require(checkbox.IsChecked != true && !slider.IsEnabled, "Softening was applied without enabling it"); checkbox.IsChecked = true; slider.Value = 2;
+                nodes.OfType<TextBox>().Single(x => x.Name == "PrototypeTextInput").Text = "New text";
+                Require(checkbox.IsChecked == true && slider.IsEnabled && slider.Value == .3 && dialog.BuildChange().Text?.TextBlurRadius == .3,
+                    "New text replacements should default to 0.3 px of softening");
+                checkbox.IsChecked = false;
+                var sharp = PrototypeService.Pixels((BitmapSource)preview.Source);
+                Require(!slider.IsEnabled && dialog.BuildChange().Text?.TextBlurRadius == 0, "Turning off softening should use sharp text");
+                checkbox.IsChecked = true; slider.Value = 2;
                 Require(slider.IsEnabled && !PrototypeService.Pixels((BitmapSource)preview.Source).SequenceEqual(sharp), "Checkbox did not update preview"); checkbox.IsChecked = false; Require(PrototypeService.Pixels((BitmapSource)preview.Source).SequenceEqual(sharp), "Disabling softening left a blurred preview");
                 content.Measure(new Size(620, 410)); content.Arrange(new Rect(0, 0, 620, 410)); content.UpdateLayout(); var apply = nodes.OfType<Button>().Single(b => b.Name == "PrototypeApplyButton"); Require(apply.TransformToAncestor(content).TransformBounds(new Rect(apply.RenderSize)).Bottom <= 410, "Softness controls clipped Apply");
             }

@@ -32,18 +32,19 @@ public sealed class PrototypeDialog : Window
     private readonly TextBox _outlineSize = new() { Name = "PrototypeOutlineWidthInput", Text = "1", Width = 54, MinHeight = 30, Padding = new Thickness(7, 5, 7, 5), Margin = new Thickness(0, 0, 8, 0) };
     private readonly Slider _outlineSlider = new() { Name = "PrototypeOutlineWidthSlider", Minimum = .25, Maximum = 12, Value = 1, TickFrequency = .25, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly CheckBox _soften = new() { Name = "PrototypeSoftenText" };
-    private readonly Slider _softness = new() { Name = "PrototypeSoftnessSlider", Minimum = .2, Maximum = 4, Value = .8, TickFrequency = .1, IsSnapToTickEnabled = true, IsEnabled = false, Margin = new Thickness(0, 4, 0, 2) };
+    private readonly Slider _softness = new() { Name = "PrototypeSoftnessSlider", Minimum = .2, Maximum = 4, Value = .3, TickFrequency = .1, IsSnapToTickEnabled = true, IsEnabled = false, Margin = new Thickness(0, 4, 0, 2) };
     private readonly TextBlock _softnessLabel = new() { Margin = new Thickness(0, 3, 0, 3) };
     private readonly Border _backgroundSwatch = new() { Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 7, 0) };
     private readonly Border _inkSwatch = new() { Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 7, 0) };
     private readonly Border _outlineSwatch = new() { Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 7, 0) };
     private readonly Button _apply;
+    private readonly Color _sourceBackground;
     private Color _background, _ink = Colors.Black, _outlineColor = Colors.Black;
     private Color _patchColor;
     private BitmapSource? _changedPatch;
     private Rect _inkBounds;
     private string _reference = " ";
-    private bool _sync = true, _busy, _closed, _syncOutline, _userTextEdited, _settingOcrText;
+    private bool _sync = true, _busy, _closed, _syncOutline, _userTextEdited, _settingOcrText, _userInkEdited;
     public PrototypeChange? Result { get; private set; }
     public PrototypeDialog(PrototypeInput input, bool replace) : this(input, replace, null) { }
     internal PrototypeDialog(PrototypeEdit edit) : this(edit.Input, true, edit) { }
@@ -61,7 +62,9 @@ public sealed class PrototypeDialog : Window
         _status.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); options.Children.Add(_status);
         options.Children.Add(ColorButton(_backgroundSwatch, L.T("Цвет фона"), ColorPart.Background));
         _backgroundHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); options.Children.Add(_backgroundHint);
-        var estimate = PrototypeService.EstimateBackground(input.Image, input.Area); _background = edit?.Background ?? estimate.Color;
+        var estimate = PrototypeService.EstimateBackground(input.Image, input.Area);
+        _sourceBackground = estimate.Color;
+        _background = edit?.Background ?? _sourceBackground;
         _inkBounds = new Rect(0, 0, input.Area.Width, Math.Min(30, input.Area.Height));
         if (replace)
         {
@@ -76,7 +79,7 @@ public sealed class PrototypeDialog : Window
             _outlineOptions.Children.Add(DialogUi.Label(L.T("Толщина обводки, px")));
             var outlineWidth = new Grid { Margin = new Thickness(0, 0, 0, 6) }; outlineWidth.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); outlineWidth.ColumnDefinitions.Add(new ColumnDefinition()); outlineWidth.Children.Add(_outlineSize); Grid.SetColumn(_outlineSlider, 1); outlineWidth.Children.Add(_outlineSlider); _outlineOptions.Children.Add(outlineWidth); options.Children.Add(_outlineOptions);
             _outlineSize.ToolTip = _outlineSlider.ToolTip = L.T("Толщина обводки: от 0,25 до 12 px");
-            _soften.Content = L.T("Смягчить текст"); _soften.Margin = new Thickness(0, 8, 0, 0); options.Children.Add(_soften);
+            _soften.Content = L.T("Смягчить текст"); _soften.IsChecked = edit == null; _soften.Margin = new Thickness(0, 8, 0, 0); options.Children.Add(_soften);
             _softnessLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); options.Children.Add(_softnessLabel); options.Children.Add(_softness);
             _softness.ToolTip = L.T("Размывает только новую надпись. Значение в пикселях исходного снимка.");
         }
@@ -132,7 +135,11 @@ public sealed class PrototypeDialog : Window
         button.Click += (_, _) =>
         {
             var picker = new ColorPickerDialog(part == ColorPart.Background ? _background : part == ColorPart.Outline ? _outlineColor : _ink) { Owner = this };
-            if (picker.ShowDialog() == true) { if (part == ColorPart.Background) _background = picker.SelectedColor; else if (part == ColorPart.Outline) _outlineColor = picker.SelectedColor; else _ink = picker.SelectedColor; Refresh(); }
+            if (picker.ShowDialog() != true) return;
+            if (part == ColorPart.Background) _background = picker.SelectedColor;
+            else if (part == ColorPart.Outline) _outlineColor = picker.SelectedColor;
+            else { _ink = picker.SelectedColor; _userInkEdited = true; }
+            Refresh();
         }; return button;
     }
     internal async Task AnalyzeAsync()
@@ -142,11 +149,10 @@ public sealed class PrototypeDialog : Window
             var cropped = new CroppedBitmap(_input.Image, _input.Area); cropped.Freeze();
             var ocr = await OcrService.RecognizeSelectionAsync(cropped, _cancel.Token); if (_closed) return;
             if (!ocr.Bounds.IsEmpty) _inkBounds = ocr.Bounds;
-            var background = _edit == null ? _background : PrototypeService.EstimateBackground(_input.Image, _input.Area).Color;
-            var ink = PrototypeService.EstimateInk(cropped, ocr.Bounds, background);
-            if (_edit == null) _ink = ink;
+            var ink = PrototypeService.EstimateInk(cropped, ocr.Bounds, _sourceBackground, ocr.WordBounds);
+            if (_edit == null && !_userInkEdited) _ink = ink;
             var families = (string[])_family.ItemsSource!;
-            var (recognized, matches) = await FontMatchService.MatchSelectionAsync(cropped, ocr, background, ink, families, _cancel.Token);
+            var (recognized, matches) = await FontMatchService.MatchSelectionAsync(cropped, ocr, _sourceBackground, ink, families, _cancel.Token);
             if (_closed) return;
             _reference = string.IsNullOrWhiteSpace(recognized) ? " " : recognized;
             if (_edit == null && !_userTextEdited) { _settingOcrText = true; try { _text.Text = recognized; } finally { _settingOcrText = false; } }

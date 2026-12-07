@@ -117,6 +117,7 @@ public static class OcrService
     internal static OcrSelection ParseSelection(string tsv, double scale)
     {
         var lines = new List<(string Key, List<string> Words)>(); Rect bounds = Rect.Empty; double confidence = 0; int count = 0;
+        var wordBounds = new List<Rect>();
         foreach (string row in tsv.Split('\n'))
         {
             var fields = row.TrimEnd('\r').Split('\t'); if (fields.Length < 12 || fields[0] != "5" || string.IsNullOrWhiteSpace(fields[11])) continue;
@@ -124,8 +125,10 @@ public static class OcrService
             if (!Number(6, out double x) || !Number(7, out double y) || !Number(8, out double w) || !Number(9, out double h) || !Number(10, out double score) || w <= 0 || h <= 0) continue;
             string key = string.Join(":", fields.Skip(1).Take(4)); var line = lines.LastOrDefault();
             if (line.Key != key) { line = (key, new()); lines.Add(line); }
-            line.Words.Add(fields[11]); bounds.Union(new Rect(x / scale, y / scale, w / scale, h / scale)); confidence += Math.Max(0, score); count++;
+            var word = new Rect(x / scale, y / scale, w / scale, h / scale);
+            line.Words.Add(fields[11]); wordBounds.Add(word); bounds.Union(word); confidence += Math.Max(0, score); count++;
         }
-        return new(string.Join("\n", lines.Select(line => string.Join(" ", line.Words))), bounds, count == 0 ? 0 : confidence / count);
+        return new(string.Join("\n", lines.Select(line => string.Join(" ", line.Words))), bounds, count == 0 ? 0 : confidence / count)
+        { WordBounds = wordBounds };
     }
 }
