@@ -8,8 +8,10 @@ namespace Screenshots.Controls;
 
 public sealed partial class DrawingSurface
 {
-    private static bool ReplacesLowerPixels(Annotation layer)
-        => layer.Tool == EditorTool.Image && layer.ReplacesUnderlay
+    // Opaque patches cover their underlay. Clipping underneath creates a seam at antialiased edges.
+    private bool ReplacesLowerPixels(Annotation layer)
+        => layer.Tool == EditorTool.Image && layer.ReplacesUnderlay &&
+            (layer.ImagePng is not byte[] png || !GetLayerBitmap(png).IsOpaque)
             || (layer.Tool is EditorTool.Pixelate or EditorTool.Blur)
                 && System.Math.Abs(layer.EndX - layer.X) >= 1 && System.Math.Abs(layer.EndY - layer.Y) >= 1;
     private void DrawLayerStack(DrawingContext dc, IReadOnlyList<Annotation> layers, int count, bool drawBase, Rect canvas)

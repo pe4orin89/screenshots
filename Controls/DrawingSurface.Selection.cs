@@ -13,9 +13,11 @@ public sealed partial class DrawingSurface
 {
     private sealed class LayerBitmap(BitmapSource source)
     {
+        private bool? _opaque;
         private Int32Rect? _visiblePixels;
         public BitmapSource Source { get; } = source;
         public Int32Rect VisiblePixels => _visiblePixels ??= ImageOperations.VisiblePixelBounds(Source);
+        public bool IsOpaque => _opaque ??= ImageOperations.IsFullyOpaque(Source);
     }
 
     private readonly Dictionary<byte[], LayerBitmap> _imageObjects = new();
@@ -36,6 +38,7 @@ public sealed partial class DrawingSurface
         annotation.X = annotation.EndX = point.X; annotation.Y = annotation.EndY = point.Y; annotation.Angle = 0;
         annotation.Transform = null;
         annotation.ReplacesUnderlay = false;
+        annotation.TextReplacementPatchId = null;
         annotation.SourceBlockId = annotation.TargetBlockId = null;
         annotation.ArrowControl1 = annotation.ArrowControl2 = null;
         if (tool == EditorTool.Arrow) { annotation.ArrowCurve = 0; }
@@ -91,6 +94,8 @@ public sealed partial class DrawingSurface
         {
             copy.ImageAsset = null;
             copy.IsScreenshotLayer = false;
+            if (copy.TextReplacementPatchId is Guid patchId)
+                copy.TextReplacementPatchId = newIds.TryGetValue(patchId, out var newPatchId) ? newPatchId : null;
             if (copy.Transform != null && !copy.Transform.IsValid) throw new InvalidOperationException(L.T("Некорректное преобразование объекта."));
             if (copy.Tool == EditorTool.Image) { if (copy.ImagePng == null) throw new InvalidOperationException(L.T("Нет изображения в буфере.")); AnnotationAssets.Decode(copy.ImagePng); }
             if (copy.Tool == EditorTool.ProcessConnector) continue;

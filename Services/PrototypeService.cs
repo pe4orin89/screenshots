@@ -62,15 +62,16 @@ public static class PrototypeService
     }
     public static PrototypeChange Change(PrototypeInput input, Color background, Annotation? localText)
     {
-        var patch = ImageOperations.Render(input.Area.Width, input.Area.Height, dc => dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, input.Area.Width, input.Area.Height)));
+        var patch = BackgroundPatch(input.Area.Width, input.Area.Height, background);
         var text = localText?.Clone(); if (text != null) { text.Id = Guid.NewGuid(); text.Move(input.DocumentOrigin.X + input.Area.X, input.DocumentOrigin.Y + input.Area.Y); }
         return new(input.DocumentArea, patch, text);
     }
+    internal static BitmapSource BackgroundPatch(int width, int height, Color color)
+        => ImageOperations.Render(width, height, dc => dc.DrawRectangle(new SolidColorBrush(color), null, new Rect(0, 0, width, height)));
     public static BitmapSource Preview(PrototypeInput input, Color background, Annotation? localText)
     {
         var surface = new DrawingSurface(); surface.SetDocument(input.Image);
-        var patch = ImageOperations.Render(input.Area.Width, input.Area.Height, dc => dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, input.Area.Width, input.Area.Height)));
-        var text = localText?.Clone(); if (text != null) text.Move(input.Area.X, input.Area.Y);
-        surface.ApplyPrototypeChange(new(new Rect(input.Area.X, input.Area.Y, input.Area.Width, input.Area.Height), patch, text)); return surface.RenderBitmap();
+        surface.ApplyPrototypeChange(Change(input with { DocumentOrigin = new Point() }, background, localText));
+        return surface.RenderBitmap();
     }
 }

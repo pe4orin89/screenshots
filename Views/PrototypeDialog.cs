@@ -16,6 +16,7 @@ public sealed class PrototypeDialog : Window
 {
     private enum ColorPart { Background, Ink, Outline }
     private readonly PrototypeInput _input;
+    private readonly PrototypeEdit? _edit;
     private readonly bool _replace;
     private readonly CancellationTokenSource _cancel = new();
     private readonly Image _preview = new() { Stretch = Stretch.Fill };
@@ -38,13 +39,17 @@ public sealed class PrototypeDialog : Window
     private readonly Border _outlineSwatch = new() { Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 7, 0) };
     private readonly Button _apply;
     private Color _background, _ink = Colors.Black, _outlineColor = Colors.Black;
+    private Color _patchColor;
+    private BitmapSource? _changedPatch;
     private Rect _inkBounds;
     private string _reference = " ";
     private bool _sync = true, _busy, _closed, _syncOutline, _userTextEdited, _settingOcrText;
     public PrototypeChange? Result { get; private set; }
-    public PrototypeDialog(PrototypeInput input, bool replace)
+    public PrototypeDialog(PrototypeInput input, bool replace) : this(input, replace, null) { }
+    internal PrototypeDialog(PrototypeEdit edit) : this(edit.Input, true, edit) { }
+    private PrototypeDialog(PrototypeInput input, bool replace, PrototypeEdit? edit)
     {
-        _input = input; _replace = replace;
+        _input = input; _replace = replace; _edit = edit;
         DialogUi.Configure(this, L.T(replace ? "Заменить текст" : "Очистить до фона"), 790, replace ? 740 : 650); MinWidth = 620; MinHeight = 410; MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 48);
         var root = new Grid { Margin = new Thickness(16) }; root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Content = DialogUi.Container(root);
         var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition()); body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(265) }); root.Children.Add(body);
@@ -56,7 +61,7 @@ public sealed class PrototypeDialog : Window
         _status.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); options.Children.Add(_status);
         options.Children.Add(ColorButton(_backgroundSwatch, L.T("Цвет фона"), ColorPart.Background));
         _backgroundHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); options.Children.Add(_backgroundHint);
-        var estimate = PrototypeService.EstimateBackground(input.Image, input.Area); _background = estimate.Color;
+        var estimate = PrototypeService.EstimateBackground(input.Image, input.Area); _background = edit?.Background ?? estimate.Color;
         _inkBounds = new Rect(0, 0, input.Area.Width, Math.Min(30, input.Area.Height));
         if (replace)
         {
@@ -74,6 +79,23 @@ public sealed class PrototypeDialog : Window
             _soften.Content = L.T("Смягчить текст"); _soften.Margin = new Thickness(0, 8, 0, 0); options.Children.Add(_soften);
             _softnessLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); options.Children.Add(_softnessLabel); options.Children.Add(_softness);
             _softness.ToolTip = L.T("Размывает только новую надпись. Значение в пикселях исходного снимка.");
+        }
+        if (edit != null)
+        {
+            var saved = edit.Text;
+            _text.Text = saved.Text;
+            _family.Text = saved.FontFamily;
+            _size.Text = saved.FontSize.ToString("R", CultureInfo.InvariantCulture);
+            _bold.IsChecked = saved.Bold;
+            _italic.IsChecked = saved.Italic;
+            _ink = Colour(saved.Color);
+            _outline.IsChecked = saved.TextOutline;
+            _outlineColor = Colour(saved.TextOutlineColor);
+            double width = saved.TextOutlineWidth > 0 ? Math.Clamp(saved.TextOutlineWidth, .25, 12) : 1;
+            _outlineSize.Text = width.ToString("R", CultureInfo.InvariantCulture);
+            _outlineSlider.Value = width;
+            _soften.IsChecked = saved.TextBlurRadius > 0;
+            if (saved.TextBlurRadius > 0) _softness.Value = saved.TextBlurRadius;
         }
         if (estimate.Uniformity < .8) options.Children.Add(DialogUi.Label(L.T("Фон неоднородный. Проверьте заплатку в предпросмотре или выберите цвет вручную.")));
         options.Children.Add(DialogUi.Label(L.T("Исходник остаётся под заплаткой. Применение отменяется одним Ctrl+Z.")));
@@ -97,11 +119,12 @@ public sealed class PrototypeDialog : Window
             if (_matches.SelectedItem is not FontSuggestion match) return; _sync = true;
             _family.Text = match.Family; _size.Text = match.Size.ToString("0.#", CultureInfo.InvariantCulture); _bold.IsChecked = match.Bold; _italic.IsChecked = match.Italic; _sync = false; Refresh();
         };
-        _sync = false; _busy = replace;
+        _sync = false; _busy = replace && edit == null;
         _status.Text = replace ? L.T("Распознаю текст и подбираю похожие шрифты…") : L.T("Проверьте восстановленный фон перед применением."); Refresh();
         Loaded += async (_, _) => { if (replace) await AnalyzeAsync(); };
         Closing += (_, _) => { _closed = true; _cancel.Cancel(); };
     }
+    private static Color Colour(string value) => (Color)ColorConverter.ConvertFromString(value);
     private Button ColorButton(Border swatch, string label, ColorPart part)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(swatch); row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
@@ -119,23 +142,34 @@ public sealed class PrototypeDialog : Window
             var cropped = new CroppedBitmap(_input.Image, _input.Area); cropped.Freeze();
             var ocr = await OcrService.RecognizeSelectionAsync(cropped, _cancel.Token); if (_closed) return;
             _reference = string.IsNullOrWhiteSpace(ocr.Text) ? " " : ocr.Text;
-            if (!_userTextEdited) { _settingOcrText = true; try { _text.Text = ocr.Text; } finally { _settingOcrText = false; } }
+            if (_edit == null && !_userTextEdited) { _settingOcrText = true; try { _text.Text = ocr.Text; } finally { _settingOcrText = false; } }
             if (!ocr.Bounds.IsEmpty) _inkBounds = ocr.Bounds;
-            _ink = PrototypeService.EstimateInk(cropped, ocr.Bounds, _background);
-            var families = ((string[])_family.ItemsSource!); var matches = await FontMatchService.MatchAsync(cropped, ocr, _background, _ink, families, _cancel.Token); if (_closed) return;
-            _matches.ItemsSource = matches; if (matches.Count > 0) _matches.SelectedIndex = 0;
+            var background = _edit == null ? _background : PrototypeService.EstimateBackground(_input.Image, _input.Area).Color;
+            var ink = PrototypeService.EstimateInk(cropped, ocr.Bounds, background);
+            if (_edit == null) _ink = ink;
+            var families = ((string[])_family.ItemsSource!); var matches = await FontMatchService.MatchAsync(cropped, ocr, background, ink, families, _cancel.Token); if (_closed) return;
+            _matches.ItemsSource = matches; if (_edit == null && matches.Count > 0) _matches.SelectedIndex = 0;
             _status.Text = string.IsNullOrWhiteSpace(ocr.Text) ? L.T("Текст не найден. Введите надпись и выберите шрифт вручную.") : L.T("Это подбор похожего шрифта. При необходимости поправьте размер и начертание.");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!_closed) _status.Text = L.T("Автоматический подбор недоступен. Можно настроить текст вручную: ") + ex.Message; }
         finally { _busy = false; if (!_closed) Refresh(); }
     }
-    private bool Size(out double size) => double.TryParse(_size.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out size) && double.IsFinite(size) && size >= 6 && size <= 600;
+    private bool Size(out double size) => double.TryParse(_size.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out size) &&
+        double.IsFinite(size) && size >= Math.Min(6, _edit?.Text.FontSize ?? 6) && size <= Math.Max(600, _edit?.Text.FontSize ?? 600);
     private bool OutlineSize(out double size) => double.TryParse(_outlineSize.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out size) && double.IsFinite(size) && size >= .25 && size <= 12;
     private Annotation? TextObject()
     {
         if (!_replace || string.IsNullOrWhiteSpace(_text.Text) || !Size(out double size)) return null;
-        var text = PrototypeService.TextAnnotation(_text.Text, _reference, _inkBounds, string.IsNullOrWhiteSpace(_family.Text) ? "Segoe UI" : _family.Text, size, _bold.IsChecked == true, _italic.IsChecked == true, _ink);
+        string family = string.IsNullOrWhiteSpace(_family.Text) ? "Segoe UI" : _family.Text;
+        var text = _edit?.Text.Clone() ?? PrototypeService.TextAnnotation(_text.Text, _reference, _inkBounds,
+            family, size, _bold.IsChecked == true, _italic.IsChecked == true, _ink);
+        text.Text = _text.Text;
+        text.FontFamily = family;
+        text.FontSize = size;
+        text.Bold = _bold.IsChecked == true;
+        text.Italic = _italic.IsChecked == true;
+        text.Color = _ink.ToString();
         text.TextOutline = _outline.IsChecked == true; text.TextOutlineColor = _outlineColor.ToString(); text.TextOutlineWidth = OutlineSize(out double width) ? width : 1;
         text.TextBlurRadius = _soften.IsChecked == true ? _softness.Value : 0; return text;
     }
@@ -155,7 +189,12 @@ public sealed class PrototypeDialog : Window
         _apply.IsEnabled = !_busy && (!_replace || !string.IsNullOrWhiteSpace(_text.Text) && Size(out _) && (_outline.IsChecked != true || OutlineSize(out _)));
         _backgroundHint.Visibility = _background.A < 255 ? Visibility.Visible : Visibility.Collapsed;
         _backgroundHint.Text = L.T(_background.A == 0 ? "Прозрачность сохранится. Старый текст внутри выделения будет убран." : "Непрозрачность фона сохранится. Старый текст внутри выделения будет убран.");
-        try { var image = _original.IsChecked == true ? _input.Image : PrototypeService.Preview(_input, _background, TextObject()); _preview.Source = image; _previewBacking.Width = image.PixelWidth; _previewBacking.Height = image.PixelHeight; }
+        try
+        {
+            var image = _original.IsChecked == true ? _input.Image :
+                _edit?.Preview(BuildChange()) ?? PrototypeService.Preview(_input, _background, TextObject());
+            _preview.Source = image; _previewBacking.Width = image.PixelWidth; _previewBacking.Height = image.PixelHeight;
+        }
         catch (Exception ex) { _status.Text = ex.Message; _apply.IsEnabled = false; }
     }
     private void Apply()
@@ -163,5 +202,16 @@ public sealed class PrototypeDialog : Window
         if (!_apply.IsEnabled) return;
         Result = BuildChange(); DialogResult = true;
     }
-    internal PrototypeChange BuildChange() => PrototypeService.Change(_input, _background, TextObject());
+    internal PrototypeChange BuildChange()
+    {
+        var text = TextObject();
+        if (_edit == null) return PrototypeService.Change(_input, _background, text);
+        if (_background == _edit.Background) return new PrototypeChange(_input.DocumentArea, _edit.Patch, text);
+        if (_changedPatch == null || _patchColor != _background)
+        {
+            _changedPatch = PrototypeService.BackgroundPatch(_edit.Patch.PixelWidth, _edit.Patch.PixelHeight, _background);
+            _patchColor = _background;
+        }
+        return new PrototypeChange(_input.DocumentArea, _changedPatch, text);
+    }
 }

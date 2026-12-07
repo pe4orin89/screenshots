@@ -48,6 +48,8 @@ public sealed class Annotation
     public double ArrowRoundness { get; set; } = 1;
     public string? ImageAsset { get; set; }
     public bool ReplacesUnderlay { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TextReplacementPatchId { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsScreenshotLayer { get; set; }
     [JsonIgnore] public byte[]? ImagePng { get; set; }
@@ -67,6 +69,7 @@ public sealed class Annotation
         Angle = Angle, Transform = Transform?.Clone(), Number = Number, Magnification = Magnification, Points = Points.ToList(),
         ArrowCurve = ArrowCurve, ArrowRoundness = ArrowRoundness, ArrowControl1 = ArrowControl1, ArrowControl2 = ArrowControl2,
         ImageAsset = ImageAsset, ImagePng = ImagePng, ReplacesUnderlay = ReplacesUnderlay, IsScreenshotLayer = IsScreenshotLayer,
+        TextReplacementPatchId = TextReplacementPatchId,
         SourceBlockId = SourceBlockId, TargetBlockId = TargetBlockId, SourcePort = SourcePort, TargetPort = TargetPort
     };
     internal void UpgradeStepColors()

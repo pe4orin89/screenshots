@@ -37,6 +37,52 @@ public static class TransparentReplacementChecks
     }
     public static void Run(string root, Action<string, Action> check)
     {
+        check("Erase and text replacement leave no seam against a matching opaque background at fractional zoom", () =>
+        {
+            var background = Color.FromRgb(217, 229, 241);
+            var area = new Rect(37, 33, 151, 87);
+            var source = ImageOperations.Render(240, 160, dc =>
+            {
+                dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, 240, 160));
+                dc.DrawRectangle(Brushes.Red, null, new Rect(70, 65, 75, 12));
+            });
+            foreach (bool replace in new[] { false, true })
+            {
+                var surface = new DrawingSurface();
+                surface.SetDocument(source);
+                var input = surface.PrototypeInput(area);
+                var estimated = PrototypeService.EstimateBackground(input.Image, input.Area).Color;
+                Require(estimated == background, "The fixture does not have a matching background");
+                var text = replace ? PrototypeService.TextAnnotation("NEW", "OLD", new Rect(33, 28, 62, 18),
+                    "Arial", 18, false, false, Colors.Navy) : null;
+                surface.ApplyPrototypeChange(PrototypeService.Change(input, estimated, text));
+                surface.SuppressSamplingOverlays(true);
+                var host = new Border { Child = surface };
+                foreach (double zoom in new[] { .73, 1.1, 1.25 })
+                {
+                    surface.Zoom = zoom;
+                    surface.LayoutTransform = new ScaleTransform(zoom, zoom);
+                    var size = new Size(Math.Ceiling(source.PixelWidth * zoom), Math.Ceiling(source.PixelHeight * zoom));
+                    host.Measure(size);
+                    host.Arrange(new Rect(size));
+                    host.UpdateLayout();
+                    var image = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+                    image.Render(host);
+                    byte[] pixels = Premultiplied(image);
+                    int left = (int)Math.Round(area.Left * zoom), top = (int)Math.Round(area.Top * zoom);
+                    int right = (int)Math.Round(area.Right * zoom), bottom = (int)Math.Round(area.Bottom * zoom);
+                    for (int y = top - 4; y <= bottom + 4; y++)
+                    for (int x = left - 4; x <= right + 4; x++)
+                    {
+                        if (x > left + 4 && x < right - 4 && y > top + 4 && y < bottom - 4) continue;
+                        int index = (y * image.PixelWidth + x) * 4;
+                        Require(pixels[index + 3] == 255 && Math.Abs(pixels[index + 2] - background.R) <= 1 &&
+                            Math.Abs(pixels[index + 1] - background.G) <= 1 && Math.Abs(pixels[index] - background.B) <= 1,
+                            $"Visible seam at {x},{y}, zoom {zoom}, replacement {replace}, alpha {pixels[index + 3]}");
+                    }
+                }
+            }
+        });
         check("A shorter replacement removes original raster letters on transparent background in preview and export and undoes in one step", () =>
         {
             var source = Source(); var surface = new DrawingSurface(); surface.SetDocument(source); var area = new Rect(40, 35, 400, 85); var input = surface.PrototypeInput(area);
@@ -100,6 +146,91 @@ public static class TransparentReplacementChecks
                 content.UpdateLayout(); var image = new RenderTargetBitmap(790, 740, 96, 96, PixelFormats.Pbgra32); image.Render(content); Storage.SaveImage(image, Path.Combine(root, "transparent-replacement-dialog.png"));
             }
             finally { dialog.Close(); }
+        });
+        check("Saved text replacements reopen from either layer and update the same pair with one undo", () =>
+        {
+            foreach (bool legacy in new[] { false, true })
+            {
+                var surface = new DrawingSurface();
+                var source = Source();
+                surface.SetDocument(source);
+                var original = PrototypeService.TextAnnotation("Edited label", "ORIGINAL",
+                    new Rect(24, 21, 240, 32), "Arial", 24.5, true, true, Colors.Navy);
+                original.TextOutline = true;
+                original.TextOutlineWidth = 1.75;
+                original.TextOutlineColor = "#FFFFE084";
+                original.TextBlurRadius = .7;
+                surface.ApplyPrototypeChange(PrototypeService.Change(
+                    surface.PrototypeInput(new Rect(40, 35, 400, 85)), Colors.AliceBlue, original));
+                var snapshot = surface.Snapshot();
+                if (legacy) snapshot.Objects.Single(a => a.Tool == EditorTool.Text).TextReplacementPatchId = null;
+                string path = Path.Combine(root, legacy ? "legacy-reopen-replacement.shot" : "reopen-replacement.shot");
+                ProjectFile.Save(path, snapshot);
+
+                var editor = new MainWindow(true, true);
+                try
+                {
+                    editor.PrepareRenderPreview(source, EditorTool.Select);
+                    var loaded = ProjectFile.Load(path);
+                    surface = (DrawingSurface)editor.FindName("Surface");
+                    surface.SetDocument(loaded.Image, loaded.Objects, loaded.CanvasColor);
+                    var patch = surface.Objects.Single(a => a.ReplacesUnderlay);
+                    var text = surface.Objects.Single(a => a.Tool == EditorTool.Text);
+                    Require(text.TextReplacementPatchId == (legacy ? (Guid?)null : patch.Id), "The saved project changed the replacement link");
+                    var button = (Button)editor.FindName("EditTextReplacementButton");
+                    Require(button.Visibility == Visibility.Collapsed, "Layers shows the edit button without a selection");
+                    surface.Select(patch);
+                    Require(button.Visibility == Visibility.Visible && surface.SelectedTextReplacement()?.Text.Id == text.Id,
+                        "Layers cannot reopen the replacement from its patch");
+                    surface.Select(text);
+                    var pair = surface.SelectedTextReplacement();
+                    Require(pair?.Patch.Id == patch.Id && button.Visibility == Visibility.Visible,
+                        "Layers cannot reopen the replacement from its label");
+
+                    var before = Bytes(surface.RenderBitmap());
+                    var edit = surface.OpenTextReplacement(patch, text);
+                    Require(edit.Background == Colors.AliceBlue && RedPixels(edit.Input.Image, edit.Input.Area) > 200,
+                        "The dialog lost the chosen background colour or the original text");
+                    var dialog = new PrototypeDialog(edit);
+                    PrototypeChange update;
+                    try
+                    {
+                        var content = (FrameworkElement)dialog.Content;
+                        content.Measure(new Size(790, 740));
+                        content.Arrange(new Rect(0, 0, 790, 740));
+                        content.UpdateLayout();
+                        var textInput = Descendants(content).OfType<TextBox>().Single(t => t.Name == "PrototypeTextInput");
+                        var initial = dialog.BuildChange().Text!;
+                        Require(textInput.Text == "Edited label" && initial.FontFamily == "Arial" && initial.FontSize == 24.5 &&
+                            initial.Bold && initial.Italic && initial.Color == original.Color && initial.TextOutline &&
+                            initial.TextOutlineWidth == 1.75 && Math.Abs(initial.TextBlurRadius - .7) < .001,
+                            "Reopening reset text or formatting");
+                        textInput.Text = "Updated label";
+                        update = dialog.BuildChange() with
+                        {
+                            Patch = PrototypeService.BackgroundPatch(edit.Patch.PixelWidth, edit.Patch.PixelHeight, Colors.Beige)
+                        };
+                    }
+                    finally { dialog.Close(); }
+                    Require(!surface.CanUndo && Bytes(surface.RenderBitmap()).SequenceEqual(before),
+                        "Editing and closing the modal changed the document");
+
+                    var preview = edit.Preview(update);
+                    Require(surface.UpdateTextReplacement(patch.Id, text.Id, update), "Could not apply the revised replacement");
+                    var saved = surface.Objects.Single(a => a.Tool == EditorTool.Text);
+                    var result = surface.RenderBitmap();
+                    var crop = new Int32Rect((int)edit.Input.DocumentOrigin.X, (int)edit.Input.DocumentOrigin.Y,
+                        preview.PixelWidth, preview.PixelHeight);
+                    Require(surface.Objects.Count == 2 && saved.Id == text.Id && saved.Text == "Updated label" &&
+                        saved.TextReplacementPatchId == patch.Id && saved.X == text.X && saved.Y == text.Y &&
+                        Pixel(result, 390, 90) == Colors.Beige &&
+                        Bytes(new CroppedBitmap(result, crop)).SequenceEqual(Bytes(preview)) &&
+                        surface.ExportSession().Undo.Count == 1, "Applying duplicated layers, moved text, or differed from the preview");
+                    surface.Undo();
+                    Require(Bytes(surface.RenderBitmap()).SequenceEqual(before), "Undo did not restore the former replacement");
+                }
+                finally { editor.DisposeRenderPreview(); }
+            }
         });
         check("Black text on transparent background retains its ink colour and alpha-aware font matching finds a plausible installed font", () =>
         {

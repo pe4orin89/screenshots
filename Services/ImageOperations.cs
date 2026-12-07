@@ -37,11 +37,10 @@ public static class ImageOperations
     internal static Int32Rect VisiblePixelBounds(BitmapSource image)
     {
         int width = image.PixelWidth, height = image.PixelHeight;
-        if (image.Format == PixelFormats.Bgr24 || image.Format == PixelFormats.Bgr32 || image.Format == PixelFormats.Rgb24)
+        if (IsOpaqueFormat(image.Format))
             return new Int32Rect(0, 0, width, height);
 
-        var pixels = image.Format == PixelFormats.Bgra32 || image.Format == PixelFormats.Pbgra32
-            ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var pixels = WithAlphaBytes(image);
         int stride = width * 4;
         var row = new byte[stride];
         int left = width, top = -1, right = -1, bottom = -1;
@@ -60,6 +59,26 @@ public static class ImageOperations
         }
         return top < 0 ? Int32Rect.Empty : new Int32Rect(left, top, right - left + 1, bottom - top + 1);
     }
+    internal static bool IsFullyOpaque(BitmapSource image)
+    {
+        if (IsOpaqueFormat(image.Format)) return true;
+
+        var pixels = WithAlphaBytes(image);
+        int stride = image.PixelWidth * 4;
+        var row = new byte[stride];
+        for (int y = 0; y < image.PixelHeight; y++)
+        {
+            pixels.CopyPixels(new Int32Rect(0, y, image.PixelWidth, 1), row, stride, 0);
+            for (int index = 3; index < stride; index += 4)
+                if (row[index] != 255) return false;
+        }
+        return true;
+    }
+    private static bool IsOpaqueFormat(PixelFormat format)
+        => format == PixelFormats.Bgr24 || format == PixelFormats.Bgr32 || format == PixelFormats.Rgb24;
+    private static BitmapSource WithAlphaBytes(BitmapSource image)
+        => image.Format == PixelFormats.Bgra32 || image.Format == PixelFormats.Pbgra32
+            ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
     public static Int32Rect PixelRect(Rect rectangle, BitmapSource image)
     {
         rectangle.Intersect(new Rect(0, 0, image.PixelWidth, image.PixelHeight));

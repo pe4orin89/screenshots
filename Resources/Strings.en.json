@@ -606,6 +606,7 @@
   "Потяните маркеры снимка. Shift сохраняет пропорции.": "Drag the screenshot handles. Shift keeps proportions.",
   "Потяните, чтобы переместить панель. Двойной щелчок возвращает её на место.": "Drag to move the toolbar. Double-click to reset its position.",
   "Переместить панель": "Move toolbar",
+  "Изменить замену текста…": "Edit text replacement…",
   "Очистить историю": "Clear history",
   "Удалить все снимки из истории?": "Delete all screenshots from history?"
 }

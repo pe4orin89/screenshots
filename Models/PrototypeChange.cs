@@ -17,3 +17,6 @@ public sealed record FontSuggestion(string Family, double Size, bool Bold, bool 
     public override string ToString() => Family + " · " + Size.ToString("0.#", L.Culture) + " px" + (Bold ? " · " + L.T("Жирный") : "") + (Italic ? " · " + L.T("Курсив") : "");
 }
 public sealed record PrototypeChange(Rect Area, BitmapSource Patch, Annotation? Text);
+
+internal sealed record PrototypeEdit(PrototypeInput Input, BitmapSource Patch, Color Background, Annotation Text,
+    Func<PrototypeChange, BitmapSource> Preview);

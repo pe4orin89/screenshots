@@ -357,6 +357,7 @@ public partial class MainWindow : Window
             var item = new ListBoxItem { Content = label, Tag = obj, FontSize = 11 };
             ObjectsList.Items.Add(item); if (Surface.IsSelected(obj)) ObjectsList.SelectedItems.Add(item);
         }
+        EditTextReplacementButton.Visibility = Surface.SelectedTextReplacement() == null ? Visibility.Collapsed : Visibility.Visible;
         var size = Surface.SelectionSize;
         ObjectTransformOptions.Visibility = Surface.SelectionCount == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (Surface.SelectionCount > 0) { ObjectWidthInput.Text = Math.Round(size.Width).ToString(CultureInfo.InvariantCulture); ObjectHeightInput.Text = Math.Round(size.Height).ToString(CultureInfo.InvariantCulture); ObjectAngleInput.Text = Surface.SelectionAngle.ToString("0.#", CultureInfo.InvariantCulture); }
