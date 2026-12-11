@@ -12,7 +12,9 @@ dotnet build Screenshots.csproj -c Release --configfile NuGet.Config
 
 `build.ps1` runs the automated checks and creates the regular package in `dist`. That package requires an installed .NET Desktop Runtime 10 x64.
 
-`build-standalone.ps1` bundles a locally installed .NET Runtime, Desktop Runtime and hostfxr for x64. A compatible runtime must be installed on the build machine. The script verifies the extracted executable with an isolated profile, its bundled .NET/OCR and the four additional interface languages. Reports are written to `artifacts` and are excluded from the user download.
+`build-standalone.ps1` bundles .NET Runtime, Desktop Runtime and hostfxr for x64. By default, it uses the installed .NET directory. Pass `-RuntimeRoot <path>` to use an extracted Microsoft runtime directory containing `dotnet.exe`, matching .NET 10 Runtime and Desktop Runtime folders under `shared`, and the corresponding `host/fxr` folder.
+
+The script verifies the extracted executable with an isolated profile, its bundled .NET/OCR and the four additional interface languages. Reports are written to `artifacts` and are excluded from the user download.
 
 Global shortcuts, the clipboard and other desktop features depend on an interactive Windows session. Checks unavailable in the execution environment are reported as skipped.
 

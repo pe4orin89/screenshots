@@ -1,4 +1,4 @@
-﻿param()
+﻿param([string]$RuntimeRoot)
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
 $buildId = [Guid]::NewGuid().ToString('N')
@@ -42,14 +42,15 @@ try {
     if (-not [OperatingSystem]::IsWindows() -or -not [Environment]::Is64BitProcess) { throw 'Для сборки нужен Windows и 64-разрядный PowerShell.' }
     New-Item -ItemType Directory -Path $buildRoot,$buildVariables.APPDATA,$buildVariables.LOCALAPPDATA,(Join-Path $projectRoot 'dist') -Force | Out-Null
     $dotnetExecutable = (Get-Command dotnet -CommandType Application).Source
-    $runtimeSource = Split-Path -Path $dotnetExecutable -Parent
     if ((Get-PeMachine $dotnetExecutable) -ne 0x8664) { throw 'Выбранный dotnet.exe должен быть x64.' }
+    $runtimeSource = if ($RuntimeRoot) { (Resolve-Path -LiteralPath $RuntimeRoot).Path } else { Split-Path -Path $dotnetExecutable -Parent }
+    if ((Get-PeMachine (Join-Path $runtimeSource 'dotnet.exe')) -ne 0x8664) { throw 'Вложенный dotnet.exe должен быть x64.' }
     $coreSource = Join-Path $runtimeSource 'shared\Microsoft.NETCore.App'
     $desktopSource = Join-Path $runtimeSource 'shared\Microsoft.WindowsDesktop.App'
     $runtimeVersion = Get-ChildItem -LiteralPath $coreSource -Directory |
         Where-Object { $_.Name -match '^10\.0\.\d+$' -and (Test-Path -LiteralPath (Join-Path $desktopSource $_.Name)) -and (Test-Path -LiteralPath (Join-Path $runtimeSource ('host\fxr\' + $_.Name + '\hostfxr.dll'))) } |
         Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
-    if (-not $runtimeVersion) { throw 'Не найдены совпадающие установленные .NET 10 Runtime, Desktop Runtime и hostfxr.' }
+    if (-not $runtimeVersion) { throw ('Не найдены совпадающие .NET 10 Runtime, Desktop Runtime и hostfxr в ' + $runtimeSource) }
     [xml]$definition = [IO.File]::ReadAllText((Join-Path $projectRoot 'Screenshots.csproj'))
     $appVersion = [string]$definition.Project.PropertyGroup.Version
     $packageName = 'Screenshots-' + $appVersion + '-Standalone-win-x64'
