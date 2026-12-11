@@ -184,6 +184,7 @@ public sealed partial class DrawingSurface
                 if (_active.Tool == EditorTool.Pen) _active.Points.Add(point);
             }
         }
+        if (_active != null) _shadowRasters.Remove(_active);
         ResetEffectPass(); InvalidateSelectionFrame(); InvalidateVisual();
     }
     private void CompleteDrawingInteraction()

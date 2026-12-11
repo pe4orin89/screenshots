@@ -2,7 +2,7 @@
 
 An offline screenshot editor for Windows and macOS. Capture your screen, add annotations, sketch simple diagrams and save the result locally.
 
-**[Windows 0.13.3](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.3)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
+**[Windows 0.13.4](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.4)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
 ![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
@@ -14,6 +14,7 @@ An offline screenshot editor for Windows and macOS. Capture your screen, add ann
 - **Tabs and canvases:** reorder tabs, drag them into separate windows and recover open documents on restart. Resize and rotate the screenshot layer using handles on the visible image. Change the canvas boundaries and background in the Image menu.
 - **Simple diagrams:** rounded blocks with text and attached connectors that can be moved to different blocks.
 - **Text tools:** fonts, sizes, outlines and saved styles. Replace text with suggestions for similar installed fonts and reopen an applied replacement from Layers on Windows.
+- **Shadows on Windows:** add shadows to text and shapes. Drag the point on a dial to set the offset, then adjust colour, opacity, blur and spread.
 - **Independent tool settings:** separate colours, fills and widths, with saved presets for every tool. Step numbers have separate numeral and circle colours.
 - **Offline OCR:** English, Russian, Spanish, French and German. The standalone package needs no internet connection or separate Tesseract installation for OCR.
 - **Export:** PNG, JPEG and editable `.shot` projects, plus image stitching and local history.
@@ -61,6 +62,8 @@ Choose fonts, sizes, colours, outlines and backgrounds. Double-click a text obje
 
 ![Windows editor in the graphite theme showing editable text with different fonts, outlines and backgrounds](Docs/images/tools-text-en.png)
 
+Enable **Shadow** in the tool options or style editor. Changes preview immediately and can be saved with a style or editable project. [Shadow controls in the Russian interface](Docs/images/text-shadow-options-ru.png)
+
 ### Start with a blank canvas
 
 Sketch notes with text, shapes and freehand drawing, then expand the canvas as needed. The checkerboard indicates transparent areas and is not exported.
@@ -69,7 +72,7 @@ Sketch notes with text, shapes and freehand drawing, then expand the canvas as n
 
 ## Get started on Windows
 
-1. Download `Screenshots-0.13.3-Standalone-win-x64.zip` from **Assets**. [Windows release](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.3)
+1. Download `Screenshots-0.13.4-Standalone-win-x64.zip` from **Assets**. [Windows release](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.4)
 2. Extract the entire folder and run `Screenshots.exe`.
 3. If an earlier version is running, choose **Exit** from its system tray menu first.
 

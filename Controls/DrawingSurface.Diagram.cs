@@ -46,9 +46,9 @@ public sealed partial class DrawingSurface
         double heightScale = Math.Max(.01, frame.Height - effects) / Math.Max(1, text.Height + Math.Max(0, text.OverhangAfter));
         return Math.Clamp(referenceSize * Math.Min(widthScale, heightScale) * .99, .01, 600);
     }
-    private void DrawProcessLabel(DrawingContext dc, Annotation block, Rect bounds)
+    private void DrawProcessLabel(DrawingContext dc, Annotation block, Rect bounds, bool showEditingText)
     {
-        if (HideEditingText(block) || bounds.Width <= 0 || bounds.Height <= 0) return;
+        if ((!showEditingText && HideEditingText(block)) || bounds.Width <= 0 || bounds.Height <= 0) return;
         if (!block.AutoFitText && (bounds.Width <= 24 || bounds.Height <= 16)) return;
         var frame = block.AutoFitText ? ProcessTextFrame(block, bounds) : new Rect(bounds.Left + 12, bounds.Top + 8, bounds.Width - 24, bounds.Height - 16);
         double size = block.AutoFitText ? FitProcessText(block, frame) : block.FontSize;

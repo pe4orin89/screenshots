@@ -10,7 +10,7 @@
     <RootNamespace>Screenshots</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
-    <Version>0.13.3</Version>
+    <Version>0.13.4</Version>
     <Authors>Pavel Shpagin</Authors>
     <Copyright>Copyright (c) 2026 Pavel Shpagin</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -63,7 +63,7 @@ public sealed partial class DrawingSurface
         if (SelectionCount > 0)
         {
             var annotations = CopyObjectsWithConnections().Select(a => a.Clone()).ToList(); Rect bounds = Rect.Empty;
-            foreach (var annotation in annotations) bounds.Union(Bounds(annotation));
+            foreach (var annotation in annotations) bounds.Union(PaintBounds(annotation));
             double padding = annotations.Max(a => a.Thickness * AnnotationTransforms.Scale(a)) + 2;
             bounds.Inflate(Math.Max(3, padding), Math.Max(3, padding));
             int width = Math.Max(1, (int)Math.Ceiling(bounds.Width)), height = Math.Max(1, (int)Math.Ceiling(bounds.Height));

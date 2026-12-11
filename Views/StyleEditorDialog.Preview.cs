@@ -74,8 +74,22 @@ public sealed partial class StyleEditorDialog
                 break;
         }
         if (mark.Tool != EditorTool.ProcessConnector) annotations.Add(mark);
+        if (mark.Shadow?.Enabled == true) FitShadowPreview(annotations);
         _previewSurface.SetDocument(PreviewBackground(mark), annotations);
         _preview.Source = _previewSurface.RenderBitmap();
+    }
+
+    private void FitShadowPreview(List<Annotation> annotations)
+    {
+        Rect bounds = Rect.Empty;
+        foreach (var annotation in annotations)
+            if (annotation.Tool != EditorTool.ProcessConnector) bounds.Union(_previewSurface.PaintBounds(annotation));
+        if (bounds.IsEmpty || new Rect(16, 12, SampleWidth - 32, SampleHeight - 24).Contains(bounds)) return;
+        double scale = Math.Min(1, Math.Min((SampleWidth - 32) / bounds.Width, (SampleHeight - 24) / bounds.Height));
+        var matrix = new Matrix(scale, 0, 0, scale,
+            (SampleWidth - bounds.Width * scale) / 2 - bounds.Left * scale,
+            (SampleHeight - bounds.Height * scale) / 2 - bounds.Top * scale);
+        foreach (var annotation in annotations) AnnotationTransforms.Append(annotation, matrix);
     }
 
     private void FitAndCentreSample(Annotation mark, Rect bounds)

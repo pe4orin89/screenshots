@@ -103,7 +103,7 @@ public sealed partial class DrawingSurface : FrameworkElement
     {
         Image = snapshot.Image; _objects = snapshot.Objects.Select(a => a.Clone()).ToList();
         CanvasColor = snapshot.CanvasColor;
-        Width = Image.PixelWidth; Height = Image.PixelHeight; ResetEffectPass();
+        Width = Image.PixelWidth; Height = Image.PixelHeight; ResetEffectPass(); _shadowRasters.Clear();
         SetSelectionCore(snapshot.SelectedIds ?? new(), null); RestoreSelectionFrame(snapshot.SelectionFrame);
         RegionSelection = Rect.Empty;
         if (notifyDocument) Changed(); else InvalidateVisual(); SelectionChanged?.Invoke();
@@ -137,7 +137,9 @@ public sealed partial class DrawingSurface : FrameworkElement
         if (Image == null) return;
         Remember(); _objects.Add(annotation); Selected = annotation; Changed(); SelectionChanged?.Invoke();
     }
-    public void UpdateSelected(Action<Annotation> change)
+    public void UpdateSelected(Action<Annotation> change) => UpdateSelected(change, shadowOnly: false);
+    internal void SetSelectedShadow(ShadowSettings? shadow) => UpdateSelected(a => a.Shadow = shadow, shadowOnly: true);
+    private void UpdateSelected(Action<Annotation> change, bool shadowOnly)
     {
         if (SelectionCount == 0)
         {
@@ -147,7 +149,7 @@ public sealed partial class DrawingSurface : FrameworkElement
         if (_propertyBefore == null) Remember(); else _propertyChanged = true;
         foreach (var selected in SelectedObjects) { selected.UpgradeStepColors(); change(selected); }
         InvalidateSelectionFrame();
-        Changed(publish: _propertyDefaultsBefore == null);
+        Changed(publish: _propertyDefaultsBefore == null, clearShadowRasters: !shadowOnly);
         SelectionChanged?.Invoke();
     }
     public void DeleteSelected()
@@ -207,6 +209,7 @@ public sealed partial class DrawingSurface : FrameworkElement
             if (a.ArrowControl1 is Point c1) a.ArrowControl1 = Transform(c1);
             if (a.ArrowControl2 is Point c2) a.ArrowControl2 = Transform(c2);
             if (a.Tool == EditorTool.Text) a.Angle = (a.Angle + 90) % 360;
+            else if (a.Shadow is { } shadow) a.Shadow = shadow with { OffsetX = -shadow.OffsetY, OffsetY = shadow.OffsetX };
         }
         Image = rotated; Width = rotated.PixelWidth; Height = rotated.PixelHeight; _obscured.Clear(); InvalidateSelectionFrame(); Changed(); SelectionChanged?.Invoke();
     }
@@ -224,10 +227,11 @@ public sealed partial class DrawingSurface : FrameworkElement
         if (Image == null) throw new InvalidOperationException(L.T("Сначала сделайте снимок или откройте изображение."));
         _exporting = true; try { return ImageOperations.Render(Image.PixelWidth, Image.PixelHeight, DrawDocument); } finally { _exporting = false; }
     }
-    private void Changed(bool publish = true)
+    private void Changed(bool publish = true, bool clearShadowRasters = true)
     {
         PruneConnections();
         ResetEffectPass();
+        if (clearShadowRasters) _shadowRasters.Clear();
         foreach (var id in _softText.Keys.Where(id => _objects.All(a => a.Id != id || a.Tool is not (EditorTool.Text or EditorTool.ProcessBlock))).ToList()) _softText.Remove(id);
         foreach (var bytes in _imageObjects.Keys.Where(bytes => _objects.All(a => !ReferenceEquals(a.ImagePng, bytes))).ToList()) _imageObjects.Remove(bytes);
         _selectedIds.IntersectWith(_objects.Select(a => a.Id));
@@ -318,10 +322,10 @@ public sealed partial class DrawingSurface : FrameworkElement
     private void DrawAnnotation(DrawingContext dc, Annotation a)
     {
         if (a.Tool == EditorTool.ProcessConnector) { DrawConnector(dc, a); return; }
-        dc.PushTransform(new MatrixTransform(AnnotationTransforms.Outer(a)));
-        try { DrawAnnotationCore(dc, a); } finally { dc.Pop(); }
+        dc.PushTransform(new MatrixTransform(a.Tool == EditorTool.Text ? AnnotationTransforms.Full(a) : AnnotationTransforms.Outer(a)));
+        try { DrawShadow(dc, a); DrawAnnotationCore(dc, a); } finally { dc.Pop(); }
     }
-    private void DrawAnnotationCore(DrawingContext dc, Annotation a)
+    private void DrawAnnotationCore(DrawingContext dc, Annotation a, bool showEditingText = false)
     {
         Brush color = Brush(a.Color), fill = Brush(a.Fill);
         var pen = new Pen(color, Math.Clamp(a.Thickness, 1, 80)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
@@ -337,7 +341,7 @@ public sealed partial class DrawingSurface : FrameworkElement
             case EditorTool.Rectangle: dc.DrawRectangle(fill, pen, rect); break;
             case EditorTool.ProcessBlock:
                 dc.DrawRoundedRectangle(fill, pen, rect, Math.Min(10, rect.Width / 8), Math.Min(10, rect.Height / 8));
-                DrawProcessLabel(dc, a, rect);
+                DrawProcessLabel(dc, a, rect, showEditingText);
                 break;
             case EditorTool.Ellipse: dc.DrawEllipse(fill, pen, new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2), rect.Width / 2, rect.Height / 2); break;
             case EditorTool.Line: dc.DrawLine(pen, start, end); break;
@@ -355,10 +359,9 @@ public sealed partial class DrawingSurface : FrameworkElement
                 break;
             case EditorTool.Text:
                 var formatted = FormatText(a);
-                dc.PushTransform(new RotateTransform(a.Angle, a.X, a.Y));
                 dc.DrawRoundedRectangle(fill, null, new Rect(a.X - 4, a.Y - 2, formatted.WidthIncludingTrailingWhitespace + 10, formatted.Height + 5), 3, 3);
-                if (!HideEditingText(a)) DrawTextGlyphs(dc, a, formatted, start);
-                dc.Pop(); break;
+                if (showEditingText || !HideEditingText(a)) DrawTextGlyphs(dc, a, formatted, start);
+                break;
             case EditorTool.Step:
                 double radius = Math.Max(14, a.FontSize * 0.7);
                 Pen? outline = a.StepOutlineEnabled == true ? ObjectOutlinePen(a) : null;
@@ -422,5 +425,6 @@ public sealed partial class DrawingSurface : FrameworkElement
         if (a.ArrowControl1 is Point c1) a.ArrowControl1 = Transform(c1);
         if (a.ArrowControl2 is Point c2) a.ArrowControl2 = Transform(c2);
         a.FontSize = Math.Clamp(a.FontSize * Math.Sqrt(sx * sy), 6, 600); a.Thickness = Math.Clamp(a.Thickness * Math.Sqrt(sx * sy), 1, 80);
+        a.Shadow = a.Shadow?.Scale(Math.Sqrt(sx * sy));
     }
 }

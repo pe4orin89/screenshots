@@ -608,5 +608,11 @@
   "Переместить панель": "Move toolbar",
   "Изменить замену текста…": "Edit text replacement…",
   "Очистить историю": "Clear history",
-  "Удалить все снимки из истории?": "Delete all screenshots from history?"
+  "Удалить все снимки из истории?": "Delete all screenshots from history?",
+  "Непрозрачность": "Opacity",
+  "Тень": "Shadow",
+  "Цвет тени": "Shadow color",
+  "Смещение": "Offset",
+  "Перетащите точку, чтобы задать направление и расстояние. Стрелки сдвигают тень на 1 px.": "Drag the point to set direction and distance. The arrow keys move the shadow by 1 px.",
+  "Расширение": "Spread"
 }

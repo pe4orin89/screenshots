@@ -18,14 +18,22 @@ namespace Screenshots;
 public partial class MainWindow
 {
     private Popup[] OptionPopups => new[] { ColorPopup, ShapePopup, StylesPopup, TransformPopup, LayersPopup, CanvasPopup, TextOptionsPopup };
-    private ColorChoice[] ColorPickers => [ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput, HighlightOutlineColorInput];
+    private ShadowEditor[] ShadowEditors => [TextShadowOptions, ShapeShadowOptions, MarkerShadowOptions];
+    private ColorChoice[] ColorPickers => [ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput, HighlightOutlineColorInput,
+        TextShadowOptions.ColorPicker, ShapeShadowOptions.ColorPicker, MarkerShadowOptions.ColorPicker];
     private readonly List<(string Label, Popup Popup)> _toolOptions = new();
     private Point? _canvasViewAnchor;
+    private (double Above, double Below) _textOptionsRoom;
     private bool _optionPreviewActive;
     private void InitializeOptions()
     {
         InitializeRedactionControls();
         RefreshCanvasPalette(); ColorPalette.Changed += RefreshCanvasPalette;
+        foreach (var editor in ShadowEditors)
+            editor.SettingsChanged += (_, _) =>
+            {
+                if (!_sync) Surface.SetSelectedShadow(editor.Settings);
+            };
         foreach (var popup in OptionPopups)
         {
             popup.Closed += (_, _) => PropertiesButton.IsChecked = LayersPopup.IsOpen;
@@ -33,9 +41,11 @@ public partial class MainWindow
             {
                 if (args.Key == Key.Escape) { CloseOptions(commit: false); Surface.Focus(); args.Handled = true; }
             };
-            if (popup.Child is Border { Child: ScrollViewer scroll })
+            if (popup != TextOptionsPopup && popup.Child is Border { Child: ScrollViewer scroll })
                 popup.Opened += (_, _) => scroll.MaxHeight = Math.Max(100, Math.Min(540, SystemParameters.WorkArea.Height - 112));
         }
+        EditorRoot.LayoutUpdated += (_, _) => { if (TextOptionsPopup.IsOpen) RefreshTextOptionsPopupHeight(); };
+        LocationChanged += (_, _) => { if (TextOptionsPopup.IsOpen) RefreshTextOptionsPopupHeight(); };
         PreviewMouseDown += (_, args) =>
         {
             if (!OptionPopups.Any(p => p.IsOpen)) return;
@@ -59,6 +69,33 @@ public partial class MainWindow
         foreach (var picker in ColorPickers)
         { picker.PickerOwner = this; picker.ReloadPalette(); }
         ConnectorColorInput.Caption = L.T("Цвет стрелок");
+    }
+    private void RefreshTextOptionsPopupHeight()
+    {
+        var anchor = ToolOptionsButton;
+        if (PresentationSource.FromVisual(anchor) == null) return;
+        var anchorTop = anchor.PointToScreen(new Point());
+        var anchorBottom = anchor.PointToScreen(new Point(0, anchor.ActualHeight));
+        var anchorCenter = anchor.PointToScreen(new Point(anchor.ActualWidth / 2, anchor.ActualHeight / 2));
+        var screenPoint = new System.Drawing.Point((int)anchorCenter.X, (int)anchorCenter.Y);
+        var workArea = System.Windows.Forms.Screen.FromPoint(screenPoint).WorkingArea;
+        double top = Math.Max(workArea.Top, EditorRoot.PointToScreen(new Point()).Y);
+        double bottom = Math.Min(workArea.Bottom, EditorRoot.PointToScreen(new Point(0, EditorRoot.ActualHeight)).Y);
+        double dpi = VisualTreeHelper.GetDpi(anchor).DpiScaleY;
+        var room = (Above: Math.Floor(Math.Max(0, anchorTop.Y - top) / dpi), Below: Math.Floor(Math.Max(0, bottom - anchorBottom.Y) / dpi));
+        if (room == _textOptionsRoom) return;
+        _textOptionsRoom = room;
+        FitTextOptionsPopup(TextOptionsPopup, room.Above, room.Below);
+    }
+    internal static void FitTextOptionsPopup(Popup popup, double above, double below)
+    {
+        var card = (FrameworkElement)popup.Child;
+        card.MaxHeight = Math.Max(1, Math.Max(above, below) - card.Margin.Top - card.Margin.Bottom);
+        popup.CustomPopupPlacementCallback = (size, target, _) =>
+        {
+            double y = size.Height <= below || below >= above ? target.Height : -size.Height;
+            return [new CustomPopupPlacement(new Point(0, y), PopupPrimaryAxis.Horizontal)];
+        };
     }
     private void PrimaryColorSelected(object sender, RoutedEventArgs e) { if (!_sync) ApplyColor(ColorInput.ColorHex, false); }
     private void FillColorSelected(object sender, RoutedEventArgs e) { if (!_sync) ApplyColor(FillInput.ColorHex, true); }
@@ -95,6 +132,7 @@ public partial class MainWindow
                 Surface.BeginPropertyEdit(previewDefaults: true);
                 _optionPreviewActive = true;
             }
+            if (popup == TextOptionsPopup) RefreshTextOptionsPopupHeight();
             popup.IsOpen = true;
         }
         PropertiesButton.IsChecked = LayersPopup.IsOpen;
@@ -154,12 +192,17 @@ public partial class MainWindow
             HighlightOutlineWidthSlider.Value = outlineWidth;
             HighlightOutlineWidthValue.Text = OutlineWidthValue.Text;
         }
+        TextShadowOptions.Visibility = text ? Visibility.Visible : Visibility.Collapsed;
+        MarkerShadowOptions.Visibility = highlight ? Visibility.Visible : Visibility.Collapsed;
+        ShapeShadowOptions.Visibility = loaded && single && !text && !highlight && ShadowSettings.Supports(context) ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var editor in ShadowEditors)
+            if (editor.Visibility == Visibility.Visible) editor.Settings = annotation.Shadow;
         TransparentTextButton.Visibility = context == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
 
         _toolOptions.Clear();
         bool colour = loaded && single && ColorCard.Visibility == Visibility.Visible;
         if (colour) _toolOptions.Add((L.Key("X072"), ColorPopup));
-        if (loaded && single && (ThicknessOptions.Visibility == Visibility.Visible || MagnificationOptions.Visibility == Visibility.Visible || RedactionOptions.Visibility == Visibility.Visible))
+        if (loaded && single && (ThicknessOptions.Visibility == Visibility.Visible || MagnificationOptions.Visibility == Visibility.Visible || RedactionOptions.Visibility == Visibility.Visible || ShapeShadowOptions.Visibility == Visibility.Visible))
             _toolOptions.Add((L.T(context is EditorTool.Blur or EditorTool.Pixelate or EditorTool.Magnify ? "Сила" : "Форма"), ShapePopup));
         if (text) _toolOptions.Add((L.Key("N147"), TextOptionsPopup));
         bool drawingHighlight = context == EditorTool.Highlight && Surface.Tool == EditorTool.Highlight && single;

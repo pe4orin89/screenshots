@@ -59,7 +59,7 @@ public sealed partial class DrawingSurface
         var area = ImageOperations.PixelRect(Bounds(patch), image);
         if (area.IsEmpty) throw new ArgumentException(L.T("Выделите область изображения."));
         var context = new Rect(area.X, area.Y, area.Width, area.Height);
-        context.Union(Bounds(text));
+        context.Union(PaintBounds(text));
         context.Inflate(24, 24);
         var crop = ImageOperations.PixelRect(context, image);
 

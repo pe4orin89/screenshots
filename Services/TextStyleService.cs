@@ -49,7 +49,7 @@ internal static class TextStyleService
     private static SavedTextStyle Capture(string name, Guid id, Annotation a, IReadOnlyDictionary<EditorTool, double>? widths = null) => new()
     {
         Id = id, Name = NormalizeName(name), FontFamily = a.FontFamily, FontSize = a.FontSize, Color = a.Color, Fill = a.Fill, ConnectorColor = a.ConnectorColor,
-        Bold = a.Bold, Italic = a.Italic, Outline = a.TextOutline, OutlineColor = a.TextOutlineColor, OutlineWidth = a.TextOutlineWidth, TextBlurRadius = a.TextBlurRadius, ToolThickness = ToolStyleDefaults.Complete(widths)
+        Bold = a.Bold, Italic = a.Italic, Outline = a.TextOutline, OutlineColor = a.TextOutlineColor, OutlineWidth = a.TextOutlineWidth, TextBlurRadius = a.TextBlurRadius, Shadow = a.Shadow, ToolThickness = ToolStyleDefaults.Complete(widths)
     };
     internal static DrawingDefaults SettingsFor(SavedTextStyle style)
     {
@@ -67,6 +67,7 @@ internal static class TextStyleService
     {
         a.FontFamily = style.FontFamily; a.FontSize = style.FontSize; a.Color = a.Tool == EditorTool.ProcessConnector ? style.ConnectorColor ?? style.Color : style.Color; a.Fill = style.Fill; a.ConnectorColor = style.ConnectorColor;
         a.Bold = style.Bold; a.Italic = style.Italic; a.TextOutline = style.Outline; a.TextOutlineColor = style.OutlineColor; a.TextOutlineWidth = style.OutlineWidth; a.TextBlurRadius = style.TextBlurRadius;
+        a.Shadow = style.Shadow;
         if (Array.IndexOf(ToolStyleDefaults.StrokeTools, a.Tool) >= 0) a.Thickness = ToolStyleDefaults.Complete(style.ToolThickness)[a.Tool] / AnnotationTransforms.Scale(a);
         if (a.Tool == EditorTool.Step) { a.Fill = style.Color; a.Color = "#FFFFFFFF"; a.StepColorsSeparated = true; }
     }

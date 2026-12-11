@@ -26,6 +26,8 @@ public sealed class ToolAppearance
     public string OutlineColor { get; set; } = "#FF000000";
     public double OutlineWidth { get; set; } = 1;
     public double TextBlurRadius { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShadowSettings? Shadow { get; set; }
     public double PixelSize { get; set; } = 14;
     public double BlurRadius { get; set; } = 16;
     public double Magnification { get; set; } = 2;
@@ -40,6 +42,7 @@ public sealed class ToolAppearance
         ConnectorColor = a.ConnectorColor, Thickness = a.Thickness * (displaySize ? AnnotationTransforms.Scale(a) : 1),
         FontFamily = a.FontFamily, FontSize = a.FontSize * (displaySize ? AnnotationTransforms.FontScale(a) : 1), Bold = a.Bold, Italic = a.Italic,
         Outline = a.TextOutline, OutlineColor = a.TextOutlineColor, OutlineWidth = a.TextOutlineWidth, TextBlurRadius = a.TextBlurRadius,
+        Shadow = displaySize ? a.Shadow?.Scale(AnnotationTransforms.Scale(a)) : a.Shadow,
         StepOutlineEnabled = a.StepOutlineEnabled, HighlightOutline = a.Tool == EditorTool.Highlight && a.HighlightOutline, AutoFitText = a.AutoFitText,
         PixelSize = a.PixelSize, BlurRadius = a.BlurRadius, Magnification = a.Magnification,
         ArrowCurve = a.Tool == EditorTool.Arrow ? a.ArrowCurve : null, ArrowRoundness = a.ArrowRoundness
@@ -51,6 +54,7 @@ public sealed class ToolAppearance
         a.Thickness = Thickness / (displaySize ? AnnotationTransforms.Scale(a) : 1);
         a.FontFamily = FontFamily; a.FontSize = FontSize / (displaySize ? AnnotationTransforms.FontScale(a) : 1);
         a.Bold = Bold; a.Italic = Italic; a.TextOutline = Outline; a.TextOutlineColor = OutlineColor; a.TextOutlineWidth = OutlineWidth; a.TextBlurRadius = TextBlurRadius;
+        a.Shadow = !ShadowSettings.Supports(a.Tool) ? null : displaySize ? Shadow?.Scale(1 / AnnotationTransforms.Scale(a)) : Shadow;
         a.StepOutlineEnabled = a.Tool == EditorTool.Step ? StepOutlineEnabled : null;
         a.HighlightOutline = a.Tool == EditorTool.Highlight && HighlightOutline;
         a.AutoFitText = a.Tool == EditorTool.ProcessBlock && AutoFitText;

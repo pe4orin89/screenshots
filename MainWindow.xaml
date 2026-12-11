@@ -322,9 +322,9 @@
     <Border />
    </DockPanel>
   </Border>
-  <Popup Placement="Bottom" PlacementTarget="{Binding ElementName=ToolOptionsButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="TextOptionsPopup">
+  <Popup Placement="Custom" PlacementTarget="{Binding ElementName=ToolOptionsButton}" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade" x:Name="TextOptionsPopup">
    <Border Style="{StaticResource ToolPopupCard}" Width="278">
-    <ScrollViewer MaxHeight="470" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
      <DockPanel Margin="0,0,0,8">
       <Button Content="×" Style="{StaticResource PopupCloseButton}" Click="CloseOptionsClick" DockPanel.Dock="Right" />
@@ -352,6 +352,7 @@
       </DockPanel>
       <Slider x:Name="OutlineWidthSlider" Minimum="0.25" Maximum="12" TickFrequency="0.25" IsSnapToTickEnabled="True" ValueChanged="OutlineWidthChanged" />
      </StackPanel>
+     <editor:ShadowEditor x:Name="TextShadowOptions" Margin="0,8,0,0" />
      <UniformGrid Columns="2" Margin="0,8,0,0">
       <Button Style="{StaticResource CompactButton}" Content="{editor:Localize N151}" Click="CancelOptionsClick" Margin="0,0,4,0" />
       <Button Style="{StaticResource AccentButton}" Content="{editor:Localize X098}" Click="CloseOptionsClick" Padding="9,4" />
@@ -390,6 +391,7 @@
           </DockPanel>
           <Slider x:Name="HighlightOutlineWidthSlider" Minimum="0.25" Maximum="12" TickFrequency="0.25" IsSnapToTickEnabled="True" ValueChanged="OutlineWidthChanged" />
          </StackPanel>
+         <editor:ShadowEditor x:Name="MarkerShadowOptions" Margin="0,6,0,0" />
          <UniformGrid Columns="2" Margin="0,6,0,0">
           <Button x:Name="CancelHighlightOptionsButton" Style="{StaticResource CompactButton}" Content="{editor:Localize N151}" Click="CancelOptionsClick" Margin="0,0,4,0" />
           <Button x:Name="ApplyHighlightOptionsButton" Style="{StaticResource AccentButton}" Content="{editor:Localize X098}" Click="CloseOptionsClick" Padding="9,4" />
@@ -442,9 +444,10 @@
         <TextBlock Text="{editor:Localize X091}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" LineHeight="17" />
        </StackPanel>
       </Border>
+      <editor:ShadowEditor x:Name="ShapeShadowOptions" Margin="0,8,0,0" Visibility="Collapsed" />
       <UniformGrid Columns="2" Margin="0,8,0,0">
        <Button Style="{StaticResource CompactButton}" x:Name="CancelShapeOptionsButton" Content="{editor:Localize N151}" Click="CancelOptionsClick" Margin="0,0,4,0" />
-       <Button Style="{StaticResource AccentButton}" Content="{editor:Localize X098}" Click="CloseOptionsClick" Padding="9,4" />
+       <Button Style="{StaticResource AccentButton}" x:Name="ApplyShapeOptionsButton" Content="{editor:Localize X098}" Click="CloseOptionsClick" Padding="9,4" />
       </UniformGrid>
      </StackPanel>
     </ScrollViewer>

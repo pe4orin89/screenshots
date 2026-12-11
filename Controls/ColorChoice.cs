@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Screenshots.Services;
@@ -16,10 +17,12 @@ public sealed class ColorChoice : StackPanel
     private readonly TextBlock _caption = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _current = new() { Width = 30, Height = 19, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), Child = new Border { CornerRadius = new CornerRadius(3) } };
     private readonly WrapPanel _swatches = new() { MaxWidth = 208, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 2) };
+    private readonly bool _compact;
     internal Button PaletteButton { get; }
     public string ColorHex { get => (string)GetValue(ColorHexProperty); set => SetValue(ColorHexProperty, value); }
     public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }
     public Window? PickerOwner { get; set; }
+    internal bool AllowAlpha { get; set; } = true;
     internal bool IsPickingColor { get; private set; }
     public event RoutedEventHandler ColorSelected { add => AddHandler(ColorSelectedEvent, value); remove => RemoveHandler(ColorSelectedEvent, value); }
     internal WrapPanel Swatches => _swatches;
@@ -34,29 +37,61 @@ public sealed class ColorChoice : StackPanel
         }
         var brush = new DrawingBrush(drawing) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 10, 10), Stretch = Stretch.None }; brush.Freeze(); return brush;
     }
-    public ColorChoice()
+    public ColorChoice() : this(compact: false) { }
+
+    internal ColorChoice(bool compact)
     {
-        var heading = new DockPanel(); _current.Background = Checker(); _current.SetResourceReference(Border.BorderBrushProperty, "MutedBrush");
-        _current.ToolTip = L.T("Текущий цвет"); DockPanel.SetDock(_current, Dock.Right); heading.Children.Add(_current); heading.Children.Add(_caption); Children.Add(heading); Children.Add(_swatches);
+        _compact = compact;
+        _current.Background = Checker();
+        _current.SetResourceReference(Border.BorderBrushProperty, "MutedBrush");
         PaletteButton = new Button { Content = L.T("Палитра…"), Padding = new Thickness(8, 4, 8, 4), MinHeight = 28, Margin = new Thickness(0, 0, 0, 1) };
         PaletteButton.Click += (_, _) =>
         {
             if (!ColorPickerDialog.TryParseHex(ColorHex, out var color)) return;
-            var dialog = new ColorPickerDialog(color) { Owner = PickerOwner ?? Window.GetWindow(this) };
+            var dialog = new ColorPickerDialog(color, AllowAlpha) { Owner = PickerOwner ?? Window.GetWindow(this) };
             IsPickingColor = true;
             try { if (dialog.ShowDialog() == true) Choose(dialog.SelectedColor.ToString()); }
             finally { IsPickingColor = false; }
         };
-        Children.Add(PaletteButton); ReloadPalette();
+        var heading = new DockPanel();
+        if (compact)
+        {
+            PaletteButton.Content = _current;
+            PaletteButton.ToolTip = L.T("Палитра…");
+            PaletteButton.Padding = new Thickness(5, 2, 5, 2);
+            AutomationProperties.SetLabeledBy(PaletteButton, _caption);
+            DockPanel.SetDock(PaletteButton, Dock.Right);
+            heading.Children.Add(PaletteButton);
+        }
+        else
+        {
+            _current.ToolTip = L.T("Текущий цвет");
+            DockPanel.SetDock(_current, Dock.Right);
+            heading.Children.Add(_current);
+        }
+        heading.Children.Add(_caption);
+        Children.Add(heading);
+        if (!compact)
+        {
+            Children.Add(_swatches);
+            Children.Add(PaletteButton);
+        }
+        ReloadPalette();
     }
     internal void Choose(string hex)
     {
         if (!ColorPickerDialog.TryParseHex(hex, out var color)) return;
+        if (!AllowAlpha) color.A = 255;
         string normalized = color.ToString(); if (normalized == ColorHex) return;
         ColorHex = normalized; RaiseEvent(new RoutedEventArgs(ColorSelectedEvent, this));
     }
     internal void ReloadPalette()
     {
+        if (_compact)
+        {
+            RefreshSelection();
+            return;
+        }
         _swatches.Children.Clear(); var colors = ColorPalette.Colors;
         for (int i = 0; i < colors.Length; i++)
         {

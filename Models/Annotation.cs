@@ -38,6 +38,8 @@ public sealed class Annotation
     public string TextOutlineColor { get; set; } = "#FF000000";
     public double TextOutlineWidth { get; set; }
     public double TextBlurRadius { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShadowSettings? Shadow { get; set; }
     public double PixelSize { get; set; } = 14;
     public double BlurRadius { get; set; } = 16;
     public double Angle { get; set; }
@@ -65,7 +67,7 @@ public sealed class Annotation
         Id = Id, Tool = Tool, X = X, Y = Y, EndX = EndX, EndY = EndY,
         Color = Color, Fill = Fill, StepColorsSeparated = StepColorsSeparated, ConnectorColor = ConnectorColor, Thickness = Thickness, Text = Text, FontFamily = FontFamily,
         FontSize = FontSize, Bold = Bold, Italic = Italic, TextOutline = TextOutline, TextOutlineColor = TextOutlineColor, TextOutlineWidth = TextOutlineWidth, TextBlurRadius = TextBlurRadius, PixelSize = PixelSize, BlurRadius = BlurRadius,
-        StepOutlineEnabled = StepOutlineEnabled, HighlightOutline = HighlightOutline, AutoFitText = AutoFitText,
+        StepOutlineEnabled = StepOutlineEnabled, HighlightOutline = HighlightOutline, AutoFitText = AutoFitText, Shadow = Shadow,
         Angle = Angle, Transform = Transform?.Clone(), Number = Number, Magnification = Magnification, Points = Points.ToList(),
         ArrowCurve = ArrowCurve, ArrowRoundness = ArrowRoundness, ArrowControl1 = ArrowControl1, ArrowControl2 = ArrowControl2,
         ImageAsset = ImageAsset, ImagePng = ImagePng, ReplacesUnderlay = ReplacesUnderlay, IsScreenshotLayer = IsScreenshotLayer,
@@ -116,6 +118,8 @@ public sealed class SavedTextStyle
     public string OutlineColor { get; set; } = "#FF000000";
     public double OutlineWidth { get; set; }
     public double TextBlurRadius { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShadowSettings? Shadow { get; set; }
     public Dictionary<EditorTool, double> ToolThickness { get; set; } = Services.ToolStyleDefaults.Complete();
     public override string ToString() => Name;
 }

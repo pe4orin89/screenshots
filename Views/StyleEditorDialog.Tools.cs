@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Screenshots.Controls;
 using Screenshots.Models;
 using Screenshots.Services;
 
@@ -23,6 +24,7 @@ public sealed partial class StyleEditorDialog
     private readonly TextBlock _effectCaption = MetricLabel("");
     private readonly Slider _effectSlider = MetricSlider(0, 200, 1);
     private readonly TextBox _effectValue = Number("StyleEffectInput");
+    private readonly ShadowEditor _shadow = new() { Name = "StyleShadowOptions", Margin = new Thickness(0, 8, 0, 0) };
     private sealed record ToolChoice(EditorTool Tool, string Name) { public override string ToString() => Name; }
     private void InitializeToolEditor(Panel body)
     {
@@ -73,6 +75,8 @@ public sealed partial class StyleEditorDialog
                 _ => value.Outline
             };
             _autoFit.IsChecked = value.AutoFitText;
+            _shadow.Settings = value.Shadow;
+            _shadow.Visibility = ShadowSettings.Supports(_editingTool) ? Visibility.Visible : Visibility.Collapsed;
             _outlineWidth.Text = Format(value.OutlineWidth > 0 ? value.OutlineWidth : 1); _softness.Text = Format(value.TextBlurRadius);
             bool textTool = UsesFont(_editingTool);
             foreach (var control in _fontControls) control.Visibility = textTool ? Visibility.Visible : Visibility.Collapsed;
@@ -194,6 +198,7 @@ public sealed partial class StyleEditorDialog
             }
             else value.Outline = outlined;
         }
+        if (ShadowSettings.Supports(_editingTool)) value.Shadow = _shadow.Settings;
         _toolSettings.Tools[_editingTool] = value;
         error = invalid;
         return error == null;

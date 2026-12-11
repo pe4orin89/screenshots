@@ -608,5 +608,11 @@
   "Переместить панель": "Werkzeugleiste verschieben",
   "Изменить замену текста…": "Textersetzung bearbeiten…",
   "Очистить историю": "Verlauf leeren",
-  "Удалить все снимки из истории?": "Alle Screenshots aus dem Verlauf löschen?"
+  "Удалить все снимки из истории?": "Alle Screenshots aus dem Verlauf löschen?",
+  "Непрозрачность": "Deckkraft",
+  "Тень": "Schatten",
+  "Цвет тени": "Schattenfarbe",
+  "Смещение": "Versatz",
+  "Перетащите точку, чтобы задать направление и расстояние. Стрелки сдвигают тень на 1 px.": "Ziehen Sie den Punkt für Richtung und Abstand. Die Pfeiltasten verschieben den Schatten um 1 px.",
+  "Расширение": "Ausdehnung"
 }

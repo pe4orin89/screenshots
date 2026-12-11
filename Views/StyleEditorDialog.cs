@@ -99,6 +99,9 @@ public sealed partial class StyleEditorDialog : Window
         colors.Children.Add(ColorButton(StyleColor.Connector, () => _connectorColor, value => _connectorColor = value));
         text.Children.Add(colors);
         InitializeToolEffectEditor(text);
+        _shadow.ColorPicker.PickerOwner = this;
+        _shadow.SettingsChanged += (_, _) => Refresh();
+        body.Children.Add(_shadow);
         body.Children.Add(new TextBlock { Text = L.T("Правка стиля не меняет уже нарисованные объекты. Примените стиль к выделению, чтобы обновить его оформление."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
         _error.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush"); Grid.SetRow(_error, 3); layout.Children.Add(_error);
         var footerRow = new Grid { Margin = new Thickness(0, 12, 0, 0) }; footerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); footerRow.ColumnDefinitions.Add(new ColumnDefinition()); footerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetRow(footerRow, 4); layout.Children.Add(footerRow);

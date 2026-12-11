@@ -608,5 +608,11 @@
   "Переместить панель": "Déplacer la barre d’outils",
   "Изменить замену текста…": "Modifier le remplacement de texte…",
   "Очистить историю": "Effacer l’historique",
-  "Удалить все снимки из истории?": "Supprimer toutes les captures de l’historique ?"
+  "Удалить все снимки из истории?": "Supprimer toutes les captures de l’historique ?",
+  "Непрозрачность": "Opacité",
+  "Тень": "Ombre",
+  "Цвет тени": "Couleur de l’ombre",
+  "Смещение": "Décalage",
+  "Перетащите точку, чтобы задать направление и расстояние. Стрелки сдвигают тень на 1 px.": "Faites glisser le point pour régler la direction et la distance. Les flèches déplacent l’ombre de 1 px.",
+  "Расширение": "Extension"
 }

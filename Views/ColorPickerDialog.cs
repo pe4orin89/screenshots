@@ -19,11 +19,14 @@ public sealed class ColorPickerDialog : Window
     private readonly TextBlock _alphaLabel, _error;
     private readonly Border _newPreview;
     private readonly Button _apply;
+    private readonly bool _allowAlpha;
     private readonly UniformGrid _presets = new() { Columns = 8, Margin = new Thickness(0, 0, 0, 3) };
     private bool _sync, _sampling, _closed;
     public Color SelectedColor { get; private set; }
-    public ColorPickerDialog(Color initial)
+    public ColorPickerDialog(Color initial, bool allowAlpha = true)
     {
+        _allowAlpha = allowAlpha;
+        if (!allowAlpha) initial.A = 255;
         DialogUi.Configure(this, L.T("Выбор цвета"), 410, 650); MinWidth = 360; MinHeight = 360; MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 48); ResizeMode = ResizeMode.CanResize;
         var layout = new Grid { Margin = new Thickness(16) }; layout.RowDefinitions.Add(new RowDefinition()); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Content = DialogUi.Container(layout);
         var body = new StackPanel(); layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
@@ -43,10 +46,18 @@ public sealed class ColorPickerDialog : Window
         _hex = new TextBox { Name = "HexInput", FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 3, 0, 3), ToolTip = "#RRGGBB / #AARRGGBB" }; Grid.SetColumn(_hex, 1); hexRow.Children.Add(_hex); body.Children.Add(hexRow);
         _alphaLabel = DialogUi.Label(""); body.Children.Add(_alphaLabel);
         _alpha = new Slider { Name = "AlphaInput", Minimum = 0, Maximum = 255, TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0) }; body.Children.Add(_alpha);
+        if (!allowAlpha) transparent.Visibility = _alphaLabel.Visibility = _alpha.Visibility = Visibility.Collapsed;
         _error = new TextBlock { Text = L.T("Введите HEX: #RRGGBB или #AARRGGBB"), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }; _error.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush"); body.Children.Add(_error);
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(footer, 1); layout.Children.Add(footer);
         var cancel = DialogUi.Button(L.T("Отмена"), () => DialogResult = false); cancel.Name = "ColorCancelButton"; cancel.IsCancel = true; footer.Children.Add(cancel);
-        _apply = DialogUi.Button(L.T("Применить"), () => { if (TryParseHex(_hex.Text, out var color)) { SelectedColor = color; DialogResult = true; } }, true); _apply.Name = "ColorApplyButton"; _apply.IsDefault = true; footer.Children.Add(_apply);
+        _apply = DialogUi.Button(L.T("Применить"), () =>
+        {
+            if (!TryParseHex(_hex.Text, out var color)) return;
+            if (!_allowAlpha) color.A = 255;
+            SelectedColor = color;
+            DialogResult = true;
+        }, true);
+        _apply.Name = "ColorApplyButton"; _apply.IsDefault = true; footer.Children.Add(_apply);
         _selector.ColorChanged += color => { if (!_sync) SetColor(color); };
         _alpha.ValueChanged += (_, _) => { if (!_sync) SetColor(Color.FromArgb((byte)_alpha.Value, SelectedColor.R, SelectedColor.G, SelectedColor.B)); };
         _hex.TextChanged += (_, _) =>
@@ -86,6 +97,7 @@ public sealed class ColorPickerDialog : Window
     }
     internal void SetColor(Color color, bool updateHex = true)
     {
+        if (!_allowAlpha) color.A = 255;
         _sync = true;
         try
         {

@@ -171,6 +171,7 @@ public static class SelfTest
         ColorSamplingAndSoftTextChecks.Run(root, Check);
         HelpAndEffectStrengthChecks.Run(root, Check);
         TransparencyAndOutlineChecks.Run(root, Check);
+        ShadowChecks.Run(root, Check);
         TransparentReplacementChecks.Run(root, Check);
         TransparentFilterChecks.Run(root, Check);
         TextStyleChecks.Run(root, Check);

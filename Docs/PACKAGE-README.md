@@ -26,6 +26,7 @@ Press **F1** for help. On first launch, the interface follows your Windows displ
 - **Shared tool colours** in the Colour popup shares colour and fill across tools. Turning it off restores their individual colours. Clear the selection, or press the active tool button again, before switching this mode.
 - A saved preset contains settings for all tools. Choose a tool in the style card to edit its settings. Selecting a preset loads drawing defaults; **Apply to selection** updates existing selected objects.
 - Step numbers have separate **Number colour** and **Circle colour** settings. Both are stored in styles.
+- Use **Shadow** in the tool options or style editor to add a shadow to text or a shape. Drag the point on the dial to move the shadow. Colour, opacity, blur and spread have their own controls. **Cancel** restores the previous appearance.
 
 For a quick check, set arrows to red and rectangles to blue. Each tool should retain its own appearance when you switch between them.
 
