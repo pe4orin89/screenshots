@@ -182,10 +182,9 @@ public partial class MainWindow
             bool active = tab == _workspace.Active;
             var chip = new Border
             {
-                Background = (Brush)FindResource(active ? "SelectedBrush" : "CardAltBrush"),
-                BorderBrush = (Brush)FindResource(active ? "SelectedBorderBrush" : "BorderBrush"),
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 4, 0),
-                Height = 28, VerticalAlignment = VerticalAlignment.Center
+                Style = (Style)FindResource(active ? "CurrentDocumentTab" : "DocumentTab"),
+                CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 5, 0),
+                Padding = new Thickness(0, 0, 4, 0), Height = 30, VerticalAlignment = VerticalAlignment.Center
             };
             var row = new StackPanel { Orientation = Orientation.Horizontal }; chip.Child = row;
             var actions = new ContextMenu();
@@ -197,8 +196,8 @@ public partial class MainWindow
                 back.Click += (_, _) => ReturnTab(tab.Id); actions.Items.Add(back);
             }
             chip.ContextMenu = actions;
-            var title = new TextBlock { Text = (tab.IsDirty ? "• " : "") + tab.Title, FontSize = 11, MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = active ? (Brush)FindResource("TextBrush") : (Brush)FindResource("MutedBrush") };
-            var select = new Button { Content = title, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 1, 6, 1), ToolTip = tab.SavedPath ?? tab.Title };
+            var title = new TextBlock { Text = (tab.IsDirty ? "• " : "") + tab.Title, FontSize = 12, FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = active ? (Brush)FindResource("TextBrush") : (Brush)FindResource("MutedBrush") };
+            var select = new Button { Content = title, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Padding = new Thickness(9, 1, 9, 1), ToolTip = tab.SavedPath ?? tab.Title };
             select.Click += (_, _) => ActivateTab(tab.Id); row.Children.Add(select);
             TrackTabDrag(select, tab.Id);
             chip.Tag = tab.Id;
@@ -216,7 +215,7 @@ public partial class MainWindow
         EmptyState.Visibility = loaded ? Visibility.Collapsed : Visibility.Visible;
         EmptyTitle.Text = _workspace.Active?.IsEmpty == true ? L.T("Новая вкладка") : L.T("Место для ваших снимков");
         CanvasFrame.Visibility = loaded ? Visibility.Visible : Visibility.Collapsed;
-        DimensionsStatus.Text = loaded ? $"{Surface.Image!.PixelWidth} × {Surface.Image.PixelHeight} px · {_zoom:P0}" : L.T("PNG · локально");
+        DimensionsStatus.Text = loaded ? $"{Surface.Image!.PixelWidth} × {Surface.Image.PixelHeight} px · {ZoomCaption}" : L.T("PNG · локально");
         UndoButton.IsEnabled = Surface.CanUndo; RedoButton.IsEnabled = Surface.CanRedo;
         CopyActionButton.IsEnabled = SaveActionButton.IsEnabled = ZoomCombo.IsEnabled = loaded;
         MoreToolsButton.IsEnabled = loaded;

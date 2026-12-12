@@ -27,7 +27,13 @@ jobs:
           python-version: '3.12'
       - name: Build and run Windows diagnostics
         shell: pwsh
-        run: ./build.ps1
+        run: |
+          try {
+            ./build.ps1 *>&1 | Tee-Object -FilePath windows-build.log
+          } catch {
+            $_ | Format-List * -Force | Out-String | Tee-Object -FilePath windows-build.log -Append
+            throw
+          }
       - name: Report failed or skipped checks
         if: always()
         shell: pwsh
@@ -41,6 +47,7 @@ jobs:
         with:
           name: Windows-UI-checks
           path: |
+            windows-build.log
             artifacts/checks/checks.json
             artifacts/checks/compact-*-preview.png
             artifacts/checks/text-options-shadow-*.png
