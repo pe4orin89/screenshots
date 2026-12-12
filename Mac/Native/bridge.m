@@ -13,6 +13,9 @@ static NSString *const object_type = @"com.pavelshpagin.screenshots.object";
 
 void ss_free(void *value) { free(value); }
 
+int ss_reduce_motion(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
+int ss_reduce_transparency(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency; }
+
 int ss_login_item_status(void) { return (int)SMAppService.mainAppService.status; }
 
 char *ss_set_login_item(int enabled) {

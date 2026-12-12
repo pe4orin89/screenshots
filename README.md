@@ -2,7 +2,7 @@
 
 An offline screenshot editor for Windows and macOS. Capture your screen, add annotations, sketch simple diagrams and save the result locally.
 
-**[Windows 0.12.3](https://github.com/pe4orin89/screenshots/releases/latest)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
+**[Windows](https://github.com/pe4orin89/screenshots/releases/latest)** · **[macOS Preview 9](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.9)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
 ![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
@@ -63,15 +63,15 @@ The first script runs the checks and builds the regular package. The second adds
 
 ## macOS preview on Apple Silicon
 
-**[Download the Preview 7 DMG](https://github.com/pe4orin89/screenshots/releases/download/v0.13.0-preview.7/Screenshots-0.13.0-preview.7-macOS-arm64.dmg)** · **[macOS guide](Mac/README.md)**
+**[Download the Preview 9 DMG](https://github.com/pe4orin89/screenshots/releases/download/v0.13.0-preview.9/Screenshots-0.13.0-preview.9-macOS-arm64.dmg)** · **[macOS guide](Mac/README.md)**
 
 Requires an Apple Silicon Mac running macOS 14 or later. Open the DMG and drag Screenshots into Applications. The macOS guide covers first-launch approval and screen capture permissions.
 
-Preview 7 adds a movable tool island, area selection for copying, an independent screenshot layer and a compact Styles menu that shows up to five saved styles at once.
+Preview 9 adds editable shadows to nine tools. Drag the dot on the dial to place the shadow, adjust colour, opacity, blur and spread, then save the result in a style or an editable `.shot` project. The movable toolbar highlights the active tool in all three themes.
 
-![Screenshots Preview 7 for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
+![Screenshots Preview 9 for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
 
-[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png) · [Styles menu on macOS](Docs/images/editor-macos-styles-en.png)
+[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png) · [Styles menu on macOS](Docs/images/editor-macos-styles-en.png) · [Shadow controls on macOS](Docs/images/editor-macos-shadow-en.png)
 
 ## License
 

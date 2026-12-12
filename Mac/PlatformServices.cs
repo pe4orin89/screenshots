@@ -16,6 +16,8 @@ internal static class Native
     [DllImport(Library)] private static extern void ss_select_region(RegionResult callback);
     [DllImport(Library)] private static extern int ss_region_available(int x, int y, int width, int height);
     [DllImport(Library)] private static extern IntPtr ss_language();
+    [DllImport(Library)] internal static extern int ss_reduce_motion();
+    [DllImport(Library)] internal static extern int ss_reduce_transparency();
     [DllImport(Library)] private static extern LoginItemStatus ss_login_item_status();
     [DllImport(Library)] private static extern IntPtr ss_set_login_item(int enabled);
     [DllImport(Library)] private static extern void ss_free(IntPtr value);

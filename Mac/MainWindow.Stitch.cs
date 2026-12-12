@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 {
     private async Task StitchImages()
     {
-        var window = Dialogs.Window(this, "Stitch images", 760, 550);
+        var window = Dialogs.Window(this, "Stitch images", 440, 550);
         var files = new List<RenderEngine.StitchInput>();
         var list = new ListBox { Height = Math.Min(300, BodyHeight(window, 230)), Background = Brushes.Transparent };
         var image = new Image { Stretch = Stretch.Uniform, MaxHeight = list.Height };
@@ -21,6 +21,7 @@ public sealed partial class MainWindow
             ItemsSource = new[] { Words.T("Vertical"), Words.T("Horizontal") }, SelectedIndex = 0, MinWidth = 120
         };
         var gap = Number(12, 60);
+        var empty = EmptyNotice("stitch", "Add images and arrange them in the order you want.");
         var info = Hint("Add images and arrange them in the order you want.");
         var error = InlineError();
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("245,*"), ColumnSpacing = 12 };
@@ -46,7 +47,13 @@ public sealed partial class MainWindow
             bitmap = null;
             error.IsVisible = false;
             info.Text = Words.T("Add images and arrange them in the order you want.");
-            columns.IsVisible = layout.IsVisible = generate.IsVisible = open.IsVisible = files.Count > 0;
+            empty.IsVisible = files.Count == 0;
+            columns.IsVisible = layout.IsVisible = generate.IsVisible = open.IsVisible = info.IsVisible = files.Count > 0;
+            if (files.Count > 0 && window.MinWidth < Math.Min(760, window.MaxWidth))
+            {
+                window.MinWidth = Math.Min(760, window.MaxWidth);
+                window.Width = Math.Max(window.MinWidth, window.Width);
+            }
             generate.IsEnabled = files.Count > 0 && !rendering;
         }
 
@@ -132,6 +139,7 @@ public sealed partial class MainWindow
                 if (item.TryGetLocalPath() is string path) files.Add(new(path, ""));
             if (files.Count > firstNew) Refresh(firstNew);
         }));
+        add.Content = IconLabel("plus", Words.T("Add files"));
         var up = Button("Move up", () => Move(-1));
         var down = Button("Move down", () => Move(1));
         var remove = Button("Delete", () =>
@@ -158,7 +166,7 @@ public sealed partial class MainWindow
         SetContent(window, new StackPanel
         {
             Spacing = 10,
-            Children = { Row(add, up, down, remove), columns, layout, info, error }
+            Children = { empty, Row(add, up, down, remove), columns, layout, info, error }
         }, Row(Button("Cancel", () => window.Close()), generate, open));
         Invalidate();
         UpdateListActions();

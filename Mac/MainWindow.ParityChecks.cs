@@ -232,11 +232,12 @@ public sealed partial class MainWindow
             Rebuild();
             var quickPalette = ShowColours(toolOptionsAction);
             ((Control)quickPalette.Content!).GetVisualDescendants().OfType<Button>()
-                .Single(button => Equals(button.Content, Words.T("Outline"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                .Single(button => Equals(button.Content, Words.T("Outline and shadow"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var editor = (Avalonia.Controls.Flyout)Avalonia.Controls.Primitives.FlyoutBase.GetAttachedFlyout(toolOptionsAction)!;
             var contentPanel = (Control)editor.Content!;
-            contentPanel.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
-            contentPanel.GetVisualDescendants().OfType<Slider>().Single().Value = 6;
+            contentPanel.GetVisualDescendants().OfType<CheckBox>().Single(box => Equals(box.Content, Words.T("Outline"))).IsChecked = true;
+            contentPanel.GetVisualDescendants().OfType<Slider>().Single(slider =>
+                Avalonia.Automation.AutomationProperties.GetName(slider) == Words.T("Outline width")).Value = 6;
             contentPanel.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Apply")))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var outlined = sketch.Selected;

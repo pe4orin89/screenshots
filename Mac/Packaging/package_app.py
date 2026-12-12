@@ -17,7 +17,7 @@ import zipfile
 from macos_bundle import APP_NAME, unregister_app
 from verify_startup import verify_disk_image
 
-VERSION = '0.13.0-preview.7'
+VERSION = '0.13.0-preview.9'
 LICENSE_NAMES = ('LICENSE', 'LICENSE.txt', 'LICENSE.md', 'licence.md', 'license.txt',
                  'license.md', 'COPYING', 'COPYING.txt', 'COPYING.md')
 OTHER_PLATFORM_PACKAGES = {'avalonia.desktop', 'avalonia.win32', 'avalonia.x11',

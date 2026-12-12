@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
@@ -57,13 +58,89 @@ public sealed partial class MainWindow
             var originalPixel = StrokePixel();
             var flyout = ShapeOptions(OptionAnchor(form));
             var controls = (Control)flyout.Content!;
-            controls.GetVisualDescendants().OfType<Slider>().Single().Value = 18;
+            controls.GetVisualDescendants().OfType<Slider>().Single(slider =>
+                AutomationProperties.GetName(slider) == Words.T("Thickness")).Value = 18;
             await Task.Delay(130);
             Require(StrokePixel() != originalPixel && rectangle.Thickness == 2 && !document.CanUndo,
                 "The shape slider must preview on the canvas without changing undo history.");
             flyout.Hide();
             await Task.Delay(130);
             Require(StrokePixel() == originalPixel && !document.CanUndo, "Closing shape options must cancel the preview.");
+
+            var beforeShadow = Paint();
+            flyout = ShapeOptions(OptionAnchor(form));
+            controls = (Control)flyout.Content!;
+            var shadow = controls.GetVisualDescendants().OfType<ShadowEditor>().Single();
+            shadow.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
+            await Task.Delay(120);
+            var dial = shadow.GetVisualDescendants().OfType<ShadowOffsetDial>().Single();
+            dial.PickAt(new Point(dial.Bounds.Width, 0));
+            Require(dial.Offset == new Vector(48, -48), "The shadow dial cannot reach the diagonal.");
+            dial.PickAt(new Rect(dial.Bounds.Size).Center);
+            Require(dial.Offset == default, "The shadow dial cannot reset its offset.");
+            dial.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+            dial.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Up, KeyModifiers = KeyModifiers.Shift });
+            Require(dial.Offset == new Vector(1, -5), "Shadow keyboard nudges must use one and five pixel steps.");
+            using (var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true))
+            {
+                var start = new Rect(dial.Bounds.Size).Center;
+                var end = start + new Vector(15, 16);
+                var press = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                var move = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other);
+                var release = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
+                dial.RaiseEvent(new PointerPressedEventArgs(dial, pointer, dial, start, 1, press, KeyModifiers.None));
+                dial.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, dial, pointer, dial, end, 2, move, KeyModifiers.None));
+                Require(pointer.Captured == dial && dial.Offset is { X: > 0, Y: > 0 }, "Dragging the shadow dial must follow the pointer.");
+                dial.RaiseEvent(new PointerReleasedEventArgs(dial, pointer, dial, end, 3, release, KeyModifiers.None, MouseButton.Left));
+                Require(pointer.Captured == null, "The dial must release the pointer.");
+            }
+            var opacity = shadow.GetVisualDescendants().OfType<Slider>().Single(slider =>
+                AutomationProperties.GetName(slider) == Words.T("Opacity"));
+            opacity.Value = 0;
+            await Task.Delay(100);
+            Require(Paint().SequenceEqual(beforeShadow), "A fully transparent shadow still affects the canvas.");
+            opacity.Value = 60;
+            shadow.GetVisualDescendants().OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == Words.T("Shadow colour")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(150);
+            var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+            var picker = desktop.Windows.Single(dialog => dialog.IsVisible && dialog.Title == Words.T("Shadow colour"));
+            picker.GetVisualDescendants().OfType<TextBox>().Single(field => AutomationProperties.GetName(field) == "HEX").Text = "#AA2408";
+            await Task.Delay(120);
+            picker.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Apply")))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(130);
+            Require(flyout.IsOpen && shadow.Settings is { Enabled: true, Color: "#99AA2408", OffsetX: > 0, OffsetY: > 0 }
+                && !beforeShadow.SequenceEqual(Paint()) && rectangle.Shadow == null && !document.CanUndo,
+                $"Shadow colour and opacity must preview together. Open: {flyout.IsOpen}, settings: {shadow.Settings}.");
+            CaptureUi(controls.GetVisualAncestors().OfType<FlyoutPresenter>().First(), $"{report}-shadow-options.png");
+            CaptureUi(this, $"{report}-shadow-canvas.png");
+            var beforePicker = Paint();
+            shadow.GetVisualDescendants().OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == Words.T("Shadow colour")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(120);
+            picker = desktop.Windows.Single(dialog => dialog.IsVisible && dialog.Title == Words.T("Shadow colour"));
+            picker.Close();
+            await Task.Delay(120);
+            Require(flyout.IsOpen && Paint().SequenceEqual(beforePicker), "Dismissing the colour picker lost the draft shadow.");
+            controls.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Cancel")))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(100);
+            Require(Paint().SequenceEqual(beforeShadow) && !document.CanUndo, "Cancel kept the preview shadow.");
+            flyout = ShapeOptions(OptionAnchor(form));
+            controls = (Control)flyout.Content!;
+            shadow = controls.GetVisualDescendants().OfType<ShadowEditor>().Single();
+            shadow.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
+            shadow.GetVisualDescendants().OfType<Slider>().Single(slider =>
+                AutomationProperties.GetName(slider) == Words.T("Spread")).Value = 9;
+            controls.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, Words.T("Apply")))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(document.CanUndo && document.Selected?.Shadow is { Enabled: true, Spread: 9 } &&
+                preferences.For(Tool.Rectangle).Shadow == null, "Applying a shadow must change only the selected object.");
+            document.Undo();
+            Rebuild();
+            Require(!document.CanUndo && document.Selected?.Shadow == null, "Undo did not remove the entire shadow.");
+            Console.WriteLine("PASS shadow dial, nested colour picker, live opacity, Cancel, Apply and single-step undo.");
 
             Select(text);
             byte[] originalText = Paint();

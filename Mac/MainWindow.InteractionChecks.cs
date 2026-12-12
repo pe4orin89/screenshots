@@ -209,8 +209,13 @@ public sealed partial class MainWindow
         await replacementDialog;
         Require(Active.Selected is { Text: "Edited text", TextBlurRadius: 1.5, TextOutline: true, TextOutlineWidth: 4 },
             "Replacement dialog applies editable softened text and outline");
-        Active.Undo();
-        scene.Rebuild();
+        Require(undoAction.IsEnabled && !redoAction.IsEnabled, "A fresh edit enables Undo and disables Redo");
+        undoAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(redoAction.IsEnabled && Active.Objects.Any(mark => mark.Text == "First line\nSecond line"),
+            "Undo restores the original text and enables Redo");
+        redoAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(!redoAction.IsEnabled && Active.Selected?.Text == "Edited text", "Redo reapplies the edit and updates the toolbar");
+        undoAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var raster = RenderEngine.Png(new Document { Width = 200, Height = 100, CanvasColor = "#FF537BBA" });
         AddImage(raster, "New capture", newTab: true, addToHistory: false);
         var imageDocument = Active;

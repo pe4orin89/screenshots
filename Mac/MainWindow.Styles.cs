@@ -65,11 +65,31 @@ public sealed partial class MainWindow
             Background = Palette["Input"],
             BorderBrush = Palette["Border"],
             BorderThickness = border,
-            CornerRadius = new CornerRadius(6),
-            ItemTemplate = new FuncDataTemplate<DrawingStyle>((style, _) => new TextBlock
+            CornerRadius = new CornerRadius(10),
+            ItemTemplate = new FuncDataTemplate<DrawingStyle>((style, _) =>
             {
-                Text = style?.Name ?? "",
-                TextTrimming = TextTrimming.CharacterEllipsis
+                var row = new DockPanel();
+                var samples = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+                foreach (var tool in new[] { Tool.Arrow, Tool.Text, Tool.ProcessBlock })
+                {
+                    if (style == null || !style.Tools.TryGetValue(tool, out var mark) || !ValidColour(mark.Color)) continue;
+                    var dot = new Border
+                    {
+                        Width = 11, Height = 11, CornerRadius = new CornerRadius(6),
+                        Background = new SolidColorBrush(Color.Parse(mark.Color)), BorderBrush = Palette["Thumb"],
+                        BorderThickness = new Thickness(1)
+                    };
+                    ToolTip.SetTip(dot, Words.T(ToolName(tool)));
+                    samples.Children.Add(dot);
+                }
+                DockPanel.SetDock(samples, Dock.Right);
+                row.Children.Add(samples);
+                row.Children.Add(new TextBlock
+                {
+                    Text = style?.Name ?? "", Margin = new Thickness(0, 0, 8, 0),
+                    VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                return row;
             })
         };
         list.Styles.Add(new Style(selector => selector.OfType<ListBoxItem>())
@@ -98,7 +118,7 @@ public sealed partial class MainWindow
         void Enable() { apply.IsEnabled = edit.IsEnabled = update.IsEnabled = list.SelectedItem is DrawingStyle; }
         list.SelectionChanged += (_, _) => Enable(); Enable();
         panel.Children.Add(hint); panel.Children.Add(list); panel.Children.Add(CompactRow(apply, edit, update));
-        panel.Children.Add(new Border { Height = 1, Background = Palette["Border"] });
+        panel.Children.Add(new Border { Height = 1, Background = Palette["Divider"] });
         panel.Children.Add(Command("Save new style", "Save new style", () => {
             flyout.Hide(); string basis = Words.T("My style"), name = basis; int suffix = 2;
             while (preferences.ValidateStyleName(name) != null) name = basis + " " + suffix++;
@@ -115,7 +135,6 @@ public sealed partial class MainWindow
 
         const double labelWidth = 146;
         var window = Dialogs.Window(this, "Style card", 550, 650);
-        var body = new StackPanel { Spacing = 12 };
         var name = new TextBox
         {
             Text = draft.Name, MinHeight = 32, TextAlignment = TextAlignment.Center,
@@ -130,7 +149,7 @@ public sealed partial class MainWindow
             SelectedIndex = Array.IndexOf(tools, editingTool), MinHeight = 32,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        var preview = new Image { Height = 142, Stretch = Stretch.Uniform };
+        var preview = new Image { Height = Math.Min(142, window.MaxHeight * .2), Stretch = Stretch.Uniform };
         var error = InlineError();
 
         var colour = Button("Colour", () => { });
@@ -138,11 +157,14 @@ public sealed partial class MainWindow
         var noBackground = Button("No background", () => { });
         var connector = Button("Arrow colour", () => { });
         var outlineColour = Button("Outline colour", () => { });
-        var colours = new Avalonia.Controls.Primitives.UniformGrid
+        var colours = new WrapPanel
         {
-            Columns = 2, ColumnSpacing = 8, RowSpacing = 6,
-            Children = { colour, outlineColour, fill, noBackground, connector }
+            Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, -6, -6),
+            Children = { colour, fill, noBackground, connector, outlineColour }
         };
+        foreach (var button in colours.Children) button.Margin = new Thickness(0, 0, 6, 6);
+        var shadow = new ShadowEditor((initial, previewColour) =>
+            Dialogs.Colour(window, initial, previewColour, preferences, allowOpacity: false));
 
         var (stroke, width) = NumberSlider("Thickness", 2, 1, 80, labelWidth: labelWidth);
         var (bendControl, bend) = NumberSlider("Bend", 0, -1, 1, .01, labelWidth: labelWidth);
@@ -190,6 +212,7 @@ public sealed partial class MainWindow
             try
             {
                 var mark = draft.Tools[editingTool];
+                if (shadow.IsVisible) mark.Shadow = shadow.Settings;
                 if (stroke.IsVisible) mark.Thickness = Read(width, 1, 80);
                 if (bendControl.IsVisible) mark.ArrowCurve = Read(bend, -1, 1);
                 if (fontPanel.IsVisible)
@@ -260,6 +283,8 @@ public sealed partial class MainWindow
         {
             syncing = true;
             var mark = draft.Tools[editingTool];
+            shadow.IsVisible = ShadowSettings.Supports(editingTool);
+            shadow.Settings = mark.Shadow;
             string Value(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
             width.Text = Value(mark.Thickness);
             bend.Text = Value(mark.ArrowCurve);
@@ -318,6 +343,7 @@ public sealed partial class MainWindow
         Picker(fill, m => m.Fill, (m, v) => { m.Fill = v; if (m.Tool == Tool.Step) m.StepColorsSeparated = true; });
         Picker(connector, m => m.ConnectorColor ?? m.Color, (m, v) => m.ConnectorColor = v);
         Picker(outlineColour, m => m.TextOutlineColor, (m, v) => m.TextOutlineColor = v);
+        shadow.Changed += PreviewStyle;
         noBackground.Click += (_, _) =>
         {
             if (!Capture(false)) return;
@@ -359,7 +385,11 @@ public sealed partial class MainWindow
         StackPanel NamedField(string caption, Control input)
         {
             Avalonia.Automation.AutomationProperties.SetName(input, Words.T(caption));
-            return new StackPanel { Spacing = 3, Children = { Label(caption), input } };
+            var label = Label(caption);
+            label.FontSize = 12;
+            label.Foreground = Palette["Muted"];
+            label.Margin = default;
+            return new StackPanel { Spacing = 6, Children = { label, input } };
         }
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 12 };
         var toolField = NamedField("Tool", toolPicker);
@@ -370,13 +400,8 @@ public sealed partial class MainWindow
         foreach (var effect in effects.Values) settings.Children.Add(effect.Row);
         settings.Children.Add(fontPanel);
         settings.Children.Add(outlinePanel);
-        body.Children.Add(header);
-        body.Children.Add(Dialogs.Preview(preview));
-        body.Children.Add(new Border
-        {
-            Child = settings, Padding = new Thickness(12), CornerRadius = new CornerRadius(12),
-            Background = Palette["CardAlt"], BorderBrush = Palette["Border"], BorderThickness = new Thickness(1)
-        });
+        settings.Children.Add(shadow);
+        var fixedHeader = new StackPanel { Spacing = 12, Children = { header, Dialogs.Preview(preview) } };
 
         save = Button("Save", () =>
         {
@@ -386,7 +411,7 @@ public sealed partial class MainWindow
             window.Close();
         });
         var actions = new DockPanel { LastChildFill = false };
-        var right = CompactRow(Button("Cancel", () => window.Close()), save);
+        var right = Row(Button("Cancel", () => window.Close()), save);
         DockPanel.SetDock(right, Dock.Right);
         actions.Children.Add(right);
         if (!create)
@@ -402,7 +427,7 @@ public sealed partial class MainWindow
             actions.Children.Add(remove);
         }
         var bottom = new StackPanel { Spacing = 6, Children = { error, actions } };
-        SetContent(window, body, bottom);
+        SetContent(window, settings, bottom, fixedHeader);
         window.Closed += (_, _) => (preview.Source as IDisposable)?.Dispose();
         Load();
         return window;

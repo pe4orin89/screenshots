@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Screenshots.Mac.Core;
@@ -206,40 +207,71 @@ public sealed partial class MainWindow
     private RadioButton ThemeCard(string id, string label)
     {
         var sample = new EditorPalette(id);
-        var composition = new Grid { RowDefinitions = new RowDefinitions("9,*,8") };
-        var top = new Border { Background = sample["Surface"] };
-        var accent = new Border { Background = sample["SaveButton"], Width = 12, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 5, 0), HorizontalAlignment = HorizontalAlignment.Right };
-        top.Child = accent;
+        Border Chip(string colour, double width, double height, HorizontalAlignment alignment) => new()
+        {
+            Width = width, Height = height, HorizontalAlignment = alignment, VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(height / 2), Background = sample[colour], Margin = new Thickness(5, 0)
+        };
+
+        var composition = new Grid { RowDefinitions = new RowDefinitions("12,*,9"), Background = sample["Workspace"] };
+        var top = new Grid
+        {
+            Background = sample["Surface"], Children = {
+                Chip("CaptureButton", 20, 6, HorizontalAlignment.Left),
+                Chip("SaveButton", 16, 6, HorizontalAlignment.Right) }
+        };
         var canvas = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#FFF5F7FA")), CornerRadius = new CornerRadius(2),
-            Margin = new Thickness(16, 6)
+            Background = new SolidColorBrush(Color.Parse("#F5F7FA")), CornerRadius = new CornerRadius(2),
+            Margin = new Thickness(24, 12, 24, 5)
         };
-        var toolbar = new Border { Background = sample["Toolbar"] };
+        var island = Chip("Card", 50, 8, HorizontalAlignment.Center);
+        island.VerticalAlignment = VerticalAlignment.Top;
+        island.Margin = new Thickness(0, 2, 0, 0);
+        island.Child = Chip("SaveButton", 5, 5, HorizontalAlignment.Left);
+        var toolbar = new Border { Background = sample["Toolbar"], Child = Chip("Muted", 18, 3, HorizontalAlignment.Right) };
         Grid.SetRow(canvas, 1);
+        Grid.SetRow(island, 1);
         Grid.SetRow(toolbar, 2);
         composition.Children.Add(top);
         composition.Children.Add(canvas);
+        composition.Children.Add(island);
         composition.Children.Add(toolbar);
         var preview = new Border
         {
-            Child = composition, Height = 56, Width = 106, ClipToBounds = true, CornerRadius = new CornerRadius(6),
-            Background = sample["Workspace"], BorderBrush = sample["Border"], BorderThickness = new Thickness(1)
+            Child = composition, Height = 70, ClipToBounds = true, CornerRadius = new CornerRadius(9),
+            BorderBrush = sample["Divider"], BorderThickness = new Thickness(1)
         };
+        var outline = new Border
+        {
+            Child = preview, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(13), Padding = new Thickness(2)
+        };
+        var caption = new TextBlock { Text = Words.T(label), TextAlignment = TextAlignment.Center, FontSize = 12 };
+        var check = new EditorIcon("check", 14);
+        check.SetValue(EditorIcon.ForegroundProperty, Palette["Accent"]);
+        var row = CompactRow(check, caption);
+        row.HorizontalAlignment = HorizontalAlignment.Center;
         var card = new RadioButton
         {
             Tag = id, GroupName = "editor-theme", IsChecked = preferences.Theme == id,
-            Content = new StackPanel
+            HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(3, 0),
+            Template = new FuncControlTemplate<RadioButton>((_, _) => new StackPanel
             {
-                Spacing = 5, Children = { preview, new TextBlock
-                {
-                    Text = Words.T(label), TextAlignment = TextAlignment.Center,
-                    RenderTransform = new TranslateTransform(0, EditorStyles.ButtonTextOffset)
-                } }
-            },
-            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(2, 0)
+                Background = Brushes.Transparent, Spacing = 6, Children = { outline, row }
+            })
         };
+        void RefreshChoice()
+        {
+            bool selected = card.IsChecked == true;
+            check.IsVisible = selected;
+            outline.BorderBrush = selected ? Palette["Accent"] : card.IsPointerOver ? Palette["Border"] : Brushes.Transparent;
+            caption.Foreground = selected ? Palette["Accent"] : Palette["Text"];
+            caption.FontWeight = selected ? FontWeight.SemiBold : FontWeight.Regular;
+        }
+        card.IsCheckedChanged += (_, _) => RefreshChoice();
+        card.PointerEntered += (_, _) => RefreshChoice();
+        card.PointerExited += (_, _) => RefreshChoice();
+        RefreshChoice();
         AutomationProperties.SetName(card, Words.T(label));
         return card;
     }

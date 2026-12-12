@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
@@ -17,14 +19,40 @@ internal static class EditorStyles
     internal const double ButtonTextOffset = 1;
     private static Styles? installed;
     internal static EditorPalette Current { get; private set; } = new("Blue");
+    private static bool reduceMotion;
+
+    internal static void AnimateSurface(Border border)
+    {
+        if (reduceMotion) return;
+        border.Transitions = new Transitions
+        {
+            new BrushTransition { Property = Border.BackgroundProperty, Duration = TimeSpan.FromMilliseconds(130), Easing = new CubicEaseOut() }
+        };
+    }
+
+    private static void FadeIn(Style style)
+    {
+        if (reduceMotion) return;
+        style.Animations.Add(new Animation
+        {
+            Duration = TimeSpan.FromMilliseconds(150), Easing = new CubicEaseOut(),
+            Children =
+            {
+                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, .78d) } },
+                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, 1d) } }
+            }
+        });
+    }
+
     internal static void Apply(string theme)
     {
         var app = Application.Current!;
         // Keep the templates and brush identities stable when the theme changes.
         // Replacing the button styles can leave a control-valued Content on the
         // old presenter while the new template tries to parent the same icon.
-        Current.UpdateFrom(new EditorPalette(theme));
+        Current.UpdateFrom(new EditorPalette(theme, Native.ss_reduce_transparency() != 0));
         if (installed != null) return;
+        reduceMotion = Native.ss_reduce_motion() != 0;
         var p = Current;
         installed = new Styles();
         void Add(Style style) => installed!.Add(style);
@@ -54,47 +82,50 @@ internal static class EditorStyles
             border.Bind(Border.BorderThicknessProperty, new TemplateBinding(TemplatedControl.BorderThicknessProperty), BindingPriority.Template);
             border.Bind(Border.CornerRadiusProperty, new TemplateBinding(TemplatedControl.CornerRadiusProperty), BindingPriority.Template);
             border.Bind(Border.PaddingProperty, new TemplateBinding(TemplatedControl.PaddingProperty), BindingPriority.Template);
+            // A swatch previews an exact document colour. Only animate themed surfaces.
+            if (button.Classes.Count > 0 || button.Content is string)
+                AnimateSurface(border);
             return border;
         });
         Add(new Style(x => x.OfType<Button>()) { Setters = {
             new Setter(TemplatedControl.TemplateProperty, template),
             new Setter(TemplatedControl.BackgroundProperty, p["Raised"]),
             new Setter(TemplatedControl.ForegroundProperty, p["Text"]),
-            new Setter(TemplatedControl.BorderBrushProperty, p["Border"]),
+            new Setter(TemplatedControl.BorderBrushProperty, p["Divider"]),
             new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
             new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)),
             new Setter(TemplatedControl.FontSizeProperty, 12d),
             new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center),
             new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center),
             new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 4)) } });
-        foreach (var (name, background, foreground) in new[] {
-            ("primary", "SaveButton", "SaveButtonText"), ("capture", "CaptureButton", "CaptureButtonText"), ("open", "OpenButton", "OpenButtonText"),
-            ("paste", "PasteButton", "PasteButtonText"), ("copy", "CopyButton", "CopyButtonText"), ("save", "SaveButton", "SaveButtonText") })
+        Add(new Style(x => x.OfType<Button>().Class(":pointerover")) { Setters = {
+            new Setter(TemplatedControl.BackgroundProperty, p["Hover"]),
+            new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent) } });
+        foreach (var (name, background, foreground, hover) in new[] {
+            ("primary", "SaveButton", "SaveButtonText", "ActionHover"), ("capture", "CaptureButton", "Accent", "Selected"),
+            ("save", "SaveButton", "SaveButtonText", "ActionHover"), ("options", "Island", "Icon", "Hover") })
         {
             Add(new Style(x => x.OfType<Button>().Class(name)) { Setters = {
                 new Setter(TemplatedControl.BackgroundProperty, p[background]),
                 new Setter(TemplatedControl.ForegroundProperty, p[foreground]),
-                new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent) } });
+                new Setter(TemplatedControl.BorderBrushProperty, name == "options" ? p["IslandBorder"] : Brushes.Transparent),
+                new Setter(TemplatedControl.FontWeightProperty, FontWeight.SemiBold) } });
             Add(new Style(x => x.OfType<Button>().Class(name).Class(":pointerover")) { Setters = {
-                new Setter(TemplatedControl.BackgroundProperty, p[background]),
-                new Setter(TemplatedControl.ForegroundProperty, p[foreground]),
-                new Setter(Visual.OpacityProperty, .9d) } });
-            Add(new Style(x => x.OfType<Button>().Class(name).Class(":pressed")) { Setters = { new Setter(Visual.OpacityProperty, .7d) } });
+                new Setter(TemplatedControl.BackgroundProperty, p[hover]),
+                new Setter(TemplatedControl.ForegroundProperty, p[foreground]) } });
         }
-        Add(new Style(x => x.OfType<Button>().Class("secondary")) { Setters = {
-            new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
-            new Setter(TemplatedControl.BorderBrushProperty, p["Border"]) } });
-        Add(new Style(x => x.OfType<Button>().Class("icon")) { Setters = {
-            new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
-            new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
-            new Setter(TemplatedControl.ForegroundProperty, p["Muted"]) } });
-        Add(new Style(x => x.OfType<Button>().Class(":pointerover")) { Setters = {
-            new Setter(TemplatedControl.BackgroundProperty, p["Hover"]),
-            new Setter(TemplatedControl.BorderBrushProperty, p["SelectedBorder"]) } });
+        foreach (var role in new[] { "icon", "secondary", "plain" })
+            Add(new Style(x => x.OfType<Button>().Class(role)) { Setters = {
+                new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
+                new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent),
+                new Setter(TemplatedControl.ForegroundProperty, role == "icon" ? p["Icon"] : p["Text"]) } });
         Add(new Style(x => x.OfType<Button>().Class("selected")) { Setters = {
             new Setter(TemplatedControl.BackgroundProperty, p["Selected"]),
             new Setter(TemplatedControl.ForegroundProperty, p["Accent"]),
-            new Setter(TemplatedControl.BorderBrushProperty, p["SelectedBorder"]) } });
+            new Setter(TemplatedControl.BorderBrushProperty, Brushes.Transparent) } });
+        Add(new Style(x => x.OfType<Button>().Class("tool").Class("selected")) { Setters = {
+            new Setter(TemplatedControl.BackgroundProperty, p["SaveButton"]),
+            new Setter(TemplatedControl.ForegroundProperty, p["SaveButtonText"]) } });
         Add(new Style(x => x.OfType<Button>().Class("close").Class(":pointerover")) { Setters = {
             new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(Color.Parse("#40EA6474"))),
             new Setter(TemplatedControl.ForegroundProperty, p["Danger"]),
@@ -103,34 +134,58 @@ internal static class EditorStyles
             new Setter(TemplatedControl.BorderBrushProperty, p["Accent"]),
             new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(2)) } });
         Add(new Style(x => x.OfType<Button>().Class(":pressed")) { Setters = { new Setter(Visual.OpacityProperty, .82d) } });
-        Add(new Style(x => x.OfType<Button>().Class(":disabled")) { Setters = { new Setter(Visual.OpacityProperty, .35d) } });
-        Add(new Style(x => x.OfType<TextBox>()) { Setters = {
-            new Setter(TemplatedControl.BackgroundProperty, p["Input"]), new Setter(TemplatedControl.ForegroundProperty, p["Text"]),
-            new Setter(TemplatedControl.BorderBrushProperty, p["Border"]), new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(8)),
-            new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 6)), new Setter(TemplatedControl.FontSizeProperty, 13d) } });
-        Add(new Style(x => x.OfType<ComboBox>()) { Setters = {
-            new Setter(TemplatedControl.BackgroundProperty, p["Input"]), new Setter(TemplatedControl.ForegroundProperty, p["Text"]),
-            new Setter(TemplatedControl.BorderBrushProperty, p["Border"]), new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(8)),
-            new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 4)), new Setter(TemplatedControl.FontSizeProperty, 13d) } });
+        Add(new Style(x => x.OfType<Button>().Class(":disabled")) { Setters = { new Setter(Visual.OpacityProperty, .54d) } });
+        Add(new Style(x => x.OfType<Border>().Class("document-tab")) { Setters = {
+            new Setter(Border.BackgroundProperty, Brushes.Transparent) } });
+        Add(new Style(x => x.OfType<Border>().Class("document-tab").Class(":pointerover")) { Setters = {
+            new Setter(Border.BackgroundProperty, p["Hover"]) } });
+        Add(new Style(x => x.OfType<Border>().Class("current-tab")) { Setters = {
+            new Setter(Border.BackgroundProperty, p["TabSelected"]) } });
+        void AddInput(Style input, double padding)
+        {
+            input.Setters.Add(new Setter(TemplatedControl.BackgroundProperty, p["Input"]));
+            input.Setters.Add(new Setter(TemplatedControl.ForegroundProperty, p["Text"]));
+            input.Setters.Add(new Setter(TemplatedControl.BorderBrushProperty, p["Border"]));
+            input.Setters.Add(new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(8)));
+            input.Setters.Add(new Setter(TemplatedControl.PaddingProperty, new Thickness(10, padding)));
+            input.Setters.Add(new Setter(TemplatedControl.FontSizeProperty, 13d));
+            Add(input);
+        }
+        AddInput(new Style(x => x.OfType<TextBox>()), 6);
+        AddInput(new Style(x => x.OfType<ComboBox>()), 4);
+        AddInput(new Style(x => x.OfType<AutoCompleteBox>()), 4);
+        Add(new Style(x => x.OfType<AutoCompleteBox>().Template().OfType<TextBox>()) { Setters = {
+            new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center) } });
         Add(new Style(x => x.OfType<TabControl>().Class("settings-tabs").Descendant().OfType<TabItem>()) { Setters = {
             new Setter(TemplatedControl.ForegroundProperty, p["Muted"]),
             new Setter(TemplatedControl.FontSizeProperty, 13d),
-            new Setter(TemplatedControl.PaddingProperty, new Thickness(12, 7)) } });
+            new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 7)) } });
         Add(new Style(x => x.OfType<TabControl>().Class("settings-tabs").Descendant().OfType<TabItem>().Class(":selected")) { Setters = {
-            new Setter(TemplatedControl.ForegroundProperty, p["Text"]),
+            new Setter(TemplatedControl.ForegroundProperty, p["Accent"]),
             new Setter(TemplatedControl.FontWeightProperty, FontWeight.SemiBold) } });
-        Add(new Style(x => x.OfType<ContextMenu>()) { Setters = {
+        var menu = new Style(x => x.OfType<ContextMenu>()) { Setters = {
             new Setter(TemplatedControl.BackgroundProperty, p["Card"]), new Setter(TemplatedControl.ForegroundProperty, p["Text"]),
-            new Setter(TemplatedControl.BorderBrushProperty, p["Border"]), new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(12)) } });
+            new Setter(TemplatedControl.BorderBrushProperty, p["Border"]), new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(14)),
+            new Setter(TemplatedControl.PaddingProperty, new Thickness(5)) } };
+        FadeIn(menu);
+        Add(menu);
         Add(new Style(x => x.OfType<MenuItem>()) { Setters = { new Setter(TemplatedControl.FontSizeProperty, 12d), new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 7)) } });
         Add(new Style(x => x.OfType<MenuItem>().Class("active-tool")) { Setters = {
             new Setter(TemplatedControl.BackgroundProperty, p["Selected"]),
             new Setter(TemplatedControl.ForegroundProperty, p["Accent"]),
             new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(6)) } });
-        Add(new Style(x => x.OfType<FlyoutPresenter>()) { Setters = {
+        var flyout = new Style(x => x.OfType<FlyoutPresenter>()) { Setters = {
             new Setter(TemplatedControl.BackgroundProperty, p["Card"]), new Setter(TemplatedControl.ForegroundProperty, p["Text"]),
             new Setter(TemplatedControl.BorderBrushProperty, p["Border"]), new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
-            new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(12)), new Setter(TemplatedControl.PaddingProperty, new Thickness(14)) } });
+            new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(16)), new Setter(TemplatedControl.PaddingProperty, new Thickness(16)) } };
+        FadeIn(flyout);
+        Add(flyout);
+        var dialogBody = new Style(x => x.OfType<DockPanel>().Class("dialog-body"));
+        FadeIn(dialogBody);
+        Add(dialogBody);
+        Add(new Style(x => x.OfType<ListBoxItem>().Class(":selected").Template().OfType<ContentPresenter>()) { Setters = {
+            new Setter(ContentPresenter.BackgroundProperty, p["Selected"]),
+            new Setter(ContentPresenter.ForegroundProperty, p["Accent"]) } });
         // Keep Fluent inputs, menu highlights and flyouts in the same palette.
         foreach (string key in new[] { "ButtonBackgroundPointerOver", "ComboBoxBackgroundPointerOver", "MenuFlyoutItemBackgroundPointerOver" }) app.Resources[key] = p["Hover"];
         foreach (string key in new[] { "ComboBoxDropDownBackground", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground" }) app.Resources[key] = p["Card"];
@@ -138,18 +193,24 @@ internal static class EditorStyles
         foreach (string key in new[] { "TextControlBackgroundDisabled", "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBackground", "ComboBoxBackgroundDisabled" }) app.Resources[key] = p["Input"];
         foreach (string key in new[] { "TextControlBorderBrushDisabled", "ComboBoxBorderBrushDisabled" }) app.Resources[key] = p["Border"];
         app.Resources["TabItemHeaderSelectedPipeFill"] = p["Accent"];
-        app.Resources["TabItemHeaderForegroundSelected"] = p["Text"];
+        foreach (string state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
+        {
+            app.Resources["CheckBoxCheckBackgroundFill" + state] = p["SaveButton"];
+            app.Resources["CheckBoxCheckBackgroundStroke" + state] = p["SaveButton"];
+            app.Resources["CheckBoxCheckGlyphForeground" + state] = p["SaveButtonText"];
+        }
+        app.Resources["TabItemHeaderForegroundSelected"] = p["Accent"];
         app.Resources["TabItemHeaderForegroundUnselected"] = p["Muted"];
         app.Resources["TextControlForegroundFocused"] = p["Text"];
         app.Resources["TextControlForegroundPointerOver"] = p["Text"];
-        app.Resources["SliderTrackThemeHeight"] = 6d;
+        app.Resources["SliderTrackThemeHeight"] = 4d;
         app.Resources["SliderPreContentMargin"] = new GridLength(6);
         app.Resources["SliderPostContentMargin"] = new GridLength(6);
-        app.Resources["SliderHorizontalThumbWidth"] = 18d;
-        app.Resources["SliderHorizontalThumbHeight"] = 18d;
-        app.Resources["SliderThumbCornerRadius"] = new CornerRadius(9);
+        app.Resources["SliderHorizontalThumbWidth"] = 16d;
+        app.Resources["SliderHorizontalThumbHeight"] = 16d;
+        app.Resources["SliderThumbCornerRadius"] = new CornerRadius(8);
         foreach (string key in new[] { "SliderTrackFill", "SliderTrackFillPointerOver", "SliderTrackFillPressed" })
-            app.Resources[key] = p["Thumb"];
+            app.Resources[key] = p["Track"];
         foreach (string key in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed" })
             app.Resources[key] = p["Accent"];
         foreach (string key in new[] { "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" })

@@ -7,6 +7,30 @@ public static partial class RenderEngine
 {
     private const int SampleWidth = 660, SampleHeight = 184;
 
+    // Only the preview is fitted. The canvas and saved mark retain the exact size and origin.
+    internal static byte[] ReplacementSample(Mark draft, string? background)
+    {
+        var mark = draft.Clone();
+        mark.Transform = null;
+        mark.Angle = 0;
+        mark.X = mark.Y = 0;
+        var sample = new Document { Width = 518, Height = 148, CanvasColor = background, Objects = { mark } };
+        var bounds = InkBounds(mark, includeFrame: Color(mark.Fill).Alpha > 0);
+        if (mark.Shadow is { Enabled: true } shadow) bounds = ShadowBounds(bounds, shadow.Normalized());
+        mark.Transform = FitPreview(bounds, sample);
+        return Png(sample);
+    }
+
+    private static Affine FitPreview(SKRect bounds, Document sample)
+    {
+        double scale = Math.Min(1, Math.Min((sample.Width - 32) / bounds.Width, (sample.Height - 16) / bounds.Height));
+        return new Affine
+        {
+            M11 = scale, M22 = scale, OffsetX = sample.Width / 2d - bounds.MidX * scale,
+            OffsetY = sample.Height / 2d - bounds.MidY * scale
+        };
+    }
+
     internal static byte[] StyleSample(Mark appearance, string caption)
     {
         var mark = appearance.Clone();
@@ -75,6 +99,13 @@ public static partial class RenderEngine
                 mark.TargetPort = 0;
                 sample.Objects.AddRange([mark, left, right]);
                 return Png(sample);
+        }
+        if (mark.Shadow is { Enabled: true } shadow && ShadowSettings.Supports(mark.Tool) && Color(shadow.Color).Alpha > 0)
+        {
+            var bounds = ShadowBounds(InkBounds(mark), shadow.Normalized());
+            var fit = FitPreview(bounds, sample);
+            foreach (var background in sample.Objects) background.Transform = fit.After(background.Transform);
+            mark.Transform = fit;
         }
         sample.Objects.Add(mark);
         return Png(sample);

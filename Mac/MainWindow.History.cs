@@ -38,7 +38,7 @@ public sealed partial class MainWindow
             DisplayMemberBinding = new Binding(nameof(CaptureHistory.Entry.Label)), Background = Brushes.Transparent
         };
         var image = new Image { Stretch = Stretch.Uniform, MaxHeight = list.Height };
-        var info = Hint("");
+        var info = EmptyNotice("clock", "No screenshots in history");
         var error = InlineError();
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), ColumnSpacing = 12 };
         Bitmap? bitmap = null;
@@ -82,7 +82,6 @@ public sealed partial class MainWindow
         void Refresh(int index = 0)
         {
             var items = history.List();
-            info.Text = items.Length == 0 ? Words.T("No screenshots in history") : "";
             info.IsVisible = items.Length == 0;
             columns.IsVisible = open.IsVisible = remove.IsVisible = clear.IsVisible = items.Length > 0;
             list.ItemsSource = items;

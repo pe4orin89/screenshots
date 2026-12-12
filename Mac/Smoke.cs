@@ -6,6 +6,65 @@ namespace Screenshots.Mac;
 
 internal static class Smoke
 {
+    private static void CheckShadows(string folder, Action<bool, string> require)
+    {
+        var mark = new Mark { Tool = Tool.Rectangle, X = 26, Y = 24, EndX = 94, EndY = 80, Thickness = 4, Color = "#FF202020" };
+        var document = new Document { Width = 260, Height = 180, CanvasColor = null, Objects = { mark }, SelectedId = mark.Id };
+        var bounds = mark.CanvasBounds();
+        byte[] plain = RenderEngine.Png(document);
+        var settings = new ShadowSettings { Enabled = true, Color = "#80FA3008", OffsetX = 44, OffsetY = 24, Blur = 0 };
+        mark.Shadow = settings;
+        using var hard = SKBitmap.Decode(RenderEngine.Png(document));
+        var edge = hard.GetPixel(70, 60);
+        require(edge.Alpha is >= 125 and <= 128 && edge.Red > 240 && edge.Green < 60 &&
+            hard.GetPixel(84, 65).Alpha == 0 && mark.CanvasBounds() == bounds,
+            $"shadow uses the hollow silhouette and colour without moving handles ({edge})");
+        mark.Shadow = settings with { Spread = 6 };
+        using var expanded = SKBitmap.Decode(RenderEngine.Png(document));
+        mark.Shadow = settings with { Spread = 6, Blur = 8 };
+        using var soft = SKBitmap.Decode(RenderEngine.Png(document));
+        require(hard.GetPixel(65, 62).Alpha == 0 && expanded.GetPixel(65, 62).Alpha > 100 &&
+            soft.GetPixel(60, 62).Alpha is > 0 and < 100, "shadow spread and blur adjust the mask independently");
+        mark.Shadow = settings with { Color = "#00EEFFAA" };
+        require(plain.SequenceEqual(RenderEngine.Png(document)), "zero opacity restores the original pixels");
+
+        mark.Tool = Tool.Text;
+        mark.Text = "Test";
+        mark.TextOutline = true;
+        mark.Angle = 22;
+        mark.Shadow = settings with { Spread = 3, Blur = 4 };
+        var path = Path.Combine(folder, "shadow.shot");
+        ShotFile.Save(path, document, RenderEngine.Background(document));
+        var reopened = ShotFile.Load(path, RenderEngine.ImageSize);
+        var copies = document.CopySelection();
+        using var preview = SKBitmap.Decode(RenderEngine.SelectionPreview(document, copies));
+        require(reopened.Objects.Single().Shadow == mark.Shadow && copies.Single().Shadow == mark.Shadow &&
+            RenderEngine.Png(document).SequenceEqual(RenderEngine.Png(reopened)) &&
+            preview.Pixels.Any(pixel => pixel.Red > 230 && pixel.Green < 70 && pixel.Alpha > 60),
+            "rotated outlined text keeps its shadow through editable copy, project reload and PNG export");
+
+        var preferences = new Preferences();
+        var style = preferences.CaptureStyle("Shadow", mark);
+        preferences.SaveStyle(null, style);
+        string settingsPath = Path.Combine(folder, "shadow-settings.json");
+        preferences.Save(settingsPath);
+        var saved = Preferences.Load(settingsPath).Styles.Single();
+        preferences.UseStyle(saved);
+        require(preferences.For(Tool.Text).Shadow == mark.Shadow && preferences.For(Tool.Rectangle).Shadow == null &&
+            System.Text.Json.JsonSerializer.Deserialize<Mark>("{\"Tool\":7}")!.Shadow == null,
+            "saved shadow settings are tool-specific and legacy objects have no shadow");
+        foreach (var tool in Appearance.Tools.Where(ShadowSettings.Supports))
+        {
+            var sample = new Preferences().For(tool);
+            sample.Shadow = settings with { Color = "#CCEF3A20", OffsetX = 42, OffsetY = 48, Spread = 24, Blur = 14 };
+            using var pixels = SKBitmap.Decode(RenderEngine.StyleSample(sample, "Sample"));
+            var backdrop = pixels.GetPixel(0, 0);
+            require(pixels.Pixels.Any(pixel => pixel.Red > 220 && pixel.Red - pixel.Green > 35 && pixel.Green > pixel.Blue) &&
+                Enumerable.Range(0, pixels.Width).All(x => pixels.GetPixel(x, pixels.Height - 1) == backdrop),
+                $"the {tool} style preview shows the full shadow");
+        }
+    }
+
     internal static int Run()
     {
         int passed = 0;
@@ -20,6 +79,18 @@ internal static class Smoke
                 !Native.RegionAvailable(new ScreenRegion(int.MaxValue, int.MaxValue, 20, 20)), "repeat capture rejects an invalid or disconnected area");
             var d = new Document { Width = 480, Height = 300, CanvasColor = null };
             using (var empty = SKBitmap.Decode(RenderEngine.Png(d))) Require(empty.GetPixel(0, 0).Alpha == 0, "transparent canvas export");
+            CheckShadows(folder, Require);
+            var largeText = new Mark { Tool = Tool.Text, Text = "Screenshots\nPreview", FontSize = 460, X = 127, Y = 245 };
+            using (var preview = SKBitmap.Decode(RenderEngine.ReplacementSample(largeText, null)))
+            {
+                var pixels = preview.Pixels;
+                var ink = Enumerable.Range(0, pixels.Length).Where(i => pixels[i].Alpha > 20).ToArray();
+                int leftMargin = ink.Min(i => i % preview.Width), rightMargin = preview.Width - 1 - ink.Max(i => i % preview.Width);
+                int top = ink.First() / preview.Width, bottom = preview.Height - 1 - ink.Last() / preview.Width;
+                Require(Math.Min(leftMargin, rightMargin) >= 8 && Math.Min(top, bottom) >= 4 && Math.Abs(leftMargin - rightMargin) < 12 &&
+                    Math.Abs(top - bottom) < 16 && largeText is { X: 127, Y: 245, FontSize: 460, Transform: null },
+                    $"large multiline replacement preview fits without modifying its mark ({leftMargin}/{rightMargin}, {top}/{bottom})");
+            }
             d.Objects.Add(new Mark { Tool = Tool.Rectangle, X = 60, Y = 50, EndX = 150, EndY = 150, Fill = "#FFAA44EE", Color = "#FFAA44EE" });
             foreach (Tool effect in new[] { Tool.Blur, Tool.Pixelate, Tool.Magnify })
             {

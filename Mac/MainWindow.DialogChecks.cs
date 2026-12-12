@@ -86,6 +86,19 @@ public sealed partial class MainWindow
                         dialog.InvalidateVisual();
                         await Task.Delay(180);
                     }
+                    if (name == "settings")
+                    {
+                        var choices = dialog.GetVisualDescendants().OfType<RadioButton>()
+                            .Where(button => button.GroupName == "editor-theme").ToArray();
+                        if (choices.Length != ThemeChoices.Length || !Equals(choices.Single(item => item.IsChecked == true).Tag, theme))
+                            throw new InvalidOperationException("The theme picker does not show the current theme.");
+                        foreach (var choice in choices)
+                        {
+                            choice.IsChecked = true;
+                            if (choices.Single(item => item.IsChecked == true) != choice || preferences.Theme != theme)
+                                throw new InvalidOperationException("A pending theme must stay local to Settings until Apply.");
+                        }
+                    }
                     if (name == "settings" && theme == "Blue")
                     {
                         var sections = dialog.GetVisualDescendants().OfType<TabControl>().Single();
@@ -333,6 +346,29 @@ public sealed partial class MainWindow
         await Task.Delay(70);
         if (fontSlider.Value != 41)
             throw new InvalidOperationException("Changing style tools discarded the previous tool's font size.");
+        var shadow = dialog.GetVisualDescendants().OfType<ShadowEditor>().Single();
+        var beforeShadow = Sample();
+        shadow.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
+        await Task.Delay(100);
+        var dial = shadow.GetVisualDescendants().OfType<ShadowOffsetDial>().Single();
+        dial.PickAt(new Point(53, 57));
+        var blur = shadow.GetVisualDescendants().OfType<Slider>().Single(slider =>
+            AutomationProperties.GetName(slider) == Words.T("Blur"));
+        blur.Value = 8;
+        dialog.UpdateLayout();
+        var scrolling = shadow.GetVisualAncestors().OfType<ScrollViewer>().First();
+        scrolling.ScrollToEnd();
+        await Task.Delay(100);
+        dialog.UpdateLayout();
+        var previewTop = dialog.GetVisualDescendants().OfType<Image>().Single().TranslatePoint(default, dialog);
+        if (beforeShadow.SequenceEqual(Sample()) || previewTop is not { Y: >= 0 } || dial.Bounds.Width < 70)
+            throw new InvalidOperationException("The shadow dial and live style preview must stay visible together.");
+        CaptureUi(dialog, $"{report}-style-shadow-{theme}.png");
+        picker.SelectedIndex = Array.IndexOf(Appearance.Tools, Tool.Ellipse);
+        if (shadow.Settings != null) throw new InvalidOperationException("The text shadow leaked into ellipse settings.");
+        picker.SelectedIndex = Array.IndexOf(Appearance.Tools, Tool.Text);
+        if (shadow.Settings is not { Enabled: true, Blur: 8, OffsetX: > 0, OffsetY: > 0 })
+            throw new InvalidOperationException("Changing style tools lost the text shadow.");
     }
 
     internal async Task CheckCompactToolbar(string report)
@@ -458,7 +494,7 @@ public sealed partial class MainWindow
                 new[] { "Canvas", "Recognise text" }.Any(label =>
                     !imageMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, Words.T(label)))))
                 throw new InvalidOperationException("The Image button did not open its canvas commands below the island.");
-            await Task.Delay(90);
+            await WaitForMenu(imageMenu);
             if (imageMenu.PointToScreen(default).Y < imageAction.PointToScreen(new Point(0, imageAction.Bounds.Height)).Y - 2)
                 throw new InvalidOperationException("The Image menu appeared above its button.");
             CheckMenuIcons(imageMenu);
@@ -484,7 +520,7 @@ public sealed partial class MainWindow
                 var active = tools.Single(item => item.Classes.Contains("active-tool"));
                 if (!Equals(active.Header, Words.T(ToolName(scene.Tool))))
                     throw new InvalidOperationException("The menu highlighted the wrong tool.");
-                await Task.Delay(90);
+                await WaitForMenu(overflow);
                 overflow.UpdateLayout();
                 string path = $"{report}-active-tool-{theme.ToLowerInvariant()}.png";
                 CaptureUi(overflow, path);
@@ -567,7 +603,7 @@ public sealed partial class MainWindow
                 UpdateLayout();
                 foreach (int count in new[] { 5, 7 })
                 {
-                    preferences.Styles = Enumerable.Range(1, count).Select(index => new DrawingStyle { Name = $"Style {index}" }).ToList();
+                    preferences.Styles = Enumerable.Range(1, count).Select(index => preferences.CaptureStyle($"Style {index}")).ToList();
                     preferences.SelectedStyleId = preferences.Styles[0].Id;
                     stylesAction.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
                     if (FlyoutBase.GetAttachedFlyout(stylesAction) is not Flyout { Content: Control panel } flyout)
@@ -626,6 +662,14 @@ public sealed partial class MainWindow
             UpdateLayout();
         }
         Console.WriteLine("PASS five full Styles rows and all actions at minimum window size in three themes, with scrolling for additional styles.");
+    }
+
+    private static async Task WaitForMenu(ContextMenu menu)
+    {
+        // Sample the final painted colour, including on slower display refresh rates.
+        await Task.Delay(90);
+        for (int i = 0; i < 20 && menu.Opacity < 1; i++) await Task.Delay(16);
+        if (menu.Opacity < 1) throw new InvalidOperationException("The menu did not finish fading in.");
     }
 
     private static void CheckMenuIcons(ContextMenu menu)

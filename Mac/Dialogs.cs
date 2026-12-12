@@ -16,7 +16,7 @@ internal static class Dialogs
     internal static Button Button(string text, Action action)
     {
         var button = new Button { Content = Words.T(text), MinHeight = 32, Padding = new Thickness(12, 5) };
-        if (text is "Apply" or "Save" or "Copy") button.Classes.Add("primary");
+        if (text is "Apply" or "Save" or "Copy" or "Close") button.Classes.Add("primary");
         if (text == "Cancel") { button.Classes.Add("secondary"); button.IsCancel = true; }
         button.Click += async (_, _) =>
         {
@@ -30,6 +30,23 @@ internal static class Dialogs
         Text = Words.T(text), Foreground = EditorStyles.Current["Muted"],
         FontSize = 12, LineHeight = 17, TextWrapping = TextWrapping.Wrap
     };
+
+    internal static Grid EmptyNotice(string icon, string caption)
+    {
+        var glyph = new EditorIcon(icon, 22);
+        glyph.SetValue(EditorIcon.ForegroundProperty, EditorStyles.Current["Accent"]);
+        var badge = new Border
+        {
+            Child = glyph, Background = EditorStyles.Current["CaptureButton"],
+            Width = 40, Height = 40, CornerRadius = new CornerRadius(12)
+        };
+        var text = Hint(caption);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.Foreground = EditorStyles.Current["Text"];
+        text.FontSize = 13;
+        Grid.SetColumn(text, 1);
+        return new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12, Children = { badge, text } };
+    }
 
     internal static TextBlock InlineError() => new()
     {
@@ -77,28 +94,36 @@ internal static class Dialogs
     internal static Border Preview(Control content) => new()
     {
         Child = content, CornerRadius = new CornerRadius(12), ClipToBounds = true,
-        Background = EditorStyles.Current["Input"], BorderBrush = EditorStyles.Current["Border"],
+        Background = EditorStyles.Current["Input"], BorderBrush = EditorStyles.Current["Divider"],
         BorderThickness = new Thickness(1)
     };
 
-    internal static void SetContent(Window window, Control body, Control actions)
+    internal static void SetContent(Window window, Control body, Control actions, Control? fixedHeader = null)
     {
         var palette = EditorStyles.Current;
         var root = new DockPanel();
+        root.Classes.Add("dialog-body");
         var footer = new Border
         {
-            Background = palette["Surface"], BorderBrush = palette["Border"],
-            BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(20, 12),
+            Background = palette["PropertiesSurface"], BorderBrush = palette["Divider"],
+            BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(20, 14),
             Child = actions
         };
         if (actions is StackPanel { Orientation: Orientation.Horizontal })
             actions.HorizontalAlignment = HorizontalAlignment.Right;
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
+        if (fixedHeader != null)
+        {
+            var header = new Border { Child = fixedHeader, Padding = new Thickness(20, 16, 20, 0) };
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+        }
         root.Children.Add(new ScrollViewer
         {
             Content = new Border { Child = body, Padding = new Thickness(20, 16) },
-            MaxHeight = BodyHeight(window, 118), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+            MaxHeight = fixedHeader == null ? BodyHeight(window, 118) : double.PositiveInfinity,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
         });
         window.Content = root;
     }
@@ -186,9 +211,10 @@ internal static class Dialogs
         window.Opened += (_, _) => input.Focus();
         return await window.ShowDialog<string?>(owner);
     }
-    internal static async Task<string?> Colour(Window owner, string initial, Action<string>? previewChanged = null, Screenshots.Mac.Core.Preferences? preferences = null)
+    internal static async Task<string?> Colour(Window owner, string initial, Action<string>? previewChanged = null,
+        Screenshots.Mac.Core.Preferences? preferences = null, bool allowOpacity = true)
     {
-        var window = Window(owner, "Colour", 400, 600);
+        var window = Window(owner, allowOpacity ? "Colour" : "Shadow colour", 400, 600);
         var panel = new StackPanel { Spacing = 9 };
         var square = new ColourSquare();
         var hue = new Slider { Minimum = 0, Maximum = 359.9 };
@@ -201,7 +227,8 @@ internal static class Dialogs
         {
             bool changed = displayedColour != value;
             displayedColour = value;
-            if (writeHex && hex.Text != value) hex.Text = value;
+            string displayHex = allowOpacity ? value : "#" + value[^6..];
+            if (writeHex && hex.Text != displayHex) hex.Text = displayHex;
             if (!changed) return;
             preview.Background = new SolidColorBrush(Avalonia.Media.Color.Parse(value));
             previewChanged?.Invoke(value);
@@ -214,10 +241,11 @@ internal static class Dialogs
             if (updateSquare) square.Refresh();
             UpdatePreview(square.Hex);
         }
+        string SelectedColour(string value) => allowOpacity ? Normalize(value) : "#FF" + Normalize(value)[^6..];
         void Set(string value, bool writeHex = true)
         {
             if (!ValidColour(value)) return;
-            value = Normalize(value);
+            value = SelectedColour(value);
             if (value != displayedColour)
             {
                 var colour = RenderEngine.Color(value);
@@ -308,7 +336,7 @@ internal static class Dialogs
         };
         ToolTip.SetTip(clear, Words.T("Transparent"));
         clear.Click += (_, _) => Set("#00000000");
-        swatches.Children.Add(clear);
+        if (allowOpacity) swatches.Children.Add(clear);
         panel.Children.Add(swatches);
         var valueRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,42"), ColumnSpacing = 8 };
         valueRow.Children.Add(hex);
@@ -319,7 +347,7 @@ internal static class Dialogs
         alpha.Width = 134;
         alpha.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) opacityAmount.Text = $"{alpha.Value / 255:P0}"; };
         AutomationProperties.SetName(alpha, Words.T("Opacity"));
-        panel.Children.Add(FormField("Opacity", Row(alpha, opacityAmount)));
+        if (allowOpacity) panel.Children.Add(FormField("Opacity", Row(alpha, opacityAmount)));
         var sample = Button("Eyedropper", async () =>
         {
             window.Opacity = 0;
@@ -338,7 +366,7 @@ internal static class Dialogs
         };
         var actions = Row(Button("Cancel", () => window.Close((string?)null)), Button("Apply", () =>
         {
-            if (ValidColour(hex.Text)) window.Close(Normalize(hex.Text!));
+            if (ValidColour(hex.Text)) window.Close(SelectedColour(hex.Text!));
             else
             {
                 ShowError(error, "Enter a colour in #RRGGBB or #AARRGGBB format.");

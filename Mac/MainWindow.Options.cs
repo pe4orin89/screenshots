@@ -10,7 +10,7 @@ namespace Screenshots.Mac;
 
 public sealed partial class MainWindow
 {
-    private Flyout Options(Button anchor, string title, Control body)
+    private Flyout Options(Button anchor, string title, Control body, Control? footer = null)
     {
         bool belowIsland = anchor != layersAction && anchor != stylesAction;
         var flyout = new Flyout
@@ -18,12 +18,17 @@ public sealed partial class MainWindow
             Placement = belowIsland ? PlacementMode.BottomEdgeAlignedRight : PlacementMode.TopEdgeAlignedRight,
             VerticalOffset = belowIsland ? 6 : -6
         };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
+        var header = new DockPanel { LastChildFill = true };
         var close = IconButton("close", "Close", () => flyout.Hide(), height: 24); close.Classes.Add("close");
         DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
-        header.Children.Add(new TextBlock { Text = Words.T(title), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        var panel = new StackPanel { Spacing = 8 }; panel.Children.Add(header);
-        panel.Children.Add(new ScrollViewer { Content = body, MaxHeight = Math.Max(180, ClientSize.Height - 210), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        header.Children.Add(new TextBlock { Text = Words.T(title), FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var panel = new StackPanel { Spacing = 10 }; panel.Children.Add(header);
+        panel.Children.Add(new ScrollViewer
+        {
+            Content = body, MaxHeight = footer == null ? Math.Max(180, ClientSize.Height - 200) : Math.Max(330, ClientSize.Height - 240),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        });
+        if (footer != null) panel.Children.Add(footer);
         flyout.Content = panel;
         FlyoutBase.GetAttachedFlyout(anchor)?.Hide();
         FlyoutBase.SetAttachedFlyout(anchor, flyout);
@@ -33,6 +38,24 @@ public sealed partial class MainWindow
         };
         flyout.ShowAt(anchor);
         return flyout;
+    }
+
+    private async Task<string?> PickOptionColour(Button anchor, string initial, Action<string> preview, bool allowOpacity)
+    {
+        // A native modal window dismisses the active popup. Restore its draft when the picker returns.
+        var flyout = FlyoutBase.GetAttachedFlyout(anchor);
+        var document = Active;
+        var selected = document.Selected;
+        var tool = scene.Tool;
+        flyout?.Hide();
+        var result = await Dialogs.Colour(this, initial, preview, preferences, allowOpacity);
+        if (flyout != null && IsVisible && anchor.IsEffectivelyVisible && Active == document &&
+            document.Selected == selected && scene.Tool == tool && FlyoutBase.GetAttachedFlyout(anchor) == null)
+        {
+            FlyoutBase.SetAttachedFlyout(anchor, flyout);
+            flyout.ShowAt(anchor);
+        }
+        return result;
     }
     private Flyout ShowColours(Button anchor)
     {
@@ -46,7 +69,7 @@ public sealed partial class MainWindow
             var group = new StackPanel { Spacing = 7 };
             var caption = new DockPanel(); var sample = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Color.Parse(initial)), BorderBrush = Palette["Border"], BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right };
             DockPanel.SetDock(sample, Dock.Right); caption.Children.Add(sample);
-            caption.Children.Add(new TextBlock { Text = Words.T(title), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }); group.Children.Add(caption);
+            caption.Children.Add(new TextBlock { Text = Words.T(title), FontSize = 12, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center }); group.Children.Add(caption);
             var swatches = new WrapPanel { Orientation = Orientation.Horizontal };
             Button? noBackground = null;
             void Pick(string next)
@@ -116,7 +139,7 @@ public sealed partial class MainWindow
         }
         if (mark.Tool == Tool.ProcessBlock) Add("Arrow colour", mark.ConnectorColor ?? mark.Color, (m, c) => m.ConnectorColor = c);
         if (mark.Tool == Tool.Highlight)
-            panel.Children.Add(Command("Outline", "Outline", () =>
+            panel.Children.Add(Command("Outline and shadow", "Outline and shadow", () =>
             {
                 flyout.Hide();
                 ShowMarkerOutline(anchor);
@@ -133,16 +156,16 @@ public sealed partial class MainWindow
         var colourButton = Command("Outline colour", "Outline colour", () => Run(async () =>
         {
             string initial = draft.TextOutlineColor;
-            string? result = await Colour(this, initial, value =>
+            string? result = await PickOptionColour(anchor, initial, value =>
             {
                 draft.TextOutlineColor = value;
                 if (original != null) scene.PreviewMark(document, draft, original);
-            });
+            }, allowOpacity: true);
             draft.TextOutlineColor = result ?? initial;
             if (original != null) scene.PreviewMark(document, draft, original);
         }));
         var error = InlineError();
-        var panel = new StackPanel { Width = 260, Spacing = 8, Children = { toggle, control, colourButton, error } };
+        var panel = new StackPanel { Width = 304, Spacing = 8, Children = { toggle, control, colourButton, error } };
         void Update()
         {
             draft.HighlightOutline = toggle.IsChecked == true;
@@ -153,7 +176,7 @@ public sealed partial class MainWindow
         toggle.IsCheckedChanged += (_, _) => Update();
         width.TextChanged += (_, _) => Update();
         Update();
-        AppearanceOptions(anchor, "Outline", panel, document, original, draft, error,
+        AppearanceOptions(anchor, "Outline and shadow", panel, document, original, draft, error,
             () =>
             {
                 draft.HighlightOutline = toggle.IsChecked == true;
@@ -168,7 +191,7 @@ public sealed partial class MainWindow
         var document = Active;
         var original = document.Selected;
         var draft = (original ?? preferences.For(scene.Tool)).Clone();
-        var panel = new StackPanel { Width = 260, Spacing = 8 };
+        var panel = new StackPanel { Width = ShadowSettings.Supports(draft.Tool) ? 304 : 260, Spacing = 8 };
         var error = InlineError();
         var fields = new List<Action>();
 
@@ -179,7 +202,8 @@ public sealed partial class MainWindow
 
         TextBox Add(string caption, double initial, double min, double max, Action<Mark, double> apply, double step = 1)
         {
-            var (control, input) = NumberSlider(caption, initial, min, max, step);
+            var (control, input) = NumberSlider(caption, initial, min, max, step,
+                labelWidth: ShadowSettings.Supports(draft.Tool) ? 106 : null);
             double lastValue = initial;
             void Update(double value)
             {
@@ -255,8 +279,8 @@ public sealed partial class MainWindow
             FilterMode = AutoCompleteFilterMode.Contains,
             MinimumPrefixLength = 1
         };
-        var (sizeControl, size) = NumberSlider("Font size", draft.FontSize, 6, 600, usualMaximum: 120);
-        var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1);
+        var (sizeControl, size) = NumberSlider("Font size", draft.FontSize, 6, 600, usualMaximum: 120, labelWidth: 124);
+        var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1, labelWidth: 124);
         var autoFit = new CheckBox { Content = Words.T("Auto-fit text"), IsChecked = draft.AutoFitText };
         var bold = new CheckBox { Content = Words.T("Bold"), IsChecked = draft.Bold, Margin = new Thickness(0, 0, 8, 0) };
         var italic = new CheckBox { Content = Words.T("Italic"), IsChecked = draft.Italic, Margin = new Thickness(0, 0, 8, 0) };
@@ -303,6 +327,18 @@ public sealed partial class MainWindow
     private Flyout AppearanceOptions(Button anchor, string title, StackPanel panel, Document document, Mark? original, Mark draft,
         TextBlock error, Action validate, Action<Mark> changes)
     {
+        if (ShadowSettings.Supports(draft.Tool))
+        {
+            double scale = ShadowSettings.DisplayScale(draft);
+            var shadow = new ShadowEditor((initial, preview) => PickOptionColour(anchor, initial, preview, allowOpacity: false))
+                { Settings = draft.Shadow?.Scale(scale) };
+            shadow.Changed += () =>
+            {
+                draft.Shadow = shadow.Settings?.Scale(1 / scale);
+                if (original != null) scene.PreviewMark(document, draft, original);
+            };
+            panel.Children.Add(shadow);
+        }
         Flyout? flyout = null;
         var apply = Button("Apply", () =>
         {
@@ -317,9 +353,14 @@ public sealed partial class MainWindow
             Change(changes);
             flyout?.Hide();
         });
-        apply.HorizontalAlignment = HorizontalAlignment.Right;
-        panel.Children.Add(apply);
-        flyout = Options(anchor, title, panel);
+        var actions = Row(Button("Cancel", () => flyout?.Hide()), apply);
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        flyout = Options(anchor, title, panel, actions);
+        // Returning from the colour dialog also restores the preview if its colour stayed the same.
+        flyout.Opened += (_, _) =>
+        {
+            if (original != null) scene.PreviewMark(document, draft, original);
+        };
         flyout.Closed += (_, _) => scene.ClearMarkPreview(draft);
         return flyout;
     }

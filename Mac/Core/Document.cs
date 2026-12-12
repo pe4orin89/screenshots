@@ -78,6 +78,8 @@ public sealed class Mark
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HighlightOutline { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShadowSettings? Shadow { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? StepOutlineEnabled { get; set; }
     public bool StepColorsSeparated {get;set;} public int Number {get;set;}=1; public double PixelSize {get;set;}=14; public double BlurRadius {get;set;}=16; public double Magnification {get;set;}=2;
     public double Angle {get;set;} public Affine? Transform {get;set;}
@@ -200,6 +202,7 @@ public sealed partial class Document
     public void Undo(){if(undo.Count==0)return;redo.Push(Snapshot());Restore(undo.Pop());}
     public void Redo(){if(redo.Count==0)return;undo.Push(Snapshot());Restore(redo.Pop());}
     public bool CanUndo=>undo.Count>0;
+    [JsonIgnore] public bool CanRedo=>redo.Count>0;
     public void Delete()
     {
         if (selected.Count == 0) return;

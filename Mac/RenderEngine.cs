@@ -36,6 +36,8 @@ public static partial class RenderEngine
             c.Save();
             if(m.Transform is Affine t)c.SetMatrix(new SKMatrix{ScaleX=(float)t.M11,SkewX=(float)t.M21,TransX=(float)t.OffsetX,SkewY=(float)t.M12,ScaleY=(float)t.M22,TransY=(float)t.OffsetY,Persp2=1});
             var b=m.Bounds();if(m.Angle!=0)c.RotateDegrees((float)m.Angle,(float)(b.X+b.Width/2),(float)(b.Y+b.Height/2));
+            if (m.Shadow is { Enabled: true } shadow && ShadowSettings.Supports(m.Tool))
+                DrawShadow(c, d, m, shadow.Normalized());
             DrawMark(c,d,m,m.Id==exclude);c.Restore();
         }
         c.Flush();

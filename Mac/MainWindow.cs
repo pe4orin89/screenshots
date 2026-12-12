@@ -58,7 +58,7 @@ public sealed partial class MainWindow : Window
         mainEditor = parent ?? this;
         preferences = parent?.preferences ?? Preferences.Load(PlatformServices.SettingsPath);
         Words.Current = Language.Resolve(Native.PreferredLanguage(), preferences.InterfaceLanguage);
-        Title = "Screenshots 0.13.0 Preview 7 — Apple Silicon";
+        Title = "Screenshots 0.13.0 Preview 9 — Apple Silicon";
         Width = 1320; Height = 860; MinWidth = 600; MinHeight = 440; Topmost = preferences.AlwaysOnTop;
         scene.Defaults = tool => { var mark = preferences.For(tool); if (tool == Tool.ProcessBlock) mark.Text = Words.T("Process step"); return mark; };
         scene.Changed = Changed;
@@ -144,7 +144,7 @@ public sealed partial class MainWindow : Window
             edge.Color = after.ConnectorColor ?? after.Color;
     }
 
-    private void Changed() { RefreshControls(); SetStatus(documents.Count == 0 ? Words.T("Shots") + ": 0" : $"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {scene.Zoom:P0}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
+    private void Changed() { RefreshControls(); SetStatus(documents.Count == 0 ? Words.T("Shots") + ": 0" : $"{Words.T("Shots")}: {documents.Count} · {Active.Width} × {Active.Height} px · {ZoomText}"); saveTimer.Stop(); if (!restoring) saveTimer.Start(); }
     private void Rebuild() { scene.Rebuild(); Changed(); }
     private static string TimedTabTitle(string label) =>
         Words.T(label) + " " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);

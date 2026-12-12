@@ -54,6 +54,8 @@ public sealed class Preferences
 
     internal static void ResetGeometry(Mark mark)
     {
+        mark.Shadow = ShadowSettings.Supports(mark.Tool)
+            ? mark.Shadow?.Scale(ShadowSettings.DisplayScale(mark)) : null;
         mark.X = mark.Y = mark.EndX = mark.EndY = mark.Angle = 0;
         mark.ArrowCurve = mark.Tool == Tool.Arrow && mark.SourceBlockId == null ? Math.Clamp(mark.ArrowCurve, -1, 1) : 0;
         mark.Points.Clear(); mark.Transform = null; mark.ArrowControl1 = mark.ArrowControl2 = null;

@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         var grip = new Border
         {
             Width = 19, Height = 30, Background = Brushes.Transparent,
-            Child = new EditorIcon("grip", 14) { VerticalAlignment = VerticalAlignment.Center },
+            Child = new EditorIcon("grip", 16) { VerticalAlignment = VerticalAlignment.Center, Opacity = .65 },
             Cursor = new Cursor(StandardCursorType.SizeAll)
         };
         string hint = Words.T("Drag the tools · double-click to reset");
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
         return new Border
         {
             Child = row, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
-            BorderBrush = Palette["Border"], Background = Palette["Card"]
+            BorderBrush = Palette["Divider"], Background = Palette["Input"]
         };
     }
 

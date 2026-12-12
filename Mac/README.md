@@ -1,6 +1,17 @@
 # Screenshots for Apple Silicon — development preview
 
-**[Download Screenshots 0.13.0 Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** for Apple Silicon and macOS 14 or later.
+**[Download Screenshots 0.13.0 Preview 9](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.9)** for Apple Silicon and macOS 14 or later.
+
+## Preview 9
+
+- The floating toolbar uses a solid accent for the selected tool. The three themes have distinct blue, mint and teal accents. Settings shows a small preview of each theme. Choose one and click **Apply**.
+- Tabs, menus, dialogs and the style editor share the same controls. The tool island respects Reduce Transparency and the interface reads Reduce Motion on startup.
+- Undo and Redo reflect the active tab’s edit history. The status line and zoom field show the same percentage. The text replacement preview fits large and multiline text without changing its actual position or size.
+
+### Shadows
+
+- Add a shadow to text, steps, arrows, lines, rectangles, ellipses, pen strokes, highlights and process blocks. Open **Shape**, **Text options** or **Colour → Outline and shadow** for the highlighter. Enable **Shadow** and drag the dot to set the offset. Arrow keys move it by one pixel, Shift by five, and Home resets the offset.
+- Choose a colour and adjust opacity, spread and blur. Selected objects preview the changes on the canvas. Apply commits one undo step. The style card keeps its preview visible as you edit each tool.
 
 ## Preview 7
 
@@ -85,7 +96,7 @@ Preferences and restored tabs are stored in `~/Library/Application Support/Scree
 
 ## Build on GitHub Actions
 
-Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.7-macOS-arm64**.
+Push the `macos-arm64-preview` branch. The **macOS Apple Silicon preview** workflow runs on an ARM64 macOS runner and uploads a test artifact containing a `.dmg`, a `.zip`, checksums and the build audit. Open the completed Actions run and download **Screenshots-0.13.0-preview.9-macOS-arm64**.
 
 The build requires network access for NuGet and the pinned OCR source companion already distributed with Windows 0.12.3. That is a build-time requirement. The finished app is intended to work offline.
 

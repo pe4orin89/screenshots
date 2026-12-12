@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         static StackPanel Section(string title, params Control[] contents)
         {
             var section = new StackPanel { Spacing = 6 };
-            section.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeight.SemiBold });
+            section.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = EditorStyles.Current["Accent"] });
             foreach (var content in contents) section.Children.Add(content);
             return section;
         }
@@ -83,6 +83,13 @@ public sealed partial class MainWindow
              "Lorsque l’historique est activé, les images y sont ajoutées dès leur arrivée dans l’éditeur. Ouvrez « {0} » depuis le menu … de la barre supérieure pour rouvrir ou supprimer des captures, ou vider l’historique.",
              "Bei aktiviertem Verlauf werden Bilder sofort beim Hinzufügen zum Editor erfasst. Öffne „{0}“ über das Menü … in der oberen Leiste, um Aufnahmen erneut zu öffnen, zu löschen oder den Verlauf zu leeren."],
             "Screenshot history")));
+        basics.Children.Add(Section(Words.T("Shadow"), Paragraph(
+            "In “{0}” or “{1}”, enable “{2}” and drag the dot to position it. For the highlighter, open “{3}” → “{4}”.",
+            ["В разделе «{0}» или «{1}» включите «{2}» и переместите точку на круге. Для маркера откройте «{3}» → «{4}».",
+             "En «{0}» o «{1}», activa «{2}» y arrastra el punto para colocar la sombra. Para el resaltador, abre «{3}» → «{4}».",
+             "Dans « {0} » ou « {1} », activez « {2} » et faites glisser le point pour la positionner. Pour le surligneur, ouvrez « {3} » → « {4} ».",
+             "Aktiviere „{2}“ unter „{0}“ oder „{1}“ und ziehe den Punkt an die gewünschte Position. Für den Textmarker öffne „{3}“ → „{4}“."],
+            "Shape", "Text options", "Shadow", "Colour", "Outline and shadow")));
         basics.Children.Add(Section($"{Words.T("Layers")} · {Words.T("Styles")}", Paragraph(
             "Use “{0}” to select, reorder or remove objects. “{1}” saves separate settings for each tool. The button to the right of the island opens a single tool setting directly or lists the available settings.",
             ["В разделе «{0}» можно выбирать объекты, менять их порядок и удалять их. Раздел «{1}» сохраняет настройки отдельно для каждого инструмента. Кнопка справа от островка открывает единственный параметр сразу, а при нескольких показывает список.",

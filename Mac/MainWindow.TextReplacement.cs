@@ -173,16 +173,16 @@ public sealed partial class MainWindow
             ItemsSource = FontManager.Current.SystemFonts.Select(font => font.Name).Append(draft.FontFamily).Distinct().Order().ToArray(),
             SelectedItem = draft.FontFamily, HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        var (sizeControl, size) = NumberSlider("Font size", draft.FontSize, 6, 600, usualMaximum: 120);
-        var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1);
+        var (sizeControl, size) = NumberSlider("Font size", draft.FontSize, 6, 600, usualMaximum: 120, labelWidth: 146);
+        var (softnessControl, softness) = NumberSlider("Text softness", draft.TextBlurRadius, 0, 4, .1, labelWidth: 146);
         var bold = new CheckBox { Content = Words.T("Bold"), IsChecked = draft.Bold };
         var italic = new CheckBox { Content = Words.T("Italic"), IsChecked = draft.Italic };
         var outline = new CheckBox { Content = Words.T("Outline"), IsChecked = draft.TextOutline };
-        var (outlineWidthControl, outlineWidth) = NumberSlider("Outline width", draft.TextOutlineWidth, .25, 12, .25);
+        var (outlineWidthControl, outlineWidth) = NumberSlider("Outline width", draft.TextOutlineWidth, .25, 12, .25, labelWidth: 146);
         var outlinePanel = new StackPanel { Spacing = 6, IsVisible = draft.TextOutline };
         bool applyingSuggestion = false;
         string background = sample?.Background ?? "#00000000";
-        var preview = new Image { MaxHeight = 148, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+        var preview = new Image { MaxHeight = 148, Stretch = Stretch.Uniform };
         Bitmap? bitmap = null;
         Mark? patch = sample == null ? null : RenderEngine.ReplacementPatch(sample.Area, background);
         string patchColour = background;
@@ -210,13 +210,7 @@ public sealed partial class MainWindow
                 patchColour = background;
             }
             scene.PreviewMark(document, draft, original, patch);
-            var mark = draft.Clone();
-            mark.X = 6; mark.Y = 4;
-            mark.EndX = 485; mark.EndY = 140;
-            mark.Transform = null; mark.Angle = 0;
-            var image = new Document { Width = 492, Height = 148, CanvasColor = sample != null ? background : document.CanvasColor };
-            image.Objects.Add(mark);
-            using var stream = new MemoryStream(RenderEngine.Png(image));
+            using var stream = new MemoryStream(RenderEngine.ReplacementSample(draft, sample != null ? background : document.CanvasColor));
             var next = new Bitmap(stream);
             preview.Source = next;
             bitmap?.Dispose();

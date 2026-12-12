@@ -15,7 +15,7 @@ public sealed partial class MainWindow
         scene.FinishText(true);
         var panel = new StackPanel { Width = 330, Spacing = 10 };
         var caption = new TextBlock { FontSize = 11, Foreground = Palette["Muted"] };
-        var list = new ListBox { MinHeight = 60, MaxHeight = 300, Background = Palette["Input"], BorderBrush = Palette["Border"], BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
+        var list = new ListBox { MinHeight = 60, MaxHeight = 300, Background = Palette["Input"], BorderBrush = Palette["Divider"], BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10) };
         list.ItemTemplate = new FuncDataTemplate<Mark>((mark, _) => {
             if (mark == null) return new TextBlock();
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(4, 5) };
@@ -23,7 +23,7 @@ public sealed partial class MainWindow
             var text = new StackPanel { Spacing = 2 };
             string name = mark.IsScreenshotLayer ? Words.T("Background") : mark.Tool is Tool.Text or Tool.ProcessBlock ? mark.Text.Replace('\n', ' ') : Words.T(ToolName(mark.Tool));
             text.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(name) ? Words.T(ToolName(mark.Tool)) : name, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 });
-            text.Children.Add(new TextBlock { Text = Words.T(ToolName(mark.Tool)), Foreground = Palette["Muted"], FontSize = 10 });
+            text.Children.Add(new TextBlock { Text = Words.T(ToolName(mark.Tool)), Foreground = Palette["Muted"], FontSize = 11 });
             Grid.SetColumn(text, 1); row.Children.Add(text);
             var colour = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.Parse(mark.Color)), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(colour, 2); row.Children.Add(colour); return row;
@@ -48,7 +48,7 @@ public sealed partial class MainWindow
         panel.Children.Add(caption); panel.Children.Add(list);
         if (scene.HasScreenshot)
             panel.Children.Add(Command("Transform screenshot", "Transform screenshot", () => { flyout?.Hide(); BeginScreenshotTransform(); }, "crop"));
-        panel.Children.Add(new Border { Height = 1, Background = Palette["Border"] });
+        panel.Children.Add(new Border { Height = 1, Background = Palette["Divider"] });
         panel.Children.Add(CompactRow(backward, forward, delete));
         Refresh(); return flyout = Options(anchor, "Layers", panel);
     }

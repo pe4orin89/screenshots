@@ -26,6 +26,9 @@ public static class Appearance
         target.AutoFitText = target.Tool == Tool.ProcessBlock && source.AutoFitText;
         target.Bold = source.Bold; target.Italic = source.Italic; target.TextOutline = source.TextOutline;
         target.HighlightOutline = target.Tool == Tool.Highlight && source.HighlightOutline;
+        target.Shadow = ShadowSettings.Supports(target.Tool)
+            ? source.Shadow?.Scale(ShadowSettings.DisplayScale(source) / ShadowSettings.DisplayScale(target))
+            : null;
         target.StepOutlineEnabled = target.Tool == Tool.Step ? source.StepOutlineEnabled : null;
         target.TextOutlineColor = source.TextOutlineColor; target.TextOutlineWidth = source.TextOutlineWidth; target.TextBlurRadius = source.TextBlurRadius;
         target.PixelSize = source.PixelSize; target.BlurRadius = source.BlurRadius; target.Magnification = source.Magnification;

@@ -14,9 +14,10 @@ namespace Screenshots.Mac;
 
 public sealed partial class MainWindow
 {
+    private Button undoAction = null!, redoAction = null!;
     private Button captureAction = null!, form = null!, textOptions = null!, focusExit = null!;
     private readonly Border activeColour = new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 4, 0) };
-    private readonly Border compactColour = new() { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border compactColour = new() { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel emptyState = new() { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), MaxWidth = 420 };
     private Button copyAction = null!, saveAction = null!, imageAction = null!, layersAction = null!, extraTools = null!, zoomAction = null!;
     private readonly TextBox zoomCaption = new()
@@ -79,11 +80,6 @@ public sealed partial class MainWindow
         RefreshControls();
     }
 
-    private Border ControlGroup(Control content, string surface) => new()
-    {
-        Child = content, Background = Palette[surface], CornerRadius = new CornerRadius(12),
-        Padding = new Thickness(3), VerticalAlignment = VerticalAlignment.Center
-    };
     private StackPanel CompactRow(params Control[] items)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -112,7 +108,7 @@ public sealed partial class MainWindow
         var placement = anchor == zoomAction ? PlacementMode.TopEdgeAlignedRight
             : anchor == imageAction || anchor == toolOptionsAction ? PlacementMode.BottomEdgeAlignedRight
             : PlacementMode.BottomEdgeAlignedLeft;
-        anchor.ContextMenu = new ContextMenu { ItemsSource = items, Placement = placement };
+        anchor.ContextMenu = new ContextMenu { ItemsSource = items, Placement = placement, VerticalOffset = anchor == zoomAction ? -5 : 5 };
         anchor.ContextMenu.Open(anchor);
     }
 
@@ -199,13 +195,13 @@ public sealed partial class MainWindow
         captureAction = Command("", "Capture", () => Run(() => Capture()), "capture", 32); UpdateCaptureCaption();
         Button captureMenu = null!;
         captureMenu = IconButton("chevron", "Capture options", () => CaptureMenu(captureMenu), "capture", 32); captureMenu.Width = 28;
-        var open = IconButton("open", "Open", () => Run(Open), "open", 32);
-        var paste = IconButton("paste", "Paste", () => Run(() => Paste(false)), "paste", 32);
-        captureAction.CornerRadius = new CornerRadius(9, 0, 0, 9);
-        captureMenu.CornerRadius = new CornerRadius(0, 9, 9, 0);
+        var open = IconButton("open", "Open", () => Run(Open), height: 32);
+        var paste = IconButton("paste", "Paste", () => Run(() => Paste(false)), height: 32);
+        captureAction.CornerRadius = new CornerRadius(10, 0, 0, 10);
+        captureMenu.CornerRadius = new CornerRadius(0, 10, 10, 0);
         var captureSplit = CompactRow(captureAction, new Border
         {
-            Width = 1, Height = 32, Background = Palette["Surface"]
+            Width = 1, Height = 32, Background = Palette["SelectedBorder"], Opacity = .55
         }, captureMenu);
         captureSplit.Spacing = 0;
         foreach (var item in new Control[] { captureSplit, open, paste }) capture.Children.Add(item);
@@ -213,16 +209,15 @@ public sealed partial class MainWindow
         var tabArea = BuildTabStrip();
         Grid.SetColumn(tabArea, 1);
         header.Children.Add(tabArea);
-        layersAction = Command("Layers", "Layers", () => Run(Layers), height: 32);
+        layersAction = Command("Layers", "Layers", () => Run(Layers), "plain", 32);
         layersAction.Content = IconLabel("layers", Words.T("Layers"));
         Avalonia.Automation.AutomationProperties.SetName(layersAction, Words.T("Layers"));
-        copyAction = Command("Copy", "Copy", () => Run(Copy), "copy", 32);
+        copyAction = Command("", "Copy", () => Run(Copy), "plain", 32);
         copyAction.Content = IconLabel("copy", Words.T("Copy"));
         Avalonia.Automation.AutomationProperties.SetName(copyAction, Words.T("Copy"));
         saveAction = Command("Save", "Save", () => Run(Save), "save", 32);
         saveAction.Content = IconLabel("save", Words.T("Save"));
         Avalonia.Automation.AutomationProperties.SetName(saveAction, Words.T("Save"));
-        saveAction.FontWeight = FontWeight.SemiBold;
         Button theme = null!;
         theme = IconButton("theme", "Theme", () => ShowThemeMenu(theme));
         Button more = null!;
@@ -239,6 +234,7 @@ public sealed partial class MainWindow
         foreach (Tool tool in PrimaryTools)
         {
             var button = IconButton(ToolIcon(tool), ToolName(tool), () => ChooseTool(tool));
+            button.Classes.Add("tool");
             toolButtons[tool] = button;
             tools.Children.Add(button);
         }
@@ -249,6 +245,7 @@ public sealed partial class MainWindow
                 item.Classes.Set("active-tool", overflowTool == tool);
                 return item;
             }).ToArray()));
+        extraTools.Classes.Add("tool");
         tools.Children.Add(extraTools);
         var zoomControl = BuildZoomControl();
         colour = Command("", "Colour", () => ShowColours(colour));
@@ -256,7 +253,7 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(colour, Words.T("Colour"));
         form = Command("Shape", "Shape", () => ShapeOptions(form));
         textOptions = Command("Text", "Text options", () => ShowTextOptions(textOptions));
-        stylesAction = Command("Styles", "Styles", () => ShowStyles(stylesAction), height: 32);
+        stylesAction = Command("Styles", "Styles", () => ShowStyles(stylesAction), "plain", 32);
         stylesAction.Content = IconLabel("styles", Words.T("Styles"));
         imageAction = IconButton("image", "Image", () => ShowMenu(imageAction,
             Menu("New canvas", NewCanvas, "plus"),
@@ -267,7 +264,7 @@ public sealed partial class MainWindow
             Menu("Resize canvas", BeginCanvasResize, "crop"),
             Menu("Transform screenshot", BeginScreenshotTransform, "crop")));
         imageAction.Width = 42;
-        imageAction.Content = CompactRow(new EditorIcon("image"), new EditorIcon("chevron", 10));
+        imageAction.Content = CompactRow(new EditorIcon("image"), new EditorIcon("chevron", 13));
         tools.Children.Add(new Border
         {
             Width = 1, Height = 16, Margin = new Thickness(3, 0), Background = Palette["Border"],
@@ -278,15 +275,18 @@ public sealed partial class MainWindow
         foreach (var control in new[] { colour, form, textOptions, transformAction })
             properties.Children.Add(control);
 
-        var history = CompactRow(IconButton("undo", "Undo", () => { Active.Undo(); Rebuild(); }),
-            IconButton("redo", "Redo", () => { Active.Redo(); Rebuild(); }));
-        history.Spacing = 1;
-        toolIsland = ControlGroup(tools, "Card");
-        toolIsland.Padding = new Thickness(4, 3);
-        toolIsland.CornerRadius = new CornerRadius(14);
-        toolIsland.BorderBrush = Palette["Border"];
-        toolIsland.BorderThickness = new Thickness(1);
-        toolOptionsAction = IconButton("settings", "Tool options", ShowToolOptions, "secondary");
+        undoAction = IconButton("undo", "Undo", () => { Active.Undo(); Rebuild(); });
+        redoAction = IconButton("redo", "Redo", () => { Active.Redo(); Rebuild(); });
+        var history = CompactRow(undoAction, redoAction);
+        toolIsland = new Border
+        {
+            Child = tools, Padding = new Thickness(6, 3), CornerRadius = new CornerRadius(16),
+            Background = Palette["Island"], BorderBrush = Palette["IslandBorder"], BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        compactColour.BorderBrush = Palette["Thumb"];
+        toolOptionsAction = IconButton("settings", "Tool options", ShowToolOptions, "options", 34);
+        toolOptionsAction.CornerRadius = new CornerRadius(14);
         toolOptionsAction.Width = 42;
         toolOptionsAction.HorizontalAlignment = HorizontalAlignment.Left;
         toolOptionsAction.Content = CompactRow(new EditorIcon("settings", 16), compactColour);
@@ -309,12 +309,13 @@ public sealed partial class MainWindow
         Grid.SetColumn(toolOptionsSlot, 2);
 
         var viewControls = CompactRow(zoomControl, IconButton("fit", "Fit", Fit), IconButton("focus", "Focus mode", ToggleFocus));
-        var canvasControls = CompactRow(CompactRow(stylesAction, layersAction), viewControls);
+        var divider = new Border { Background = Palette["Divider"], Width = 1, Height = 18, VerticalAlignment = VerticalAlignment.Center };
+        var canvasControls = CompactRow(CompactRow(stylesAction, layersAction), divider, viewControls);
         canvasControls.Spacing = 10;
         documentToolbar = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
-            Children = { ControlGroup(history, "Input"), canvasControls }
+            Children = { history, canvasControls }
         };
         Grid.SetColumn(canvasControls, 2);
         var footer = Bar(documentToolbar, 49, "Toolbar");
@@ -324,7 +325,7 @@ public sealed partial class MainWindow
 
         status.VerticalAlignment = VerticalAlignment.Center;
         status.TextTrimming = TextTrimming.CharacterEllipsis;
-        status.FontSize = 10;
+        status.FontSize = 11;
         var statusBar = Bar(status, 20, "Background");
         statusBar.BorderThickness = new Thickness(0);
         DockPanel.SetDock(statusBar, Dock.Bottom);
@@ -337,12 +338,15 @@ public sealed partial class MainWindow
         emptyState.Children.Add(new TextBlock { Text = Words.T("Open or capture a screenshot"), FontSize = 21, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
         var first = Command("Capture", "Capture", () => Run(() => Capture()), "primary", 34);
         first.Content = IconLabel("capture", Words.T("Capture"));
-        var starters = CompactRow(first,
-            Command("Open", "Open · ⌘O", () => Run(Open), height: 34),
-            Command("Paste", "Paste · ⌘V", () => Run(() => Paste(true)), height: 34));
+        var openFile = Command("Open", "Open · ⌘O", () => Run(Open), height: 34);
+        openFile.Content = IconLabel("open", Words.T("Open"));
+        var pasteImage = Command("Paste", "Paste · ⌘V", () => Run(() => Paste(true)), height: 34);
+        pasteImage.Content = IconLabel("paste", Words.T("Paste"));
+        var starters = Row(first, openFile, pasteImage);
         starters.HorizontalAlignment = HorizontalAlignment.Center;
         emptyState.Children.Add(starters);
         var blank = Command("New canvas", "New canvas · ⌘N", NewCanvas, "icon");
+        blank.Content = IconLabel("plus", Words.T("New canvas"));
         blank.HorizontalAlignment = HorizontalAlignment.Center;
         emptyState.Children.Add(blank);
         workspace.Children.Add(emptyState);
@@ -393,10 +397,10 @@ public sealed partial class MainWindow
         Application.Current!.RequestedThemeVariant = RequestedThemeVariant;
         EditorStyles.Apply(preferences.Theme);
         Background = Palette["Background"]; Foreground = Palette["Text"]; viewport.Background = Palette["Workspace"];
-        foreach (var bar in bars) { bar.Background = Palette[(string)bar.Tag!]; bar.BorderBrush = Palette["Border"]; }
-        canvasFrame.BorderBrush = Palette["Border"];
-        canvasFrame.BoxShadow = BoxShadows.Parse(Palette.Light ? "0 5 16 0 #320E2034" : "0 5 20 0 #6003060C");
-        toolIsland.BoxShadow = BoxShadows.Parse(Palette.Light ? "0 4 12 0 #310E2034" : "0 4 14 0 #7503060C");
+        foreach (var bar in bars) { bar.Background = Palette[(string)bar.Tag!]; bar.BorderBrush = Palette["Divider"]; }
+        canvasFrame.BorderBrush = Palette["Divider"];
+        canvasFrame.BoxShadow = BoxShadows.Parse(Palette.Light ? "0 4 16 -2 #290E2034" : "0 6 22 -3 #6804060F");
+        toolIsland.BoxShadow = BoxShadows.Parse(Palette.Light ? "0 2 4 0 #130C243E, 0 6 16 -3 #280C243E" : "0 2 4 0 #32030B18, 0 7 18 -3 #70030914");
         status.Foreground = Palette["Muted"];
         scene.LightCheckerboard = Palette.Light;
         scene.InvalidateVisual();
@@ -433,6 +437,8 @@ public sealed partial class MainWindow
         updating = true;
         var mark = Active.Selected ?? preferences.For(scene.Tool);
         bool loaded = documents.Count > 0;
+        undoAction.IsEnabled = loaded && Active.CanUndo;
+        redoAction.IsEnabled = loaded && Active.CanRedo;
         viewport.IsVisible = loaded; emptyState.IsVisible = !loaded;
         copyAction.IsEnabled = saveAction.IsEnabled = extraTools.IsEnabled = zoomCaption.IsEnabled = zoomAction.IsEnabled = layersAction.IsEnabled = loaded;
         bool colourTool = mark.Tool is not (Tool.Select or Tool.RegionSelect or Tool.Crop or Tool.RemoveStrip or Tool.CanvasResize or Tool.Image or Tool.Blur or Tool.Pixelate or Tool.Magnify);
@@ -506,13 +512,29 @@ public sealed partial class MainWindow
         tabs.Children.Clear();
         foreach (var document in documents)
         {
-            var select = Command("", document.Title, () => Switch(document), "icon", 22);
-            select.Content = new TextBlock { Text = document.Title, MaxWidth = 138, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center, FontSize = 11 };
-            select.Padding = new Thickness(8, 1); select.Background = Brushes.Transparent; select.BorderBrush = Brushes.Transparent;
-            var close = IconButton("close", "Close", () => CloseTab(document), height: 22); close.Classes.Add("close");
-            var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(select); row.Children.Add(close);
             bool selected = document == Active;
-            var tab = new Border { Child = row, Height = 26, Padding = new Thickness(0, 1, 1, 1), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = Palette[selected ? "Selected" : "Input"], BorderBrush = selected ? Palette["SelectedBorder"] : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+            var select = Command("", document.Title, () => Switch(document), "icon", 30);
+            select.Content = new TextBlock
+            {
+                Text = document.Title, MaxWidth = 138, FontSize = 12,
+                FontWeight = selected ? FontWeight.SemiBold : FontWeight.Regular,
+                TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center
+            };
+            select.Padding = new Thickness(9, 1);
+            select.Foreground = Palette[selected ? "Text" : "Muted"];
+            select.Background = Brushes.Transparent;
+            var close = IconButton("close", "Close", () => CloseTab(document), height: 22);
+            close.Content = new EditorIcon("close", 15);
+            close.Classes.Add("close");
+            close.CornerRadius = new CornerRadius(7);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { select, close } };
+            var tab = new Border
+            {
+                Child = row, Height = 30, Padding = new Thickness(0, 0, 4, 0),
+                CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center
+            };
+            tab.Classes.Add(selected ? "current-tab" : "document-tab");
+            EditorStyles.AnimateSurface(tab);
             var actions = new ContextMenu { Items = { Menu("Open in separate window", () => DetachTab(document), "window") } };
             if (!IsMainEditor) actions.Items.Add(Menu("Return to main window", () => ReturnTab(document), "restore"));
             tab.ContextMenu = actions;
