@@ -7,6 +7,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Screenshots.Controls;
 using Screenshots.Models;
 using Screenshots.Services;
 
@@ -51,6 +53,29 @@ public static class AppearanceChecks
             var track = (Track)bar.Template.FindName("PART_Track", bar);
             Require(track.ValueFromDistance(30, 0) > 0, "Horizontal dragging is inverted");
         });
+        check("Button and selected tool hover stay visible after the fade and clear on exit", () =>
+        {
+            var button = new Button { Style = (Style)Application.Current.FindResource("SaveButton") };
+            var toggle = new ToggleButton { IsChecked = true, Style = (Style)Application.Current.FindResource(typeof(ToggleButton)) };
+            var panel = new StackPanel { Width = 240 };
+            panel.Children.Add(button);
+            panel.Children.Add(toggle);
+            panel.Measure(new Size(240, 200));
+            panel.Arrange(new Rect(panel.DesiredSize));
+            panel.UpdateLayout();
+            var buttonLayer = (Border)button.Template.FindName("HoverLayer", button);
+            var toggleLayer = (Border)toggle.Template.FindName("HoverLayer", toggle);
+            var toggleBase = (Border)toggle.Template.FindName("Chrome", toggle);
+            var toggleShell = (Grid)toggle.Template.FindName("ToggleShell", toggle);
+            Require(toggleShell.Children.IndexOf(toggleLayer) > toggleShell.Children.IndexOf(toggleBase),
+                "Checked tool fill covers the hover layer");
+            foreach (var layer in new[] { buttonLayer, toggleLayer }) EditorChrome.SetHighlighted(layer, true);
+            WaitForHoverFade();
+            Require(buttonLayer.Opacity == 1 && toggleLayer.Opacity == 1, "Hover disappeared after the transition");
+            foreach (var layer in new[] { buttonLayer, toggleLayer }) EditorChrome.SetHighlighted(layer, false);
+            WaitForHoverFade();
+            Require(buttonLayer.Opacity == 0 && toggleLayer.Opacity == 0, "Hover remained after leaving the button");
+        });
         check("Light theme styles modal controls and tray menus with readable text and live theme changes", () =>
         {
             ThemeService.Apply("light"); var dialog = new Views.ResizeDialog(1843, 1117); using var tray = new ThemedTrayMenu();
@@ -71,6 +96,14 @@ public static class AppearanceChecks
             }
             finally { dialog.Close(); ThemeService.Apply("blue"); }
         });
+    }
+    private static void WaitForHoverFade()
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(230) };
+        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
     }
     private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }

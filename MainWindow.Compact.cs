@@ -95,10 +95,11 @@ public partial class MainWindow
     {
         var menu = anchor.ContextMenu;
         menu.PlacementTarget = anchor;
-        menu.Placement = alignRight ? PlacementMode.Custom : PlacementMode.Bottom;
-        if (alignRight)
-            menu.CustomPopupPlacementCallback = (popup, target, _) =>
-                [new CustomPopupPlacement(new Point(target.Width - popup.Width, target.Height + 2), PopupPrimaryAxis.Horizontal)];
+        var room = PopupSizing.AvailableRoom(anchor) ?? new PopupSizing.Room(0, double.PositiveInfinity);
+        double gap = alignRight ? 2 : 0;
+        menu.MaxHeight = Math.Max(1, room.Height - gap);
+        menu.Placement = PlacementMode.Custom;
+        menu.CustomPopupPlacementCallback = (popup, target, _) => room.Place(popup, target, alignRight: alignRight, gap: gap);
         menu.IsOpen = true;
     }
     private void MoreMenuClick(object sender, RoutedEventArgs e) => OpenMenu(MoreMenuButton, alignRight: true);

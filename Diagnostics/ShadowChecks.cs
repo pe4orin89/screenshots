@@ -197,7 +197,7 @@ internal static class ShadowChecks
                 var scroll = (ScrollViewer)card.Child;
                 void Layout(double above, double below)
                 {
-                    MainWindow.FitTextOptionsPopup(popup, above, below);
+                    PopupSizing.Fit(popup, new PopupSizing.Room(above, below));
                     card.Measure(new Size(310, double.PositiveInfinity));
                     card.Arrange(new Rect(card.DesiredSize));
                     card.UpdateLayout();

@@ -22,8 +22,8 @@ public partial class MainWindow
     private ColorChoice[] ColorPickers => [ColorInput, FillInput, CanvasColourInput, ConnectorColorInput, OutlineColorInput, HighlightOutlineColorInput,
         TextShadowOptions.ColorPicker, ShapeShadowOptions.ColorPicker, MarkerShadowOptions.ColorPicker];
     private readonly List<(string Label, Popup Popup)> _toolOptions = new();
+    private readonly Dictionary<Popup, PopupSizing.Room> _optionPopupRoom = new();
     private Point? _canvasViewAnchor;
-    private (double Above, double Below) _textOptionsRoom;
     private bool _optionPreviewActive;
     private void InitializeOptions()
     {
@@ -41,11 +41,9 @@ public partial class MainWindow
             {
                 if (args.Key == Key.Escape) { CloseOptions(commit: false); Surface.Focus(); args.Handled = true; }
             };
-            if (popup != TextOptionsPopup && popup.Child is Border { Child: ScrollViewer scroll })
-                popup.Opened += (_, _) => scroll.MaxHeight = Math.Max(100, Math.Min(540, SystemParameters.WorkArea.Height - 112));
         }
-        EditorRoot.LayoutUpdated += (_, _) => { if (TextOptionsPopup.IsOpen) RefreshTextOptionsPopupHeight(); };
-        LocationChanged += (_, _) => { if (TextOptionsPopup.IsOpen) RefreshTextOptionsPopupHeight(); };
+        EditorRoot.LayoutUpdated += (_, _) => RefreshOpenOptionsHeight();
+        LocationChanged += (_, _) => RefreshOpenOptionsHeight();
         PreviewMouseDown += (_, args) =>
         {
             if (!OptionPopups.Any(p => p.IsOpen)) return;
@@ -70,32 +68,17 @@ public partial class MainWindow
         { picker.PickerOwner = this; picker.ReloadPalette(); }
         ConnectorColorInput.Caption = L.T("Цвет стрелок");
     }
-    private void RefreshTextOptionsPopupHeight()
+    private void RefreshOpenOptionsHeight()
     {
-        var anchor = ToolOptionsButton;
-        if (PresentationSource.FromVisual(anchor) == null) return;
-        var anchorTop = anchor.PointToScreen(new Point());
-        var anchorBottom = anchor.PointToScreen(new Point(0, anchor.ActualHeight));
-        var anchorCenter = anchor.PointToScreen(new Point(anchor.ActualWidth / 2, anchor.ActualHeight / 2));
-        var screenPoint = new System.Drawing.Point((int)anchorCenter.X, (int)anchorCenter.Y);
-        var workArea = System.Windows.Forms.Screen.FromPoint(screenPoint).WorkingArea;
-        double top = Math.Max(workArea.Top, EditorRoot.PointToScreen(new Point()).Y);
-        double bottom = Math.Min(workArea.Bottom, EditorRoot.PointToScreen(new Point(0, EditorRoot.ActualHeight)).Y);
-        double dpi = VisualTreeHelper.GetDpi(anchor).DpiScaleY;
-        var room = (Above: Math.Floor(Math.Max(0, anchorTop.Y - top) / dpi), Below: Math.Floor(Math.Max(0, bottom - anchorBottom.Y) / dpi));
-        if (room == _textOptionsRoom) return;
-        _textOptionsRoom = room;
-        FitTextOptionsPopup(TextOptionsPopup, room.Above, room.Below);
+        var popup = OptionPopups.FirstOrDefault(p => p.IsOpen);
+        if (popup != null) FitOptionPopup(popup);
     }
-    internal static void FitTextOptionsPopup(Popup popup, double above, double below)
+    private void FitOptionPopup(Popup popup)
     {
-        var card = (FrameworkElement)popup.Child;
-        card.MaxHeight = Math.Max(1, Math.Max(above, below) - card.Margin.Top - card.Margin.Bottom);
-        popup.CustomPopupPlacementCallback = (size, target, _) =>
-        {
-            double y = size.Height <= below || below >= above ? target.Height : -size.Height;
-            return [new CustomPopupPlacement(new Point(0, y), PopupPrimaryAxis.Horizontal)];
-        };
+        if (popup.PlacementTarget is not FrameworkElement anchor || PopupSizing.AvailableRoom(anchor, EditorRoot) is not { } room ||
+            (_optionPopupRoom.TryGetValue(popup, out var previous) && previous == room)) return;
+        _optionPopupRoom[popup] = room;
+        PopupSizing.Fit(popup, room, preferAbove: popup == StylesPopup || popup == LayersPopup);
     }
     private void PrimaryColorSelected(object sender, RoutedEventArgs e) { if (!_sync) ApplyColor(ColorInput.ColorHex, false); }
     private void FillColorSelected(object sender, RoutedEventArgs e) { if (!_sync) ApplyColor(FillInput.ColorHex, true); }
@@ -132,7 +115,7 @@ public partial class MainWindow
                 Surface.BeginPropertyEdit(previewDefaults: true);
                 _optionPreviewActive = true;
             }
-            if (popup == TextOptionsPopup) RefreshTextOptionsPopupHeight();
+            FitOptionPopup(popup);
             popup.IsOpen = true;
         }
         PropertiesButton.IsChecked = LayersPopup.IsOpen;
