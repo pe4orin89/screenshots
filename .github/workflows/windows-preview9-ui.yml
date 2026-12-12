@@ -1,0 +1,49 @@
+name: Windows Preview 9 UI
+
+on:
+  push:
+    branches: [windows/preview9-ui]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-preview9-ui
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build and run Windows diagnostics
+        shell: pwsh
+        run: ./build.ps1
+      - name: Report failed or skipped checks
+        if: always()
+        shell: pwsh
+        run: |
+          $report = Get-Content -Raw -Encoding utf8 artifacts/checks/checks.json | ConvertFrom-Json
+          $report | Select-Object passed, failed, skipped | Format-List
+          $report.checks | Where-Object { !$_.passed } | Format-List name, error
+      - name: Save test report and UI captures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Windows-UI-checks
+          path: |
+            artifacts/checks/checks.json
+            artifacts/checks/compact-*-preview.png
+            artifacts/checks/text-options-shadow-*.png
+            artifacts/checks/ui-*.png
+          if-no-files-found: error
+          retention-days: 7
