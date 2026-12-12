@@ -2,7 +2,7 @@
 
 An offline screenshot editor for Windows and macOS. Capture your screen, add annotations, sketch simple diagrams and save the result locally.
 
-**[Windows 0.13.4](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.4)** · **[macOS Preview 7](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.7)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
+**[Windows 0.13.4](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.4)** · **[macOS Preview 9](https://github.com/pe4orin89/screenshots/releases/tag/v0.13.0-preview.9)** · **[Report an issue](https://github.com/pe4orin89/screenshots/issues)**
 
 ![Screenshots editor in the blue theme](Docs/images/editor-blue-en.png)
 
@@ -14,7 +14,7 @@ An offline screenshot editor for Windows and macOS. Capture your screen, add ann
 - **Tabs and canvases:** reorder tabs, drag them into separate windows and recover open documents on restart. Resize and rotate the screenshot layer using handles on the visible image. Change the canvas boundaries and background in the Image menu.
 - **Simple diagrams:** rounded blocks with text and attached connectors that can be moved to different blocks.
 - **Text tools:** fonts, sizes, outlines and saved styles. Replace text with suggestions for similar installed fonts and reopen an applied replacement from Layers on Windows.
-- **Shadows on Windows:** add shadows to text and shapes. Drag the point on a dial to set the offset, then adjust colour, opacity, blur and spread.
+- **Shadows** are available for text and shapes on Windows and macOS. Drag the point on a dial to set the offset, then adjust colour, opacity, blur and spread.
 - **Independent tool settings:** separate colours, fills and widths, with saved presets for every tool. Step numbers have separate numeral and circle colours.
 - **Offline OCR:** English, Russian, Spanish, French and German. The standalone package needs no internet connection or separate Tesseract installation for OCR.
 - **Export:** PNG, JPEG and editable `.shot` projects, plus image stitching and local history.
@@ -24,15 +24,15 @@ An offline screenshot editor for Windows and macOS. Capture your screen, add ann
 
 ## macOS preview on Apple Silicon
 
-**[Download the Preview 7 DMG](https://github.com/pe4orin89/screenshots/releases/download/v0.13.0-preview.7/Screenshots-0.13.0-preview.7-macOS-arm64.dmg)** · **[macOS guide](https://github.com/pe4orin89/screenshots/blob/macos-arm64-preview/Mac/README.md)**
+**[Download the Preview 9 DMG](https://github.com/pe4orin89/screenshots/releases/download/v0.13.0-preview.9/Screenshots-0.13.0-preview.9-macOS-arm64.dmg)** · **[macOS guide](https://github.com/pe4orin89/screenshots/blob/macos-arm64-preview/Mac/README.md)**
 
 Requires an Apple Silicon Mac running macOS 14 or later. Open the DMG and drag Screenshots into Applications. The macOS guide covers first-launch approval and screen capture permissions.
 
-Preview 7 adds a movable tool island, area selection for copying, an independent screenshot layer and a compact Styles menu that shows up to five saved styles at once.
+Preview 9 adds editable shadows to nine tools. Drag the dot on the dial to place the shadow, adjust colour, opacity, blur and spread, then save the result in a style or an editable `.shot` project. The movable toolbar highlights the active tool in all three themes.
 
-![Screenshots Preview 7 for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
+![Screenshots Preview 9 for macOS in the blue theme](Docs/images/editor-macos-blue-en.png)
 
-[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png) · [Styles menu on macOS](Docs/images/editor-macos-styles-en.png)
+[Graphite theme on macOS](Docs/images/editor-macos-graphite-en.png) · [Light-grey theme on macOS](Docs/images/editor-macos-light-en.png) · [Styles menu on macOS](Docs/images/editor-macos-styles-en.png) · [Shadow controls on macOS](Docs/images/editor-macos-shadow-en.png)
 
 ## Tool gallery
 
