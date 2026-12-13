@@ -123,7 +123,7 @@ public static class ColorSamplingAndSoftTextChecks
         });
         check("Replacement softening checkbox and slider update the preview and preserve Apply at short dialog heights", () =>
         {
-            var image = ImageOperations.Render(400, 140, dc => dc.DrawRectangle(Brushes.Navy, null, new Rect(0, 0, 400, 140)));
+            var image = ImageOperations.Render(400, 140, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 400, 140)));
             var dialog = new PrototypeDialog(new(image, new Int32Rect(30, 30, 300, 70), new Point()), true);
             try
             {
@@ -133,13 +133,107 @@ public static class ColorSamplingAndSoftTextChecks
                 Require(checkbox.IsChecked == true && slider.IsEnabled && slider.Value == .3 && dialog.BuildChange().Text?.TextBlurRadius == .3,
                     "New text replacements should default to 0.3 px of softening");
                 checkbox.IsChecked = false;
-                var sharp = PrototypeService.Pixels((BitmapSource)preview.Source);
+                var sharp = PrototypeService.Pixels(SelfTest.RenderImage(preview.Source));
                 Require(!slider.IsEnabled && dialog.BuildChange().Text?.TextBlurRadius == 0, "Turning off softening should use sharp text");
+                checkbox.IsChecked = true;
+                slider.Value = .05;
+                var light = PrototypeService.Pixels(SelfTest.RenderImage(preview.Source));
+                Require(dialog.BuildChange().Text?.TextBlurRadius == .05, "The dialog rejected 0.05 px of softening");
+                slider.Value = .15;
+                var stronger = PrototypeService.Pixels(SelfTest.RenderImage(preview.Source));
+                long Difference(byte[] pixels) => sharp.Zip(pixels, (a, b) => (long)Math.Abs(a - b)).Sum();
+                Require(Difference(light) > 0 && Difference(light) < Difference(stronger),
+                    "Values below 0.2 px should progressively soften the same glyph edges");
+                slider.Value = 0;
+                Require(PrototypeService.Pixels(SelfTest.RenderImage(preview.Source)).SequenceEqual(sharp), "Zero softening should use sharp text");
+
+                var weight = nodes.OfType<ComboBox>().Single(x => x.Name == "PrototypeWeightInput");
+                weight.SelectedValue = TextWeights.SemiBold;
+                Require(weight.SelectionBoxItem?.ToString() == TextWeights.Label(TextWeights.SemiBold),
+                    "The collapsed weight selector did not display the localized weight");
+                slider.Value = .05;
+                var surface = new DrawingSurface();
+                surface.SetDocument(image);
+                surface.ApplyPrototypeChange(dialog.BuildChange());
+                Require(surface.Selected is { TextWeight: TextWeights.SemiBold, TextBlurRadius: .05 }, "Apply lost the weight or fine softening");
+                var replacement = surface.SelectedTextReplacement()!.Value;
+                var reopened = new PrototypeDialog(surface.OpenTextReplacement(replacement.Patch, replacement.Text));
+                try
+                {
+                    Require(reopened.BuildChange().Text is { TextWeight: TextWeights.SemiBold, TextBlurRadius: .05 },
+                        "Reopening the dialog lost the weight or fine softening");
+                }
+                finally { reopened.Close(); }
+                weight.SelectedValue = TextWeights.Regular;
                 checkbox.IsChecked = true; slider.Value = 2;
-                Require(slider.IsEnabled && !PrototypeService.Pixels((BitmapSource)preview.Source).SequenceEqual(sharp), "Checkbox did not update preview"); checkbox.IsChecked = false; Require(PrototypeService.Pixels((BitmapSource)preview.Source).SequenceEqual(sharp), "Disabling softening left a blurred preview");
+                Require(slider.IsEnabled && !PrototypeService.Pixels(SelfTest.RenderImage(preview.Source)).SequenceEqual(sharp), "Checkbox did not update preview"); checkbox.IsChecked = false; Require(PrototypeService.Pixels(SelfTest.RenderImage(preview.Source)).SequenceEqual(sharp), "Disabling softening left a blurred preview");
                 content.Measure(new Size(620, 410)); content.Arrange(new Rect(0, 0, 620, 410)); content.UpdateLayout(); var apply = nodes.OfType<Button>().Single(b => b.Name == "PrototypeApplyButton"); Require(apply.TransformToAncestor(content).TransformBounds(new Rect(apply.RenderSize)).Bottom <= 410, "Softness controls clipped Apply");
             }
             finally { dialog.Close(); }
         });
+        check("Small replacement previews use the canvas zoom and keep 0.3 px softening after Apply", () =>
+        {
+            var background = Color.FromRgb(75, 75, 75);
+            var image = ImageOperations.Render(640, 480, dc =>
+            {
+                dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, 640, 480));
+                dc.DrawText(new FormattedText("Screenshots.dll", L.Culture, FlowDirection.LeftToRight, new Typeface("Segoe UI"),
+                    12, Brushes.White, 1), new Point(290.2, 161.6));
+            });
+            var surface = new DrawingSurface();
+            surface.SetDocument(image);
+            var input = surface.PrototypeInput(new Rect(284, 156, 100, 24));
+            foreach (double canvasZoom in new[] { .6, 1, 2.5 })
+            {
+                var dialog = new PrototypeDialog(input, true, canvasZoom);
+                try
+                {
+                    var content = (FrameworkElement)dialog.Content;
+                    var size = new Size(790, 650);
+                    content.Measure(size);
+                    content.Arrange(new Rect(size));
+                    content.UpdateLayout();
+                    var preview = Descendants(content).OfType<Image>().Single();
+                    var bounds = preview.TransformToAncestor(content).TransformBounds(new Rect(preview.RenderSize));
+                    double expectedWidth = input.Image.PixelWidth * Math.Max(1, canvasZoom);
+                    Require(Math.Abs(bounds.Width - expectedWidth) < 1 && preview.Source is DrawingImage,
+                        $"The preview width at {canvasZoom:P0} was {bounds.Width}, expected {expectedWidth}");
+                }
+                finally { dialog.Close(); }
+            }
+
+            var text = PrototypeService.TextAnnotation("Screenshots.exe", "Screenshots.dll", new Rect(6.3, 7.2, 93, 12),
+                "Segoe UI", 12.3, false, false, Colors.White);
+            text.TextBlurRadius = .3;
+            var previewDrawing = PrototypeService.PreviewDrawing(input, background, text);
+            surface.ApplyPrototypeChange(PrototypeService.Change(input, background, text));
+            Require(surface.Selected?.TextBlurRadius == .3, "Apply changed the blur radius");
+            surface.SuppressSamplingOverlays(true);
+            var canvasHost = new Border { Child = surface };
+            foreach (double zoom in new[] { 1, 2.5 })
+            {
+                surface.LayoutTransform = new ScaleTransform(zoom, zoom);
+                var canvas = Capture(canvasHost, image.PixelWidth * zoom, image.PixelHeight * zoom);
+                var preview = new Image { Source = previewDrawing, Stretch = Stretch.Fill };
+                RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);
+                var previewBitmap = Capture(preview, input.Image.PixelWidth * zoom, input.Image.PixelHeight * zoom);
+                var crop = new CroppedBitmap(canvas, new Int32Rect((int)(input.DocumentOrigin.X * zoom),
+                    (int)(input.DocumentOrigin.Y * zoom), previewBitmap.PixelWidth, previewBitmap.PixelHeight));
+                int delta = PrototypeService.Pixels(previewBitmap).Zip(PrototypeService.Pixels(crop), (a, b) => Math.Abs(a - b)).Max();
+                // WPF can round a channel differently when a drawing group is composed at a fractional scale.
+                Require(delta <= 2, $"The preview and applied text differ at {zoom:P0} by {delta} levels");
+            }
+        });
+    }
+
+    private static BitmapSource Capture(FrameworkElement element, double width, double height)
+    {
+        var size = new Size(width, height);
+        element.Measure(size);
+        element.Arrange(new Rect(size));
+        element.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(width), (int)Math.Ceiling(height), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        return bitmap;
     }
 }

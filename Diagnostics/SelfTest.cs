@@ -196,6 +196,12 @@ public static class SelfTest
         }, new JsonSerializerOptions { WriteIndented = true }));
         return failures == 0 ? 0 : 1;
     }
+    internal static BitmapSource RenderImage(ImageSource source)
+    {
+        if (source is BitmapSource bitmap) return bitmap;
+        int width = (int)Math.Ceiling(source.Width), height = (int)Math.Ceiling(source.Height);
+        return ImageOperations.Render(width, height, dc => dc.DrawImage(source, new Rect(0, 0, width, height)));
+    }
     public static BitmapSource MakeSample(int width, int height)
     {
         byte[] pixels = new byte[width * height * 4];

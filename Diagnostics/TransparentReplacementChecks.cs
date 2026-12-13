@@ -139,8 +139,15 @@ public static class TransparentReplacementChecks
                 var content = (FrameworkElement)dialog.Content; content.Measure(new Size(790, 740)); content.Arrange(new Rect(0, 0, 790, 740)); content.UpdateLayout(); var nodes = Descendants(content).ToArray();
                 var text = nodes.OfType<TextBox>().Single(t => t.Name == "PrototypeTextInput"); var preview = nodes.OfType<Image>().Single(); var original = nodes.OfType<CheckBox>().Single(t => Equals(t.Content, L.T("Показать оригинал"))); var apply = nodes.OfType<Button>().Single(t => t.Name == "PrototypeApplyButton");
                 Await(dialog.AnalyzeAsync, () => text.Text = "X"); Require(text.Text == "X" && apply.IsEnabled, "OCR overwrote user typing or transparent background disabled Apply");
-                var changed = (BitmapSource)preview.Source; Require(Bytes(new CroppedBitmap(changed, new Int32Rect(250, 40, 160, 75))).Where((_, i) => i % 4 == 3).All(a => a == 0), "Old raster tail is visible in replacement preview");
-                original.IsChecked = true; Require(Bytes((BitmapSource)preview.Source).SequenceEqual(Bytes(source)), "Show original does not show the source"); original.IsChecked = false; Require(Bytes((BitmapSource)preview.Source).SequenceEqual(Bytes(changed)), "Turning original off kept the old text");
+                var undo = nodes.OfType<Button>().Single(b => b.Name == "PrototypeUndoButton");
+                var redo = nodes.OfType<Button>().Single(b => b.Name == "PrototypeRedoButton");
+                undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(text.Text.Contains("ORIGINAL", StringComparison.OrdinalIgnoreCase) && redo.IsEnabled,
+                    "Undo after early typing did not restore the detected text");
+                redo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(text.Text == "X" && !redo.IsEnabled, "Redo did not restore typing done during analysis");
+                var changed = SelfTest.RenderImage(preview.Source); Require(Bytes(new CroppedBitmap(changed, new Int32Rect(250, 40, 160, 75))).Where((_, i) => i % 4 == 3).All(a => a == 0), "Old raster tail is visible in replacement preview");
+                original.IsChecked = true; Require(Bytes(SelfTest.RenderImage(preview.Source)).SequenceEqual(Bytes(source)), "Show original does not show the source"); original.IsChecked = false; Require(Bytes(SelfTest.RenderImage(preview.Source)).SequenceEqual(Bytes(changed)), "Turning original off kept the old text");
                 Require(VisualTreeHelper.GetParent(preview) is Border { Background: DrawingBrush }, "Transparent preview has no checkerboard");
                 var surface = new DrawingSurface(); surface.SetDocument(source); surface.ApplyPrototypeChange(dialog.BuildChange()); Require(Bytes(surface.RenderBitmap()).SequenceEqual(Bytes(changed)), "Applied transparent result differs from preview");
                 content.UpdateLayout(); var image = new RenderTargetBitmap(790, 740, 96, 96, PixelFormats.Pbgra32); image.Render(content); Storage.SaveImage(image, Path.Combine(root, "transparent-replacement-dialog.png"));
@@ -215,7 +222,7 @@ public static class TransparentReplacementChecks
                     Require(!surface.CanUndo && Bytes(surface.RenderBitmap()).SequenceEqual(before),
                         "Editing and closing the modal changed the document");
 
-                    var preview = edit.Preview(update);
+                    var preview = SelfTest.RenderImage(edit.Preview(update));
                     Require(surface.UpdateTextReplacement(patch.Id, text.Id, update), "Could not apply the revised replacement");
                     var saved = surface.Objects.Single(a => a.Tool == EditorTool.Text);
                     var result = surface.RenderBitmap();

@@ -27,6 +27,9 @@ public sealed class Annotation
     public string FontFamily { get; set; } = "Segoe UI";
     public double FontSize { get; set; } = 28;
     public bool Bold { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FontWeightOverride { get; set; }
+    internal int TextWeight => TextWeights.Resolve(Bold, FontWeightOverride);
     public bool Italic { get; set; }
     public bool TextOutline { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -66,7 +69,7 @@ public sealed class Annotation
     {
         Id = Id, Tool = Tool, X = X, Y = Y, EndX = EndX, EndY = EndY,
         Color = Color, Fill = Fill, StepColorsSeparated = StepColorsSeparated, ConnectorColor = ConnectorColor, Thickness = Thickness, Text = Text, FontFamily = FontFamily,
-        FontSize = FontSize, Bold = Bold, Italic = Italic, TextOutline = TextOutline, TextOutlineColor = TextOutlineColor, TextOutlineWidth = TextOutlineWidth, TextBlurRadius = TextBlurRadius, PixelSize = PixelSize, BlurRadius = BlurRadius,
+        FontSize = FontSize, Bold = Bold, FontWeightOverride = FontWeightOverride, Italic = Italic, TextOutline = TextOutline, TextOutlineColor = TextOutlineColor, TextOutlineWidth = TextOutlineWidth, TextBlurRadius = TextBlurRadius, PixelSize = PixelSize, BlurRadius = BlurRadius,
         StepOutlineEnabled = StepOutlineEnabled, HighlightOutline = HighlightOutline, AutoFitText = AutoFitText, Shadow = Shadow,
         Angle = Angle, Transform = Transform?.Clone(), Number = Number, Magnification = Magnification, Points = Points.ToList(),
         ArrowCurve = ArrowCurve, ArrowRoundness = ArrowRoundness, ArrowControl1 = ArrowControl1, ArrowControl2 = ArrowControl2,
@@ -113,6 +116,8 @@ public sealed class SavedTextStyle
     public string Fill { get; set; } = "#00000000";
     public string? ConnectorColor { get; set; }
     public bool Bold { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FontWeightOverride { get; set; }
     public bool Italic { get; set; }
     public bool Outline { get; set; }
     public string OutlineColor { get; set; } = "#FF000000";

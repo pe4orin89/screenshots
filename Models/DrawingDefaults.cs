@@ -15,6 +15,8 @@ public sealed class ToolAppearance
     public string FontFamily { get; set; } = "Segoe UI";
     public double FontSize { get; set; } = 28;
     public bool Bold { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FontWeightOverride { get; set; }
     public bool Italic { get; set; }
     public bool Outline { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -40,7 +42,7 @@ public sealed class ToolAppearance
         Color = a.Tool == EditorTool.Step && !a.StepColorsSeparated ? "#FFFFFFFF" : a.Color,
         Fill = a.Tool == EditorTool.Step && !a.StepColorsSeparated ? a.Color : a.Fill,
         ConnectorColor = a.ConnectorColor, Thickness = a.Thickness * (displaySize ? AnnotationTransforms.Scale(a) : 1),
-        FontFamily = a.FontFamily, FontSize = a.FontSize * (displaySize ? AnnotationTransforms.FontScale(a) : 1), Bold = a.Bold, Italic = a.Italic,
+        FontFamily = a.FontFamily, FontSize = a.FontSize * (displaySize ? AnnotationTransforms.FontScale(a) : 1), Bold = a.Bold, FontWeightOverride = a.FontWeightOverride, Italic = a.Italic,
         Outline = a.TextOutline, OutlineColor = a.TextOutlineColor, OutlineWidth = a.TextOutlineWidth, TextBlurRadius = a.TextBlurRadius,
         Shadow = displaySize ? a.Shadow?.Scale(AnnotationTransforms.Scale(a)) : a.Shadow,
         StepOutlineEnabled = a.StepOutlineEnabled, HighlightOutline = a.Tool == EditorTool.Highlight && a.HighlightOutline, AutoFitText = a.AutoFitText,
@@ -53,7 +55,7 @@ public sealed class ToolAppearance
         if (a.Tool == EditorTool.Step) a.StepColorsSeparated = true;
         a.Thickness = Thickness / (displaySize ? AnnotationTransforms.Scale(a) : 1);
         a.FontFamily = FontFamily; a.FontSize = FontSize / (displaySize ? AnnotationTransforms.FontScale(a) : 1);
-        a.Bold = Bold; a.Italic = Italic; a.TextOutline = Outline; a.TextOutlineColor = OutlineColor; a.TextOutlineWidth = OutlineWidth; a.TextBlurRadius = TextBlurRadius;
+        a.Bold = Bold; a.FontWeightOverride = FontWeightOverride; a.Italic = Italic; a.TextOutline = Outline; a.TextOutlineColor = OutlineColor; a.TextOutlineWidth = OutlineWidth; a.TextBlurRadius = TextBlurRadius;
         a.Shadow = !ShadowSettings.Supports(a.Tool) ? null : displaySize ? Shadow?.Scale(1 / AnnotationTransforms.Scale(a)) : Shadow;
         a.StepOutlineEnabled = a.Tool == EditorTool.Step ? StepOutlineEnabled : null;
         a.HighlightOutline = a.Tool == EditorTool.Highlight && HighlightOutline;

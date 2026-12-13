@@ -46,8 +46,8 @@ public partial class MainWindow
             var replacement = area == null ? Surface.SelectedTextReplacement() : null;
             if (area == null && replacement == null) return;
             var dialog = replacement is { } existing
-                ? new PrototypeDialog(Surface.OpenTextReplacement(existing.Patch, existing.Text))
-                : new PrototypeDialog(Surface.PrototypeInput(area!.Value), replace);
+                ? new PrototypeDialog(Surface.OpenTextReplacement(existing.Patch, existing.Text), Surface.Zoom)
+                : new PrototypeDialog(Surface.PrototypeInput(area!.Value), replace, Surface.Zoom);
             dialog.Owner = this;
             if (dialog.ShowDialog() == true && dialog.Result != null)
             {

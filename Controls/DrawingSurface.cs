@@ -272,7 +272,8 @@ public sealed partial class DrawingSurface : FrameworkElement
         => FormatText(a, a.FontSize);
     private static FormattedText FormatText(Annotation a, double size)
     {
-        var typeface = new Typeface(new FontFamily(a.FontFamily), a.Italic ? FontStyles.Italic : FontStyles.Normal, a.Bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal);
+        var typeface = new Typeface(new FontFamily(a.FontFamily), a.Italic ? FontStyles.Italic : FontStyles.Normal,
+            FontWeight.FromOpenTypeWeight(a.TextWeight), FontStretches.Normal);
         return new FormattedText(string.IsNullOrEmpty(a.Text) ? " " : a.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, Math.Clamp(size, 0.01, 6000), Brush(a.Color), 1);
     }
     public Rect Bounds(Annotation a) => a.Tool == EditorTool.ProcessConnector ? ConnectorGeometry(a).GetRenderBounds(new Pen(Brush(a.Color), Math.Clamp(a.Thickness, 1, 80) + 8)) : new MatrixTransform(AnnotationTransforms.Full(a)).TransformBounds(LocalBounds(a));

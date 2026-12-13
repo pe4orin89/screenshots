@@ -153,17 +153,25 @@ public static class PrototypeService
         private byte Channel(double total) => (byte)Math.Round(total / Weight);
     }
     internal static FormattedText Measure(string text, string family, double size, bool bold, bool italic)
+        => Measure(text, family, size, TextWeights.Resolve(bold, null), italic);
+
+    internal static FormattedText Measure(string text, string family, double size, int weight, bool italic)
         => Measure(text, new Typeface(new FontFamily(family), italic ? FontStyles.Italic : FontStyles.Normal,
-            bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), size);
+            FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal), size);
 
     internal static FormattedText Measure(string text, Typeface typeface, double size)
         => new(string.IsNullOrEmpty(text) ? " " : text, L.Culture, FlowDirection.LeftToRight,
             typeface, Math.Clamp(size, 6, 600), Brushes.White, 1);
     public static Annotation TextAnnotation(string text, string referenceText, Rect inkBounds, string family, double size, bool bold, bool italic, Color ink)
+        => TextAnnotation(text, referenceText, inkBounds, family, size, TextWeights.Resolve(bold, null), italic, ink);
+
+    internal static Annotation TextAnnotation(string text, string referenceText, Rect inkBounds, string family, double size, int weight, bool italic, Color ink)
     {
-        var geometry = Measure(referenceText, family, size, bold, italic).BuildGeometry(new Point()); Rect bounds = geometry.Bounds;
+        var geometry = Measure(referenceText, family, size, weight, italic).BuildGeometry(new Point()); Rect bounds = geometry.Bounds;
         if (bounds.IsEmpty) bounds = new Rect(0, 0, 1, size);
-        return new Annotation { Tool = EditorTool.Text, Text = text, FontFamily = family, FontSize = size, Bold = bold, Italic = italic, Color = ink.ToString(), Fill = "#00000000", X = inkBounds.X - bounds.X, Y = inkBounds.Y - bounds.Y };
+        return new Annotation { Tool = EditorTool.Text, Text = text, FontFamily = family, FontSize = size, Bold = weight == TextWeights.Bold,
+            FontWeightOverride = TextWeights.Override(weight), Italic = italic, Color = ink.ToString(), Fill = "#00000000",
+            X = inkBounds.X - bounds.X, Y = inkBounds.Y - bounds.Y };
     }
     public static PrototypeChange Change(PrototypeInput input, Color background, Annotation? localText)
     {
@@ -174,9 +182,13 @@ public static class PrototypeService
     internal static BitmapSource BackgroundPatch(int width, int height, Color color)
         => ImageOperations.Render(width, height, dc => dc.DrawRectangle(new SolidColorBrush(color), null, new Rect(0, 0, width, height)));
     public static BitmapSource Preview(PrototypeInput input, Color background, Annotation? localText)
+        => PreviewSurface(input, background, localText).RenderBitmap();
+    internal static DrawingImage PreviewDrawing(PrototypeInput input, Color background, Annotation? localText)
+        => PreviewSurface(input, background, localText).PrototypeDrawing(new Int32Rect(0, 0, input.Image.PixelWidth, input.Image.PixelHeight));
+    private static DrawingSurface PreviewSurface(PrototypeInput input, Color background, Annotation? localText)
     {
         var surface = new DrawingSurface(); surface.SetDocument(input.Image);
         surface.ApplyPrototypeChange(Change(input with { DocumentOrigin = new Point() }, background, localText));
-        return surface.RenderBitmap();
+        return surface;
     }
 }

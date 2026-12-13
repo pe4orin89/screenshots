@@ -17,9 +17,12 @@ public sealed record OcrSelection(string Text, Rect Bounds, double Confidence)
 }
 public sealed record FontSuggestion(string Family, double Size, bool Bold, bool Italic, double Score)
 {
-    public override string ToString() => Family + " · " + Size.ToString("0.#", L.Culture) + " px" + (Bold ? " · " + L.T("Жирный") : "") + (Italic ? " · " + L.T("Курсив") : "");
+    public int? FontWeightOverride { get; init; }
+    internal int Weight => TextWeights.Resolve(Bold, FontWeightOverride);
+    public override string ToString() => Family + " · " + Size.ToString("0.##", L.Culture) + " px" +
+        (Weight != TextWeights.Regular ? " · " + TextWeights.Label(Weight) : "") + (Italic ? " · " + L.T("Курсив") : "");
 }
 public sealed record PrototypeChange(Rect Area, BitmapSource Patch, Annotation? Text);
 
 internal sealed record PrototypeEdit(PrototypeInput Input, BitmapSource Patch, Color Background, Annotation Text,
-    Func<PrototypeChange, BitmapSource> Preview);
+    Func<PrototypeChange, DrawingImage> Preview);

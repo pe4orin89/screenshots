@@ -63,12 +63,45 @@ public static class TransparencyAndOutlineChecks
             var source = ImageOperations.Render(400, 180, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 400, 180))); var dialog = new PrototypeDialog(new(source, new Int32Rect(35, 35, 300, 85), new Point()), true);
             try
             {
-                var content = (FrameworkElement)dialog.Content; Layout(content, new Size(790, 740)); var nodes = Descendants(content).ToArray(); var input = nodes.OfType<TextBox>().Single(x => x.Name == "PrototypeTextInput"); var checkbox = nodes.OfType<CheckBox>().Single(x => x.Name == "PrototypeTextOutline"); var width = nodes.OfType<TextBox>().Single(x => x.Name == "PrototypeOutlineWidthInput"); var slider = nodes.OfType<Slider>().Single(x => x.Name == "PrototypeOutlineWidthSlider"); var preview = nodes.OfType<Image>().Single();
-                input.Text = "Outline"; var sharp = PrototypeService.Pixels((BitmapSource)preview.Source); checkbox.IsChecked = true; width.Text = "3,5"; Require(slider.Value == 3.5 && dialog.BuildChange().Text is { TextOutline: true, TextOutlineWidth: 3.5, TextOutlineColor: "#FF000000" }, "Outline settings do not reach the applied text");
-                slider.Value = 6; Require(width.Text == "6" && dialog.BuildChange().Text!.TextOutlineWidth == 6 && !PrototypeService.Pixels((BitmapSource)preview.Source).SequenceEqual(sharp), "Outline slider did not update input and preview");
-                checkbox.IsChecked = false; Require(!dialog.BuildChange().Text!.TextOutline && PrototypeService.Pixels((BitmapSource)preview.Source).SequenceEqual(sharp), "Turning outline off left a visible stroke");
-                checkbox.IsChecked = true; foreach (double font in new[] { 13.0, 18.0 }) { dialog.FontSize = font; Layout(content, new Size(620, 410)); var apply = nodes.OfType<Button>().Single(x => x.Name == "PrototypeApplyButton"); Require(apply.TransformToAncestor(content).TransformBounds(new Rect(apply.RenderSize)).Bottom <= 410, "Outline options clipped Apply"); }
-                dialog.FontSize = 13; var image = new RenderTargetBitmap(790, 740, 96, 96, PixelFormats.Pbgra32); Layout(content, new Size(790, 740)); image.Render(content); Storage.SaveImage(image, Path.Combine(root, "replacement-outline-dialog.png"));
+                var normalSize = new Size(920, 720);
+                var content = (FrameworkElement)dialog.Content; Layout(content, normalSize);
+                var nodes = Descendants(content).ToArray();
+                var input = nodes.OfType<TextBox>().Single(x => x.Name == "PrototypeTextInput");
+                var checkbox = nodes.OfType<CheckBox>().Single(x => x.Name == "PrototypeTextOutline");
+                var italic = nodes.OfType<CheckBox>().Single(x => x.Name == "PrototypeItalicInput");
+                var weight = nodes.OfType<ComboBox>().Single(x => x.Name == "PrototypeWeightInput");
+                var width = nodes.OfType<TextBox>().Single(x => x.Name == "PrototypeOutlineWidthInput");
+                var slider = nodes.OfType<Slider>().Single(x => x.Name == "PrototypeOutlineWidthSlider");
+                var settings = nodes.OfType<ScrollViewer>().Single(x => x.Name == "PrototypeSettingsScroll");
+                var preview = nodes.OfType<Image>().Single();
+                Require(settings.ComputedVerticalScrollBarVisibility == Visibility.Collapsed, "The standard dialog scrolls with no outline");
+                input.Text = "Outline"; var sharp = PrototypeService.Pixels(SelfTest.RenderImage(preview.Source)); checkbox.IsChecked = true; width.Text = "3,5"; Require(slider.Value == 3.5 && dialog.BuildChange().Text is { TextOutline: true, TextOutlineWidth: 3.5, TextOutlineColor: "#FF000000" }, "Outline settings do not reach the applied text");
+                slider.Value = 6; Require(width.Text == "6" && dialog.BuildChange().Text!.TextOutlineWidth == 6 && !PrototypeService.Pixels(SelfTest.RenderImage(preview.Source)).SequenceEqual(sharp), "Outline slider did not update input and preview");
+                checkbox.IsChecked = false; Require(!dialog.BuildChange().Text!.TextOutline && PrototypeService.Pixels(SelfTest.RenderImage(preview.Source)).SequenceEqual(sharp), "Turning outline off left a visible stroke");
+                checkbox.IsChecked = true;
+                foreach (double font in new[] { 13.0, 18.0 })
+                {
+                    dialog.FontSize = font; Layout(content, new Size(620, 410));
+                    foreach (var button in nodes.OfType<Button>().Where(x => x.Name is "PrototypeApplyButton" or "PrototypeCancelButton"))
+                        Require(button.TransformToAncestor(content).TransformBounds(new Rect(button.RenderSize)).Bottom <= 410, "Outline options clipped the footer");
+                    Require(settings.ComputedVerticalScrollBarVisibility == Visibility.Visible && settings.ScrollableHeight > 1,
+                        "Short windows must scroll to reach all the text settings");
+                    var inkOptions = (FrameworkElement)settings.Content;
+                    Rect OutlineRow(FrameworkElement element) => element.TransformToAncestor(inkOptions).TransformBounds(new Rect(element.RenderSize));
+                    var (weightBounds, italicBounds, outlineBounds) = (OutlineRow(weight), OutlineRow(italic), OutlineRow(checkbox));
+                    Require(Math.Max(weightBounds.Right, Math.Max(italicBounds.Right, outlineBounds.Right)) <= inkOptions.ActualWidth + .5,
+                        $"The style controls are clipped at the minimum width with font {font}");
+                    if (font == 13)
+                        Require(weightBounds.Top < italicBounds.Bottom && italicBounds.Top < weightBounds.Bottom &&
+                            weightBounds.Top < outlineBounds.Bottom && outlineBounds.Top < weightBounds.Bottom,
+                            "The style controls should stay on one row at the usual font size");
+                }
+                dialog.FontSize = 13; slider.Value = 1; Layout(content, normalSize);
+                Require(settings.ComputedVerticalScrollBarVisibility == Visibility.Collapsed && settings.ScrollableHeight < .5,
+                    $"The outline settings scroll even at {normalSize}: extent {settings.ExtentHeight}, viewport {settings.ViewportHeight}");
+                Require(width.ActualWidth >= 54 && slider.ActualWidth >= 85, "The outline width controls are cramped");
+                var image = new RenderTargetBitmap((int)normalSize.Width, (int)normalSize.Height, 96, 96, PixelFormats.Pbgra32);
+                image.Render(content); Storage.SaveImage(image, Path.Combine(root, "replacement-outline-dialog.png"));
             }
             finally { dialog.Close(); }
         });

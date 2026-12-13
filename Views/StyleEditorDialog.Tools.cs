@@ -174,7 +174,9 @@ public sealed partial class StyleEditorDialog
             if (!value.AutoFitText) Read(_size, 6, 600, number => value.FontSize = number);
             if (_editingTool != EditorTool.Step)
             {
-                value.Bold = _bold.IsChecked == true;
+                bool bold = _bold.IsChecked == true;
+                if (bold != value.Bold) value.FontWeightOverride = null;
+                value.Bold = bold;
                 value.Italic = _italic.IsChecked == true;
                 Read(_softness, 0, 4, number => value.TextBlurRadius = number);
             }

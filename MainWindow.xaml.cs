@@ -402,6 +402,7 @@ public partial class MainWindow : Window
         Surface.UpdateSelected(a =>
         {
             a.Bold = BoldInput.IsChecked == true;
+            if (ReferenceEquals(sender, BoldInput)) a.FontWeightOverride = null;
             a.Italic = ItalicInput.IsChecked == true;
             if (a.Tool == EditorTool.Step)
             {

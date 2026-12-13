@@ -18,12 +18,27 @@ public sealed partial class DrawingSurface
         var context = new Rect(area.X, area.Y, area.Width, area.Height); context.Inflate(24, 24); var crop = ImageOperations.PixelRect(context, Image);
         return new(RenderPrototypeCrop(crop), new Int32Rect(area.X - crop.X, area.Y - crop.Y, area.Width, area.Height), new Point(crop.X, crop.Y));
     }
-    private BitmapSource RenderPrototypeCrop(Int32Rect crop) => ImageOperations.Render(crop.Width, crop.Height, dc =>
+    private BitmapSource RenderPrototypeCrop(Int32Rect crop) => ImageOperations.Render(crop.Width, crop.Height, dc => DrawPrototypeCrop(dc, crop));
+
+    private void DrawPrototypeCrop(DrawingContext dc, Int32Rect crop)
     {
         dc.PushTransform(new TranslateTransform(-crop.X, -crop.Y));
         DrawDocument(dc);
         dc.Pop();
-    });
+    }
+
+    internal DrawingImage PrototypeDrawing(Int32Rect crop)
+    {
+        var bounds = new Rect(0, 0, crop.Width, crop.Height);
+        var drawing = new DrawingGroup { ClipGeometry = new RectangleGeometry(bounds) };
+        using (var dc = drawing.Open())
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, bounds);
+            DrawPrototypeCrop(dc, crop);
+        }
+        // Retain the same drawing commands as the canvas so the crop is composited at display scale.
+        return new DrawingImage(drawing);
+    }
 
     private static bool IsPrototypePatch(Annotation a) => a is { Tool: EditorTool.Image, ReplacesUnderlay: true, ImagePng: not null };
     internal (Annotation Patch, Annotation Text)? SelectedTextReplacement()
@@ -77,7 +92,7 @@ public sealed partial class DrawingSurface
         return new PrototypeEdit(input, bitmap, color, text.Clone(), change =>
         {
             preview.UpdatePrototypeLayers(patch.Id, text.Id, change, remember: false);
-            return preview.RenderPrototypeCrop(crop);
+            return preview.PrototypeDrawing(crop);
         });
     }
 

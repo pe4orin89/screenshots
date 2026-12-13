@@ -7,9 +7,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Drawing = System.Drawing;
 using Screenshots.Controls;
 using Screenshots.Models;
 using Screenshots.Services;
@@ -70,10 +72,12 @@ public static class PrototypeAndWindowChecks
         check("Prototype replacement preserves editable text and patch through project save and one undo", () =>
         {
             var surface = new DrawingSurface(); surface.SetDocument(SelfTest.MakeSample(640, 400)); var input = surface.PrototypeInput(new Rect(70, 80, 220, 60));
-            var text = PrototypeService.TextAnnotation("New label", "Old label", new Rect(8, 8, 160, 30), "Segoe UI", 28, true, false, Colors.DarkBlue);
+            var text = PrototypeService.TextAnnotation("New label", "Old label", new Rect(8, 8, 160, 30), "Segoe UI", 28, TextWeights.SemiBold, false, Colors.DarkBlue);
             surface.ApplyPrototypeChange(PrototypeService.Change(input, Colors.White, text)); Require(surface.Objects.Count == 2 && surface.Selected?.Text == "New label" && surface.ExportSession().Undo.Count == 1, "Replace did not create one editable transaction");
             string path = Path.Combine(root, "prototype-edit.shot"); ProjectFile.Save(path, surface.Snapshot()); var file = ProjectFile.Load(path); var read = new DrawingSurface(); read.SetDocument(file.Image, file.Objects, file.CanvasColor); Equal(surface.RenderBitmap(), read.RenderBitmap());
-            Require(read.Objects.Any(a => a.Tool == EditorTool.Image && a.ImagePng != null) && read.Objects.Single(a => a.Tool == EditorTool.Text).FontFamily == "Segoe UI", "Project flattened a prototype replacement");
+            Require(read.Objects.Any(a => a.Tool == EditorTool.Image && a.ImagePng != null) &&
+                read.Objects.Single(a => a.Tool == EditorTool.Text) is { FontFamily: "Segoe UI", TextWeight: TextWeights.SemiBold },
+                "Project lost the original weight or flattened a prototype replacement");
             surface.Undo(); Require(surface.Objects.Count == 0, "One undo did not remove both patch and replacement text");
         });
         check("Selection OCR returns Russian and English words and pixel bounds from the bundled engine", () =>
@@ -105,6 +109,32 @@ public static class PrototypeAndWindowChecks
             Require(match is { Family: family, Bold: false, Italic: false } && Math.Abs(match.Size - 40) <= 1,
                 "A common face was ranked above the installed source font");
         });
+        check("Small Windows text matches the native font and size without mistaking regular text for italics", () =>
+        {
+            var installed = Fonts.SystemFontFamilies.Select(font => font.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var families = new[] { "Segoe UI", "Segoe UI Variable Text", "Arial", "Calibri", "Tahoma", "Berlin Sans FB", "Cambria", "Gill Sans MT" }
+                .Where(installed.Contains).ToArray();
+            foreach (var (label, size, style, lightText) in new[]
+            {
+                ("Screenshots.exe", 12, Drawing.FontStyle.Regular, true),
+                ("Screenshots.exe", 13, Drawing.FontStyle.Regular, false),
+                ("Screenshots.exe", 15, Drawing.FontStyle.Italic, true),
+                ("Version 0.13.5", 13, Drawing.FontStyle.Bold, false)
+            })
+            {
+                var background = lightText ? Colors.DimGray : Colors.White;
+                var image = RenderWindowsCaption(label, size, style, background, lightText ? Colors.White : Colors.Black);
+                var selection = OcrService.RecognizeSelectionAsync(image, CancellationToken.None).GetAwaiter().GetResult();
+                var ink = PrototypeService.EstimateInk(image, selection.Bounds, background, selection.WordBounds);
+                var result = FontMatchService.MatchSelectionAsync(image, selection, background, ink, families, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+                var best = result.Matches.FirstOrDefault();
+                Require(result.Text == label && best is { Family: "Segoe UI" } &&
+                    best.Italic == style.HasFlag(Drawing.FontStyle.Italic) &&
+                    best.Bold == style.HasFlag(Drawing.FontStyle.Bold) && Math.Abs(best.Size - size) <= 1,
+                    $"Expected {label} in Segoe UI {size} px {style}, got {result.Text} in {best}");
+            }
+        });
         check("Font matching checks the alphabet of a short identifier against the raster before picking the face", () =>
         {
             var previous = App.Settings.OcrLanguages;
@@ -130,6 +160,28 @@ public static class PrototypeAndWindowChecks
                     "Font matching activated an OCR language disabled in settings");
             }
             finally { App.Settings.OcrLanguages = previous; }
+        });
+        check("Font matching distinguishes regular, semibold and bold at a fractional size", () =>
+        {
+            const string family = "Segoe UI";
+            const string label = "Workspace settings 29";
+            const double size = 18.75;
+            var origin = new Point(8.55, 5.35);
+            foreach (int weight in new[] { TextWeights.Regular, TextWeights.SemiBold, TextWeights.Bold })
+            {
+                var text = PrototypeService.Measure(label, family, size, weight, false);
+                var bounds = text.BuildGeometry(origin).Bounds;
+                bounds.Inflate(.5, .75);
+                var image = ImageOperations.Render(260, 40, dc =>
+                {
+                    dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 260, 40));
+                    dc.DrawText(text, origin);
+                });
+                var match = FontMatchService.Match(image, new(label, bounds, 98), Colors.Black, Colors.White,
+                    new[] { family, "Arial", "Tahoma", "Calibri" }, CancellationToken.None).FirstOrDefault();
+                Require(match is { Family: family, Italic: false } && match.Weight == weight && Math.Abs(match.Size - size) <= .5,
+                    $"Expected {family} weight {weight} at {size} px, got {match}");
+            }
         });
         check("Text replacement compares both cases per OCR word and keeps confirmed mixed-case names", () =>
         {
@@ -171,6 +223,35 @@ public static class PrototypeAndWindowChecks
             Require(result.Text == phrase && best != null && Math.Abs(best.Size - size) < 2,
                 $"Line spacing inflated the suggested size to {best?.Size} px");
         });
+        check("Font matching recovers the face and image-pixel size at a fractional source scale", () =>
+        {
+            const string family = "Georgia";
+            const double sourceSize = 13.5, sourceScale = 1.5;
+            const string phrase = "Typography 012345\nPage rendering";
+            var words = phrase.Split(' ', '\n');
+            var positions = new[] { new Point(13.3, 6.2), new Point(304.8, 6.2), new Point(41.1, 66.4), new Point(184.5, 66.4) };
+            var labels = words.Select(word => PrototypeService.Measure(word, family, sourceSize, false, false)).ToArray();
+            var scale = new ScaleTransform(sourceScale, sourceScale);
+            var image = ImageOperations.Render(615, 140, dc =>
+            {
+                dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 615, 140));
+                dc.PushTransform(scale);
+                for (int i = 0; i < labels.Length; i++) dc.DrawText(labels[i], positions[i]);
+                dc.Pop();
+            });
+            var boxes = labels.Select((label, i) =>
+            {
+                var bounds = scale.TransformBounds(label.BuildGeometry(positions[i]).Bounds);
+                bounds.Inflate(.75, 1);
+                if (i == 0) bounds.Height += 6;
+                return bounds;
+            }).ToArray();
+            var selection = new OcrSelection(phrase, boxes.Aggregate(Rect.Empty, Rect.Union), 97) { WordBounds = boxes };
+            var best = FontMatchService.Match(image, selection, Colors.Black, Colors.White,
+                new[] { "Arial", "Cambria", "Constantia", family, "Times New Roman", "Verdana" }, CancellationToken.None).FirstOrDefault();
+            Require(best is { Family: family, Bold: false, Italic: false } && Math.Abs(best.Size - sourceSize * sourceScale) <= 1,
+                $"Expected {family} at {sourceSize * sourceScale} image px, got {best}");
+        });
         check("Prototype dialog retains Apply and Cancel at short heights and large text sizes", () =>
         {
             var image = SelfTest.MakeSample(400, 180); var input = new PrototypeInput(image, new Int32Rect(60, 60, 200, 40), new Point());
@@ -188,6 +269,72 @@ public static class PrototypeAndWindowChecks
                 finally { dialog.Close(); }
             }
         });
+        check("Replacement dialog undo and redo restore the latest edit and group a slider drag", () =>
+        {
+            var source = ImageOperations.Render(340, 140, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 340, 140)));
+            var dialog = new PrototypeDialog(new(source, new Int32Rect(35, 40, 260, 64), new Point()), true);
+            try
+            {
+                var content = (FrameworkElement)dialog.Content;
+                var size = new Size(920, 760);
+                content.Measure(size); content.Arrange(new Rect(size)); content.UpdateLayout();
+                var nodes = Descendants(content).ToArray();
+                var undo = nodes.OfType<Button>().Single(b => b.Name == "PrototypeUndoButton");
+                var redo = nodes.OfType<Button>().Single(b => b.Name == "PrototypeRedoButton");
+                var text = nodes.OfType<TextBox>().Single(b => b.Name == "PrototypeTextInput");
+                var weight = nodes.OfType<ComboBox>().Single(b => b.Name == "PrototypeWeightInput");
+                var slider = nodes.OfType<Slider>().Single(b => b.Name == "PrototypeSoftnessSlider");
+                var showOriginal = nodes.OfType<CheckBox>().Single(b => Equals(b.Content, L.T("Показать оригинал")));
+                void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Require(!undo.IsEnabled && !redo.IsEnabled, "A new replacement already has edit history");
+
+                text.Text = "Changed title";
+                weight.SelectedValue = TextWeights.SemiBold;
+                var baseline = dialog.BuildChange().Text;
+                var thumb = Descendants(slider).OfType<Thumb>().Single();
+                thumb.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                slider.Value = .25;
+                slider.Value = .15;
+                slider.Value = .05;
+                thumb.RaiseEvent(new DragCompletedEventArgs(30, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+                var result = dialog.BuildChange().Text;
+                Require(baseline is { TextWeight: TextWeights.SemiBold, TextBlurRadius: .3 } && result?.TextBlurRadius == .05,
+                    "The slider did not edit the replacement");
+
+                showOriginal.IsChecked = true;
+                showOriginal.IsChecked = false;
+                Click(undo);
+                Require(slider.Value == .3 && redo.IsEnabled, "One undo did not restore the whole slider drag");
+                ApplicationCommands.Undo.Execute(null, text);
+                Require(weight.SelectedValue is TextWeights.Regular, "Undo from a text field did not restore the last style edit");
+                ApplicationCommands.Redo.Execute(null, text);
+                Require(weight.SelectedValue is TextWeights.SemiBold, "Redo from a text field did not restore the style edit");
+                Click(redo);
+                Require(slider.Value == .05 && !redo.IsEnabled, "Redo did not restore the slider result");
+                Click(undo);
+                weight.SelectedValue = TextWeights.Bold;
+                Require(!redo.IsEnabled && dialog.BuildChange().Text is { TextWeight: TextWeights.Bold, TextBlurRadius: .3 },
+                    "Editing after undo failed to discard the redo branch");
+                Require(dialog.Result == null, "Editing the dialog committed the replacement");
+            }
+            finally { dialog.Close(); }
+        });
+    }
+    private static BitmapSource RenderWindowsCaption(string text, int size, Drawing.FontStyle style, Color background, Color ink)
+    {
+        using var bitmap = new Drawing.Bitmap(210, 32, Drawing.Imaging.PixelFormat.Format32bppRgb);
+        using var graphics = Drawing.Graphics.FromImage(bitmap);
+        using var font = new Drawing.Font("Segoe UI", size, style, Drawing.GraphicsUnit.Pixel);
+        using var brush = new Drawing.SolidBrush(Drawing.Color.FromArgb(ink.R, ink.G, ink.B));
+        graphics.Clear(Drawing.Color.FromArgb(background.R, background.G, background.B));
+        graphics.TextRenderingHint = Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        graphics.DrawString(text, font, brush, 6.3f, 3.6f, Drawing.StringFormat.GenericTypographic);
+        using var png = new MemoryStream();
+        bitmap.Save(png, Drawing.Imaging.ImageFormat.Png);
+        png.Position = 0;
+        var result = BitmapFrame.Create(png, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        result.Freeze();
+        return result;
     }
     private static void DialogAnalysisCheck(string root, Action<string, Action> check)
     {
@@ -197,7 +344,8 @@ public static class PrototypeAndWindowChecks
             var dialog = new PrototypeDialog(new(image, new Int32Rect(45, 40, 210, 55), new Point()), true);
             try
             {
-                var content = (FrameworkElement)dialog.Content; content.Measure(new Size(790, 740)); content.Arrange(new Rect(0, 0, 790, 740)); content.UpdateLayout();
+                var size = new Size(920, 760);
+                var content = (FrameworkElement)dialog.Content; content.Measure(size); content.Arrange(new Rect(size)); content.UpdateLayout();
                 var dispatcher = Dispatcher.CurrentDispatcher; var previous = SynchronizationContext.Current;
                 Task task; SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
                 try { task = dialog.AnalyzeAsync(); } finally { SynchronizationContext.SetSynchronizationContext(previous); }
@@ -206,7 +354,9 @@ public static class PrototypeAndWindowChecks
                 Require(task.IsCompletedSuccessfully, "Dialog analysis did not complete on the UI thread"); content.UpdateLayout();
                 var text = Descendants(content).OfType<TextBox>().Single(x => x.Name == "PrototypeTextInput"); var matches = Descendants(content).OfType<ComboBox>().Single(x => x.Name == "PrototypeMatches"); var apply = Descendants(content).OfType<Button>().Single(x => x.Name == "PrototypeApplyButton");
                 Require(text.Text.Contains("Old", StringComparison.OrdinalIgnoreCase) && matches.Items.Count == 3 && apply.IsEnabled, "Dialog did not populate OCR text, fonts and Apply");
-                var bitmap = new RenderTargetBitmap(790, 740, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content); Storage.SaveImage(bitmap, Path.Combine(root, "prototype-dialog.png"));
+                Require(!Descendants(content).OfType<Button>().Single(x => x.Name == "PrototypeUndoButton").IsEnabled,
+                    "Automatic OCR and font selection created a manual undo step");
+                var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content); Storage.SaveImage(bitmap, Path.Combine(root, "prototype-dialog.png"));
             }
             finally { dialog.Close(); }
         });

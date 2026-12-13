@@ -102,7 +102,7 @@ public sealed partial class DrawingSurface
             {
                 Style = null, Text = annotation.Text, AcceptsReturn = true, AcceptsTab = false,
                 FontFamily = new FontFamily(annotation.FontFamily), FontSize = annotation.FontSize,
-                FontWeight = annotation.Bold ? FontWeights.Bold : FontWeights.Normal,
+                FontWeight = FontWeight.FromOpenTypeWeight(annotation.TextWeight),
                 FontStyle = annotation.Italic ? FontStyles.Italic : FontStyles.Normal,
                 Foreground = Brush(annotation.Color), CaretBrush = Brush(annotation.Color), Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0), Padding = new Thickness(0),
